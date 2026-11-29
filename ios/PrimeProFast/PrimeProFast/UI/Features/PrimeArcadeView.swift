@@ -1,6 +1,7 @@
 import SpriteKit
 import SwiftUI
 import UIKit
+import CoreMotion
 
 private let arcadeRules = ppf_arcade_rules()
 
@@ -42,6 +43,7 @@ struct PrimeArcadeView: View {
                 .contentShape(Rectangle())
                 .accessibilityLabel(mode.title)
                 .accessibilityHidden(phaseResult != nil)
+                .ignoresSafeArea()
             if let phaseResult {
                 Color(red: 0.04, green: 0.08, blue: 0.12).opacity(0.82)
                 resultPanel(phaseResult)
@@ -51,28 +53,27 @@ struct PrimeArcadeView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(red: 0.06, green: 0.11, blue: 0.16).ignoresSafeArea())
-        .navigationTitle(mode.title)
-        .navigationBarTitleDisplayMode(.inline)
-        .navigationBarBackButtonHidden(true)
-        .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Button { dismiss() } label: { Image(systemName: "chevron.left") }
+        .toolbar(.hidden, for: .navigationBar)
+        .statusBarHidden(true)
+        .persistentSystemOverlays(.hidden)
+        .overlay(alignment: .topLeading) {
+            HStack(spacing: 0) {
+                Button { dismiss() } label: { Image(systemName: "chevron.left").frame(width: 44, height: 44) }
                     .accessibilityLabel("Voltar ao menu")
-            }
-            ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     scene.suspend()
                     showPhases = true
-                } label: { Image(systemName: "list.number") }
+                } label: { Image(systemName: "list.number").frame(width: 44, height: 44) }
                     .accessibilityLabel("Fases")
-            }
-            ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     phaseResult = nil
                     scene.retryPhase()
-                } label: { Image(systemName: "arrow.counterclockwise") }
+                } label: { Image(systemName: "arrow.counterclockwise").frame(width: 44, height: 44) }
                     .accessibilityLabel("Reiniciar")
             }
+            .buttonStyle(.plain)
+            .foregroundStyle(.white)
+            .padding(4)
         }
         .sheet(isPresented: $showPhases) {
             NavigationStack {
@@ -156,7 +157,7 @@ private struct PrimeArcadeSurface: UIViewRepresentable {
     let scene: PrimeArcadeScene
 
     func makeUIView(context: Context) -> SKView {
-        let view = SKView()
+        let view = FlightWindowView()
         view.clipsToBounds = true
         view.isMultipleTouchEnabled = true
         view.preferredFramesPerSecond = 60
@@ -166,6 +167,27 @@ private struct PrimeArcadeSurface: UIViewRepresentable {
 
     func updateUIView(_ view: SKView, context: Context) {
         if view.scene !== scene { view.presentScene(scene) }
+    }
+}
+
+private final class FlightWindowView: SKView {
+    private weak var flightWindow: UIWindow?
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if let window {
+            flightWindow = window
+            PrimeProFastAppDelegate.setRaceOrientation(true, in: window)
+        } else if let previous = flightWindow {
+            flightWindow = nil
+            (scene as? PrimeArcadeScene)?.suspend()
+            PrimeProFastAppDelegate.setRaceOrientation(false, in: previous)
+        }
+    }
+
+    override func safeAreaInsetsDidChange() {
+        super.safeAreaInsetsDidChange()
+        (scene as? PrimeArcadeScene)?.refreshCockpit()
     }
 }
 
@@ -255,6 +277,18 @@ private final class PrimeArcadeScene: SKScene {
     private let message = SKLabelNode(fontNamed: "AvenirNext-DemiBold")
     private let field = SKNode()
     private let scenery = SKNode()
+    private let flightPanel = SKSpriteNode()
+    private let canopy = SKShapeNode()
+    private let sight = SKShapeNode()
+    private let firePanel = SKShapeNode(), modePanel = SKShapeNode(), centerPanel = SKShapeNode()
+    private let fireLabel = SKLabelNode(fontNamed: "AvenirNext-DemiBold")
+    private let modeLabel = SKLabelNode(fontNamed: "AvenirNext-DemiBold")
+    private let centerLabel = SKLabelNode(fontNamed: "AvenirNext-DemiBold")
+    private let motion = CMMotionManager()
+    private var useTilt = true
+    private var reference: CGPoint?
+    private var attitudeOrientation: UIInterfaceOrientation?
+    private let enemyFighter = PrimeArcadeScene.texture("flight-enemy", ext: "png")
     private let vehicleSprite = SKSpriteNode()
     private let pulse = SKLabelNode(fontNamed: "AvenirNext-DemiBold")
     private let exhaust = (0..<6).map { _ in SKShapeNode(circleOfRadius: 4) }
@@ -307,8 +341,8 @@ private final class PrimeArcadeScene: SKScene {
     private var shieldTime = 0.0
     private var shieldFlashUntil = 0.0
     private var hitGrace = 0.0
-    private var steeringTouches: Set<UITouch> = []
     private var pilotTouch: UITouch?
+    private var fireTouch: UITouch?
     private var lastTouchCenter: CGPoint?
     private var firing = false
     private var pendingShot = false
@@ -384,10 +418,11 @@ private final class PrimeArcadeScene: SKScene {
         isUserInteractionEnabled = true
         guard !installed else { return }
         installed = true
+        useTilt = motion.isDeviceMotionAvailable
         backgroundColor = SKColor(red: 0.06, green: 0.10, blue: 0.15, alpha: 1)
         addChild(field)
         scenery.zPosition = -1
-        field.addChild(scenery)
+        addChild(scenery)
 
         let ship = CGMutablePath()
         ship.move(to: CGPoint(x: 0, y: 20))
@@ -405,31 +440,44 @@ private final class PrimeArcadeScene: SKScene {
             $0.isHidden = true
             field.addChild($0)
         }
-        field.addChild(player)
+        player.isHidden = true
         shieldRing.fillColor = .cyan.withAlphaComponent(0.16)
         shieldRing.strokeColor = .cyan
         shieldRing.lineWidth = 3
         shieldRing.glowWidth = 5
         shieldRing.zPosition = 3
         shieldRing.isHidden = shieldTime <= 0
-        field.addChild(shieldRing)
+        shieldRing.isHidden = true
+        flightPanel.texture = Self.texture("flight-cockpit", ext: "png")
+        flightPanel.anchorPoint = CGPoint(x: 0.5, y: 0)
+        flightPanel.color = SKColor(red: 0.07, green: 0.12, blue: 0.16, alpha: 1)
+        flightPanel.zPosition = 8
+        addChild(flightPanel)
+        for frame in [canopy, sight, firePanel, modePanel, centerPanel] {
+            frame.zPosition = 9
+            addChild(frame)
+        }
+        for caption in [fireLabel, modeLabel, centerLabel] {
+            caption.zPosition = 10
+            caption.fontColor = .white
+            caption.verticalAlignmentMode = .center
+            addChild(caption)
+        }
         if flight {
             bossNode.zPosition = 2
             bossNode.isHidden = true
             bossAura.fillColor = .systemRed.withAlphaComponent(0.24)
             bossAura.strokeColor = .systemOrange
-            bossShip.texture = vehicleTextures[2]
-            bossShip.size = CGSize(width: 78, height: 80)
-            bossShip.zRotation = .pi
-            bossShip.color = .systemRed
-            bossShip.colorBlendFactor = 0.35
+            bossShip.texture = Self.texture("flight-commander", ext: "png") ?? vehicleTextures[2]
+            let source = bossShip.texture?.size() ?? CGSize(width: 1, height: 1)
+            bossShip.size = CGSize(width: 108, height: min(78, 108 * source.height / source.width))
             let track = SKSpriteNode(color: .systemRed, size: CGSize(width: 86, height: 6))
             track.position.y = -47
             bossBar.anchorPoint = CGPoint(x: 0, y: 0.5)
             bossBar.position = CGPoint(x: -43, y: -47)
             bossNode.addChild(bossAura)
             bossNode.addChild(bossShip)
-            bossCore.fillColor = .systemOrange.withAlphaComponent(0.78)
+            bossCore.fillColor = .clear
             bossCore.strokeColor = .systemYellow
             bossCore.glowWidth = 7
             bossCore.zPosition = 1
@@ -493,17 +541,18 @@ private final class PrimeArcadeScene: SKScene {
         pulse.position = CGPoint(x: size.width / 2, y: size.height - 70)
         positionBoss()
         movePlayer(to: player.position)
+        refreshCockpit()
         visualTier = -1
         updateScenery()
     }
 
     private func updateScenery() {
         let tier = Int(ppf_arcade_vehicle(Int32(stage)))
-        if tier == visualTier {
+        if stage == visualTier {
             moveStars()
             return
         }
-        visualTier = tier
+        visualTier = stage
         scenery.removeAllChildren()
         configureVehicle(tier)
         backgroundColor = SKColor(red: 0.035, green: 0.06, blue: 0.095, alpha: 1)
@@ -522,25 +571,6 @@ private final class PrimeArcadeScene: SKScene {
             return photo
         }
 
-        if mode == .shooter {
-            let stripHeight = CGFloat(arcadeRules.control_height)
-            let strip = SKShapeNode(rectOf: CGSize(width: size.width, height: stripHeight))
-            strip.position = CGPoint(x: size.width / 2, y: stripHeight / 2)
-            strip.fillColor = .black.withAlphaComponent(0.55)
-            strip.strokeColor = .clear
-            scenery.addChild(strip)
-            let grip = SKShapeNode(rectOf: CGSize(width: 40, height: 3), cornerRadius: 1.5)
-            grip.position = CGPoint(x: size.width / 2, y: 22)
-            grip.fillColor = .white.withAlphaComponent(0.48)
-            grip.strokeColor = .clear
-            scenery.addChild(grip)
-        }
-
-        let line = SKShapeNode(rectOf: CGSize(width: size.width, height: 3))
-        line.position = CGPoint(x: size.width / 2, y: CGFloat(arcadeRules.control_height))
-        line.fillColor = SKColor(red: 0.08, green: 0.45, blue: 0.46, alpha: 1)
-        line.strokeColor = .clear
-        scenery.addChild(line)
         planet = nil
         if let earth, stage == Self.earthStage {
             let globe = SKSpriteNode(texture: earth)
@@ -570,7 +600,8 @@ private final class PrimeArcadeScene: SKScene {
             let anchor = Self.zoneAnchors[zone]
             let drift = 0.42 * min(anchor, 1 - anchor)
             let overflow = photo.size.width - size.width
-            photo.position.x = photo.size.width / 2 - overflow * anchor + CGFloat(sin(combatClock / 18)) * overflow * drift
+            let offset = -overflow * anchor + CGFloat(sin(combatClock / 18)) * overflow * drift
+            photo.position.x = photo.size.width / 2 + min(0, max(-overflow, offset + field.position.x * 0.12))
             photo.position.y = size.height / 2 - CGFloat(sin(combatClock / 23)) * (photo.size.height - size.height) * 0.24
         }
         for (index, star) in stars.enumerated() {
@@ -644,8 +675,10 @@ private final class PrimeArcadeScene: SKScene {
         }
         running = false
         firing = false
-        steeringTouches.removeAll()
-        rebaseSteering()
+        pilotTouch = nil
+        fireTouch = nil
+        motion.stopDeviceMotionUpdates()
+        updateCockpit()
         message.text = ""
         exitOrigin = player.position
         exitStartTime = restored ? -1 : nil
@@ -709,11 +742,16 @@ private final class PrimeArcadeScene: SKScene {
     }
 
     private func beginIfNeeded() {
-        guard installed, finishedPhase == nil else { return }
+        guard installed, finishedPhase == nil, size.width > size.height else { return }
         if !running {
             running = true
             field.isPaused = false
             lastFrame = nil
+            reference = nil
+            if motion.isDeviceMotionAvailable && !motion.isDeviceMotionActive {
+                motion.deviceMotionUpdateInterval = 1.0 / 60
+                motion.startDeviceMotionUpdates()
+            }
             message.text = ""
             if flight && phaseElapsed == 0 {
                 if stage == 0 { showPulse("Defesa digital da Terra") }
@@ -770,7 +808,7 @@ private final class PrimeArcadeScene: SKScene {
         charge = 0
         combatClock = 0
         visualTier = -1
-        children.filter { $0.name == "particleBurst" }.forEach { $0.removeFromParent() }
+        field.children.filter { $0.name == "particleBurst" }.forEach { $0.removeFromParent() }
         played = false
         sinceSave = 0
         shotDelay = 0
@@ -794,10 +832,13 @@ private final class PrimeArcadeScene: SKScene {
         autoAdvance = false
         lastFrame = nil
         field.isPaused = true
-        steeringTouches.removeAll()
+        pilotTouch = nil
+        fireTouch = nil
+        motion.stopDeviceMotionUpdates()
         pendingShot = false
         lastTouchCenter = nil
         firing = false
+        updateCockpit()
         saveProgress()
         if !ended && finishedPhase == nil { setPrompt() }
     }
@@ -808,53 +849,125 @@ private final class PrimeArcadeScene: SKScene {
     }
 
     private func setPrompt() {
-        message.text = (played || phaseElapsed > 0) ? "Toque para continuar" : "Toque para começar"
+        message.text = size.width <= size.height ? "Vire o celular" :
+            (played || phaseElapsed > 0) ? "Toque para continuar" : "Toque para começar"
     }
 
-    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard finishedPhase == nil else { return }
-        beginIfNeeded()
-        let previousCount = steeringTouches.count
-        steeringTouches.formUnion(touches)
-        rebaseSteering()
-        if previousCount < 2 && firing {
-            pendingShot = true
-            shoot()
-            playEffect("ppf_pm_tap")
+    private var safe: UIEdgeInsets { view?.window?.safeAreaInsets ?? .zero }
+    private var fireRect: CGRect { CGRect(x: size.width - safe.right - 104, y: safe.bottom + 12, width: 92, height: 64) }
+    private var modeRect: CGRect { CGRect(x: safe.left + 12, y: safe.bottom + 12, width: 86, height: 45) }
+    private var centerRect: CGRect { CGRect(x: safe.left + 12, y: safe.bottom + 61, width: 86, height: 45) }
+
+    func refreshCockpit() {
+        guard installed else { return }
+        flightPanel.size = CGSize(width: size.width, height: size.height * 0.27)
+        flightPanel.position = CGPoint(x: size.width / 2, y: 0)
+        flightPanel.isHidden = size.width <= size.height
+        let screen = CGRect(x: 4, y: 4, width: max(1, size.width - 8), height: max(1, size.height - 8))
+        canopy.path = CGPath(roundedRect: screen, cornerWidth: 17, cornerHeight: 17, transform: nil)
+        canopy.lineWidth = 2
+        canopy.fillColor = .clear
+        let center = CGPoint(x: size.width / 2, y: size.height * 0.35)
+        let reticle = CGMutablePath()
+        reticle.move(to: CGPoint(x: center.x - 20, y: center.y))
+        reticle.addLine(to: CGPoint(x: center.x - 8, y: center.y))
+        reticle.move(to: CGPoint(x: center.x + 8, y: center.y))
+        reticle.addLine(to: CGPoint(x: center.x + 20, y: center.y))
+        reticle.move(to: CGPoint(x: center.x, y: center.y - 5))
+        reticle.addLine(to: CGPoint(x: center.x, y: center.y + 5))
+        sight.path = reticle
+        sight.lineWidth = 2
+        for (node, caption, box) in [(firePanel, fireLabel, fireRect), (modePanel, modeLabel, modeRect),
+                                      (centerPanel, centerLabel, centerRect)] {
+            node.path = CGPath(roundedRect: box, cornerWidth: 7, cornerHeight: 7, transform: nil)
+            node.strokeColor = .clear
+            caption.position = CGPoint(x: box.midX, y: box.midY)
+            caption.fontSize = node === firePanel ? 15 : 12
+        }
+        if !running && finishedPhase == nil { setPrompt() }
+        updateCockpit()
+    }
+
+    private func updateCockpit() {
+        let landscape = size.width > size.height
+        sight.isHidden = !landscape
+        canopy.isHidden = !landscape || shieldTime <= 0
+        canopy.strokeColor = .cyan.withAlphaComponent(combatClock < shieldFlashUntil ? 0.84 : 0.40)
+        sight.strokeColor = .cyan.withAlphaComponent(shieldTime > 0 ? 0.85 : 0.58)
+        firePanel.isHidden = !landscape
+        fireLabel.isHidden = firePanel.isHidden
+        modePanel.isHidden = !landscape || !motion.isDeviceMotionAvailable
+        modeLabel.isHidden = modePanel.isHidden
+        centerPanel.isHidden = modePanel.isHidden || !useTilt
+        centerLabel.isHidden = centerPanel.isHidden
+        fireLabel.text = "Atirar"
+        modeLabel.text = useTilt ? "Inclinar" : "Toque"
+        centerLabel.text = "Centrar"
+        firePanel.fillColor = SKColor(red: firing ? 0.68 : 0.38, green: firing ? 0.32 : 0.21, blue: 0.15, alpha: 0.96)
+        modePanel.fillColor = useTilt ? .systemTeal.withAlphaComponent(0.62) : .darkGray.withAlphaComponent(0.87)
+        centerPanel.fillColor = .darkGray.withAlphaComponent(0.87)
+    }
+
+    private func attitude() -> CGPoint? {
+        guard let gravity = motion.deviceMotion?.gravity,
+              let orientation = view?.window?.windowScene?.interfaceOrientation else { return nil }
+        if attitudeOrientation != orientation {
+            attitudeOrientation = orientation
+            reference = nil
+        }
+        switch orientation {
+        case .landscapeLeft: return CGPoint(x: gravity.y, y: gravity.x)
+        case .landscapeRight: return CGPoint(x: -gravity.y, y: -gravity.x)
+        case .portraitUpsideDown: return CGPoint(x: -gravity.x, y: gravity.y)
+        default: return CGPoint(x: gravity.x, y: -gravity.y)
         }
     }
 
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard finishedPhase == nil, size.width > size.height else { return }
+        for touch in touches {
+            let point = touch.location(in: self)
+            if motion.isDeviceMotionAvailable && modeRect.contains(point) {
+                useTilt.toggle()
+                pilotTouch = nil
+                reference = attitude()
+            } else if useTilt && centerRect.contains(point) {
+                reference = attitude()
+            } else {
+                beginIfNeeded()
+                if fireRect.contains(point) && fireTouch == nil {
+                    fireTouch = touch
+                    firing = true
+                    pendingShot = true
+                    shoot()
+                    playEffect("ppf_pm_tap")
+                } else if !useTilt && pilotTouch == nil {
+                    pilotTouch = touch
+                    lastTouchCenter = point
+                }
+            }
+        }
+        updateCockpit()
+    }
+
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard running, let center = steeringCenter(), let previous = lastTouchCenter else { return }
-        let dx = center.x - previous.x, dy = center.y - previous.y
-        movePlayer(to: CGPoint(x: player.position.x + dx, y: player.position.y + dy))
+        guard running, !useTilt, let pilot = pilotTouch, touches.contains(pilot),
+              let previous = lastTouchCenter else { return }
+        let center = pilot.location(in: self)
+        movePlayer(to: CGPoint(x: player.position.x + center.x - previous.x,
+                               y: player.position.y + center.y - previous.y))
         lastTouchCenter = center
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
-        endSteering(touches)
+        if let pilot = pilotTouch, touches.contains(pilot) { pilotTouch = nil; lastTouchCenter = nil }
+        if let trigger = fireTouch, touches.contains(trigger) { fireTouch = nil; firing = false }
+        updateCockpit()
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
         pendingShot = false
-        endSteering(touches)
-    }
-
-    private func endSteering(_ touches: Set<UITouch>) {
-        steeringTouches.subtract(touches)
-        rebaseSteering()
-    }
-
-    private func rebaseSteering() {
-        if pilotTouch.map({ steeringTouches.contains($0) }) != true {
-            pilotTouch = steeringTouches.min(by: { $0.timestamp < $1.timestamp })
-        }
-        lastTouchCenter = steeringCenter()
-        firing = steeringTouches.count == 2
-    }
-
-    private func steeringCenter() -> CGPoint? {
-        pilotTouch?.location(in: self)
+        touchesEnded(touches, with: event)
     }
 
     private func movePlayer(to target: CGPoint) {
@@ -868,6 +981,7 @@ private final class PrimeArcadeScene: SKScene {
         let y = min(maxY, max(minY, target.y))
         player.position = CGPoint(x: x, y: y)
         shieldRing.position = player.position
+        field.position = CGPoint(x: size.width / 2 - x, y: size.height * 0.29 - y)
     }
 
     override func update(_ currentTime: TimeInterval) {
@@ -880,6 +994,14 @@ private final class PrimeArcadeScene: SKScene {
         guard let lastFrame else { return }
         let frame = min(Double(arcadeRules.max_frame_ms) / 1000, max(0, currentTime - lastFrame))
         let delta = flight && bossHealth >= 0 ? frame : min(max(0, phaseDuration - phaseElapsed), frame)
+        if useTilt, let sample = attitude() {
+            if reference == nil { reference = sample }
+            let center = reference ?? sample
+            let dx = ppf_drive_tilt(Double(sample.x), Double(center.x))
+            let dy = ppf_drive_tilt(Double(sample.y), Double(center.y))
+            movePlayer(to: CGPoint(x: player.position.x + CGFloat(dx * delta * 315),
+                                   y: player.position.y - CGFloat(dy * delta * 205)))
+        }
         phaseElapsed = min(phaseDuration, phaseElapsed + delta)
         combatClock += delta
         played = true
@@ -896,7 +1018,7 @@ private final class PrimeArcadeScene: SKScene {
         if spawnIn <= 0 && (!flight || bossHealth < 0) { spawn() }
         updateFlight(delta)
         if lives > 0 && bossHealth < 0 && phaseElapsed >= phaseDuration - 0.00001 { startBoss() }
-        animateVehicle(currentTime)
+        updateCockpit()
         pieces.removeAll { $0.parent == nil }
         shots.removeAll { $0.parent == nil }
         _ = completePhaseIfNeeded()
@@ -914,7 +1036,7 @@ private final class PrimeArcadeScene: SKScene {
         parent.position = center
         parent.setScale(scale)
         parent.zPosition = 4
-        addChild(parent)
+        field.addChild(parent)
         let color = prime ? SKColor(red: 1, green: 0.85, blue: 0.51, alpha: 1)
                           : SKColor(red: 1, green: 0.50, blue: 0.40, alpha: 1)
         let ring = SKShapeNode(circleOfRadius: 8)
@@ -1164,13 +1286,7 @@ private final class PrimeArcadeScene: SKScene {
                 let escort = PrimeArcadePiece(number: 4 + i * 2, prime: false,
                                              travelSpeed: 0, role: Int32(PPF_ARCADE_ARMED))
                 escort.escortOffset = CGFloat(i) - CGFloat(count - 1) / 2
-                if let texture = vehicleTextures[2] {
-                    let ship = SKSpriteNode(texture: texture)
-                    ship.size = CGSize(width: 66, height: 45)
-                    ship.zRotation = .pi
-                    ship.zPosition = -1
-                    escort.addChild(ship)
-                }
+                showEnemyPilot(on: escort)
                 escort.setScale(0.78)
                 escort.zPosition = 2
                 escort.nextAttack = combatClock + 1.6 + Double(i) * 0.38
@@ -1217,12 +1333,31 @@ private final class PrimeArcadeScene: SKScene {
         ppf_arcade_collides(firstKind, Double(a.x), Double(a.y), secondKind, Double(b.x), Double(b.y))
     }
 
+    private func showEnemyPilot(on piece: PrimeArcadePiece) {
+        guard let texture = enemyFighter else { return }
+        let sprite = SKSpriteNode(texture: texture)
+        let image = texture.size()
+        sprite.size = CGSize(width: 104, height: min(67, 104 * image.height / image.width))
+        sprite.zPosition = 0
+        piece.fillColor = .clear
+        piece.strokeColor = .clear
+        piece.glowWidth = 0
+        if let badge = piece.children.first as? SKLabelNode {
+            badge.fontSize = 12
+            badge.fontColor = .systemOrange
+            badge.position.y = -34
+            badge.zPosition = 1
+        }
+        piece.addChild(sprite)
+    }
+
     private func spawn() {
         let draw = ppf_arcade_spawn(true, pace,
             UInt32.random(in: UInt32.min...UInt32.max), previousNumber)
         previousNumber = draw.number
         let role = ppf_arcade_enemy_role(draw.prime, true, Int32(stage), UInt32.random(in: UInt32.min...UInt32.max))
         let piece = PrimeArcadePiece(number: Int(draw.number), prime: draw.prime, travelSpeed: CGFloat(draw.speed), role: role)
+        if role == Int32(PPF_ARCADE_ARMED) { showEnemyPilot(on: piece) }
         piece.nextAttack = combatClock + 1.2
         let margin = min(size.width / 2, CGFloat(arcadeRules.ship_margin))
         let x = margin + (size.width - 2 * margin) * CGFloat(draw.lane) / CGFloat(PPF_ARCADE_LANE_MAX)

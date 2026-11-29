@@ -1,0 +1,17 @@
+{
+  "cars": [
+    {"name": "Apex R", "detail": "Equilíbrio entre reta e curva.", "sprite": 0},
+    {"name": "Vector GT", "detail": "Mais aderência e melhor saída de curva.", "sprite": 1},
+    {"name": "Vértice X", "detail": "Maior velocidade de reta, com direção mais exigente.", "sprite": 2}
+  ],
+  "parts": [
+    {"name": "Central de motor", "detail": "Mais aceleração e velocidade máxima."},
+    {"name": "Pneus semisslick", "detail": "Mais aderência e velocidade de curva."},
+    {"name": "Suspensão de pista", "detail": "Mais controle lateral e desaceleração."},
+    {"name": "Relação curta", "detail": "Retomada mais forte; perde velocidade final."},
+    {"name": "Freio-motor esportivo", "detail": "Reduz mais rápido ao soltar o acelerador."},
+    {"name": "Turbo ampliado", "detail": "Os saltos dos palíndromos avançam mais 10 metros."},
+    {"name": "Diferencial autoblocante", "detail": "Melhora a recuperação no acostamento."},
+    {"name": "Kit aerodinâmico", "detail": "Mais aderência nas curvas; menos velocidade final."}
+  ]
+}

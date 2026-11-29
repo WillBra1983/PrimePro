@@ -34,6 +34,7 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import android.Manifest;
 import android.content.pm.PackageManager;
@@ -260,6 +261,8 @@ public class MainActivity extends AppCompatActivity {
     private boolean primeMatchActive;
     private boolean primeMatchAutoShufflePending;
     private PrimeCockpitView primeCockpitView;
+    private android.graphics.Rect racePadding;
+    private int raceCutoutMode, raceBarsBehavior;
     private PrimeShooterView primeShooterView;
 
     private static class PrimeMatchGrupo {
@@ -709,6 +712,10 @@ public class MainActivity extends AppCompatActivity {
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         final int margem = dpUi(10);
         root.setOnApplyWindowInsetsListener((view, insets) -> {
+            if (primeCockpitView != null || primeShooterView != null) {
+                view.setPadding(0, 0, 0, 0);
+                return insets;
+            }
             int types = android.view.WindowInsets.Type.systemBars()
                     | android.view.WindowInsets.Type.displayCutout()
                     | android.view.WindowInsets.Type.ime();
@@ -1033,12 +1040,20 @@ public class MainActivity extends AppCompatActivity {
     private boolean voltarDentroDoApp() {
         paradaUsuario = true;
         if (arcadeHost != null) {
-            if (primeCockpitView != null)
+            boolean corrida = primeCockpitView != null;
+            boolean cockpit = corrida || primeShooterView != null;
+            if (corrida && primeCockpitView.voltarDaGaragem()) return true;
+            if (corrida && !primeCockpitView.menuAberto()) {
+                primeCockpitView.mostrarPistas();
+                return true;
+            }
+            if (cockpit)
                 setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
             rootMainLayout.removeView(arcadeHost);
             arcadeHost = null;
             primeCockpitView = null;
             primeShooterView = null;
+            if (cockpit) ajustarTelaCorrida(false);
             appHeader.setVisibility(View.VISIBLE);
             menuScrollView.setAlpha(1f);
             menuScrollView.setVisibility(View.VISIBLE);
@@ -3458,13 +3473,16 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void abrirArcade(boolean voo) {
+        if (!voo) {
+            abrirCorrida();
+            return;
+        }
         menuScrollView.setVisibility(View.GONE);
         appHeader.setVisibility(View.GONE);
 
         LinearLayout host = new LinearLayout(this);
         host.setOrientation(LinearLayout.VERTICAL);
         host.setBackgroundColor(Color.parseColor("#101C28"));
-        host.setPadding(0, dpUi(4), 0, 0);
         arcadeHost = host;
 
         LinearLayout toolbar = new LinearLayout(this);
@@ -3472,27 +3490,17 @@ public class MainActivity extends AppCompatActivity {
         Button voltar = arcadeButton("\u2190", "Voltar ao menu");
         voltar.setOnClickListener(v -> getOnBackPressedDispatcher().onBackPressed());
         toolbar.addView(voltar, new LinearLayout.LayoutParams(dpUi(48), dpUi(48)));
-        TextView title = new TextView(this);
-        title.setText(voo ? "Resgate Espacial" : "Corrida Prima");
-        title.setTextColor(Color.WHITE);
-        title.setTextSize(18);
-        title.setTypeface(null, Typeface.BOLD);
-        title.setGravity(Gravity.CENTER);
-        toolbar.addView(title, new LinearLayout.LayoutParams(0, dpUi(48), 1f));
         Button fases = arcadeButton("\u2637", "Fases");
         toolbar.addView(fases, new LinearLayout.LayoutParams(dpUi(44), dpUi(48)));
         Button reiniciar = arcadeButton("\u21bb", "Reiniciar");
         toolbar.addView(reiniciar, new LinearLayout.LayoutParams(dpUi(48), dpUi(48)));
-        host.addView(toolbar);
 
         FrameLayout board = new FrameLayout(this);
         board.setClipChildren(true);
         board.setClipToPadding(true);
-        View jogo;
-        if (voo) {
+        {
             PrimeShooterView view = new PrimeShooterView(this);
             primeShooterView = view;
-            jogo = view;
             view.phaseReady = () -> mostrarResultadoArcade(board, view, view.phase, view.pontuacao,
                     view.lives, view::avancarFase, view::repetirFase);
             reiniciar.setOnClickListener(v -> {
@@ -3506,19 +3514,81 @@ public class MainActivity extends AppCompatActivity {
                     view.iniciarFaseEscolhida(index);
                 });
             });
-        } else {
-            PrimeCockpitView view = new PrimeCockpitView(this);
-            primeCockpitView = view;
-            jogo = view;
-            reiniciar.setOnClickListener(v -> view.repetirFase());
-            fases.setOnClickListener(v -> view.mostrarPistas());
+            board.addView(view, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         }
-        board.addView(jogo, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        host.addView(board, new LinearLayout.LayoutParams(
+        FrameLayout.LayoutParams navigation = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dpUi(48), Gravity.TOP | Gravity.LEFT);
+        FrameLayout shell = new FrameLayout(this);
+        shell.addView(board, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        shell.addView(toolbar, navigation);
+        shell.setOnApplyWindowInsetsListener((v, raw) -> {
+            androidx.core.graphics.Insets cutout = WindowInsetsCompat.toWindowInsetsCompat(raw, shell)
+                    .getInsets(WindowInsetsCompat.Type.displayCutout() | WindowInsetsCompat.Type.captionBar());
+            navigation.leftMargin = cutout.left + dpUi(4);
+            navigation.topMargin = cutout.top + dpUi(4);
+            toolbar.setLayoutParams(navigation);
+            return raw;
+        });
+        host.addView(shell, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        ajustarTelaCorrida(true);
         rootMainLayout.addView(host, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-        if (!voo) setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+        setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+    }
+
+    private void abrirCorrida() {
+        menuScrollView.setVisibility(View.GONE);
+        appHeader.setVisibility(View.GONE);
+        LinearLayout host = new LinearLayout(this);
+        host.setOrientation(LinearLayout.VERTICAL);
+        arcadeHost = host;
+        FrameLayout board = new FrameLayout(this);
+        host.addView(board, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        PrimeCockpitView view = new PrimeCockpitView(this);
+        primeCockpitView = view;
+        board.addView(view, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        view.acoplarMenu(board, this::voltarDentroDoApp);
+        ajustarTelaCorrida(true);
+        rootMainLayout.addView(host, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+    }
+
+    private void ajustarTelaCorrida(boolean entrar) {
+        WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(
+                getWindow(), getWindow().getDecorView());
+        if (entrar) {
+            racePadding = new android.graphics.Rect(rootMainLayout.getPaddingLeft(), rootMainLayout.getPaddingTop(),
+                    rootMainLayout.getPaddingRight(), rootMainLayout.getPaddingBottom());
+            raceBarsBehavior = controller.getSystemBarsBehavior();
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                && Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            android.view.WindowManager.LayoutParams attributes = getWindow().getAttributes();
+            if (entrar) raceCutoutMode = attributes.layoutInDisplayCutoutMode;
+            attributes.layoutInDisplayCutoutMode = entrar
+                    ? android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                    : raceCutoutMode;
+            getWindow().setAttributes(attributes);
+        }
+        WindowCompat.setDecorFitsSystemWindows(getWindow(),
+                !entrar && Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM);
+        if (entrar) {
+            rootMainLayout.setPadding(0, 0, 0, 0);
+            controller.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            controller.hide(WindowInsetsCompat.Type.systemBars());
+        } else {
+            if (racePadding != null) {
+                rootMainLayout.setPadding(racePadding.left, racePadding.top, racePadding.right, racePadding.bottom);
+                racePadding = null;
+            }
+            controller.setSystemBarsBehavior(raceBarsBehavior);
+            controller.show(WindowInsetsCompat.Type.systemBars());
+        }
+        rootMainLayout.requestApplyInsets();
     }
 
     private static final class ArcadePhase {
@@ -6959,7 +7029,7 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    private class PrimeShooterView extends View {
+    private class PrimeShooterView extends View implements android.hardware.SensorEventListener {
         private static final int LOOT_SHIELD = 4, PICKUP_SHIELD_MS = 4500;
         private final String[] zoneNames = {"Órbita azul", "Nebulosa", "Cinturão rochoso", "Gigante anelado", "Terra"};
         private final float[] zoneAnchors = {.78f, .82f, .16f, .035f, .50f};
@@ -6973,8 +7043,17 @@ public class MainActivity extends AppCompatActivity {
         };
         private final android.graphics.Bitmap terra = carregarImagemArcade("earth.png");
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Path shipPath = new Path();
+        private final android.graphics.Bitmap flightCockpit = carregarImagemArcade("flight-cockpit.png");
+        private final android.graphics.Bitmap enemyPilot = carregarImagemArcade("flight-enemy.png");
+        private final android.graphics.Bitmap enemyCommander = carregarImagemArcade("flight-commander.png");
         private final RectF panelRect = new RectF();
+        private final RectF fireControl = new RectF(), attitudeControl = new RectF(), centerControl = new RectF();
+        private final android.hardware.SensorManager sensors;
+        private final android.hardware.Sensor attitude;
+        private androidx.core.graphics.Insets safe = androidx.core.graphics.Insets.NONE;
+        private boolean useTilt, listening, calibrated, sampled;
+        private double gravityX, gravityY, neutralX, neutralY;
+        private int sensorRotation = -1, firePointer = -1;
         private final ArrayList<PrimeShooterItem> itens = new ArrayList<>();
         private final ArrayList<PrimeShooterShot> tiros = new ArrayList<>();
         private long lastFrameMs;
@@ -7011,6 +7090,10 @@ public class MainActivity extends AppCompatActivity {
 
         PrimeShooterView(android.content.Context context) {
             super(context);
+            sensors = (android.hardware.SensorManager) context.getSystemService(android.content.Context.SENSOR_SERVICE);
+            android.hardware.Sensor gravity = sensors == null ? null : sensors.getDefaultSensor(android.hardware.Sensor.TYPE_GRAVITY);
+            attitude = gravity != null || sensors == null ? gravity : sensors.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER);
+            useTilt = attitude != null;
             setFocusable(true);
             setClickable(true);
             setLayerType(View.LAYER_TYPE_SOFTWARE, null);
@@ -7064,6 +7147,7 @@ public class MainActivity extends AppCompatActivity {
             running = false;
             autoAdvance = false;
             fireHeld = false;
+            pilotPointer = firePointer = -1;
             pendingShot = false;
             lastFrameMs = 0;
             salvarProgresso();
@@ -7097,6 +7181,7 @@ public class MainActivity extends AppCompatActivity {
             gameOver = false;
             running = false;
             fireHeld = false;
+            pilotPointer = firePointer = -1;
             pendingShot = false;
             pulseText = "";
             if (getWidth() > 0) moverNave(getWidth() / 2f, getHeight() - dpUi(ArcadeRules.SHIP_Y));
@@ -7105,6 +7190,7 @@ public class MainActivity extends AppCompatActivity {
 
         @Override
         protected void onDetachedFromWindow() {
+            ouvirInclinacao(false);
             salvarProgresso();
             super.onDetachedFromWindow();
         }
@@ -7119,7 +7205,70 @@ public class MainActivity extends AppCompatActivity {
             moverNave(oldw > 0 ? shipX * w / oldw : w / 2f,
                 oldh > 0 ? shipY * h / oldh : h - dpUi(ArcadeRules.SHIP_Y));
             protegerFaixaDeVoo(h - dpUi(100));
+            layoutCockpitControls(w, h);
         }
+
+        @Override
+        public android.view.WindowInsets onApplyWindowInsets(android.view.WindowInsets insets) {
+            safe = WindowInsetsCompat.toWindowInsetsCompat(insets, this).getInsets(
+                    WindowInsetsCompat.Type.displayCutout() | WindowInsetsCompat.Type.captionBar());
+            layoutCockpitControls(getWidth(), getHeight());
+            return super.onApplyWindowInsets(insets);
+        }
+
+        private void layoutCockpitControls(int w, int h) {
+            float y = h - safe.bottom - dpUi(12), left = safe.left + dpUi(12), right = w - safe.right - dpUi(12);
+            fireControl.set(right - dpUi(92), y - dpUi(64), right, y);
+            attitudeControl.set(left, y - dpUi(45), left + dpUi(86), y);
+            centerControl.set(left, y - dpUi(94), left + dpUi(86), y - dpUi(49));
+            invalidate();
+        }
+
+        private void ouvirInclinacao(boolean enable) {
+            if (attitude == null || listening == enable) return;
+            if (enable) listening = sensors.registerListener(this, attitude, android.hardware.SensorManager.SENSOR_DELAY_GAME);
+            else {
+                sensors.unregisterListener(this);
+                listening = sampled = calibrated = false;
+            }
+        }
+
+        @Override protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            ouvirInclinacao(getWindowVisibility() == VISIBLE);
+        }
+
+        @Override protected void onWindowVisibilityChanged(int visibility) {
+            super.onWindowVisibilityChanged(visibility);
+            if (isAttachedToWindow()) ouvirInclinacao(visibility == VISIBLE);
+        }
+
+        private void centrarVoo() {
+            neutralX = gravityX;
+            neutralY = gravityY;
+            calibrated = sampled;
+        }
+
+        @Override public void onSensorChanged(android.hardware.SensorEvent event) {
+            android.view.Display display = getDisplay();
+            int rotation = display == null ? android.view.Surface.ROTATION_0 : display.getRotation();
+            if (rotation != sensorRotation) {
+                sensorRotation = rotation;
+                sampled = calibrated = false;
+            }
+            double x = event.values[0] / android.hardware.SensorManager.GRAVITY_EARTH;
+            double y = event.values[1] / android.hardware.SensorManager.GRAVITY_EARTH;
+            double horizontal = -x, vertical = y;
+            if (rotation == android.view.Surface.ROTATION_90) { horizontal = y; vertical = x; }
+            else if (rotation == android.view.Surface.ROTATION_270) { horizontal = -y; vertical = -x; }
+            else if (rotation == android.view.Surface.ROTATION_180) { horizontal = x; vertical = -y; }
+            gravityX = sampled ? gravityX + (horizontal - gravityX) * .24 : horizontal;
+            gravityY = sampled ? gravityY + (vertical - gravityY) * .24 : vertical;
+            sampled = true;
+            if (!calibrated) centrarVoo();
+        }
+
+        @Override public void onAccuracyChanged(android.hardware.Sensor sensor, int accuracy) {}
 
         private void protegerFaixaDeVoo(int touchY) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return;
@@ -7131,60 +7280,55 @@ public class MainActivity extends AppCompatActivity {
 
         @Override
         public boolean onTouchEvent(MotionEvent event) {
-            if (phase.exitStart >= 0) return true;
-            if (getParent() != null) {
-                getParent().requestDisallowInterceptTouchEvent(true);
-            }
-            int action = event.getActionMasked();
-            if (action == MotionEvent.ACTION_DOWN) {
-                if (gameOver) {
-                    repetirFase();
-                }
-                if (!running) {
-                    running = true;
-                    lastFrameMs = 0;
-                    if (phase.elapsed == 0) narrarInicioVoo();
-                }
-                pilotPointer = event.getPointerId(0);
-                protegerFaixaDeVoo(Math.round(event.getY(0)));
-            }
-            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-                fireHeld = false;
-                pilotPointer = -1;
-                protegerFaixaDeVoo(getHeight() - dpUi(100));
-                if (action == MotionEvent.ACTION_CANCEL) pendingShot = false;
-                if (getParent() != null) {
-                    getParent().requestDisallowInterceptTouchEvent(false);
-                }
-                return true;
-            }
-            if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_MOVE
-                    || action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_POINTER_UP) {
-                int lifting = action == MotionEvent.ACTION_POINTER_UP ? event.getActionIndex() : -1;
-                int count = event.getPointerCount() - (lifting >= 0 ? 1 : 0);
-                int pointer = event.findPointerIndex(pilotPointer);
-                if (pointer < 0 || pointer == lifting) {
-                    pointer = lifting == 0 ? 1 : 0;
-                    if (pointer >= event.getPointerCount()) return true;
-                    pilotPointer = event.getPointerId(pointer);
-                }
-                float x = event.getX(pointer);
-                float y = event.getY(pointer);
-                if (action != MotionEvent.ACTION_MOVE) {
-                    fireHeld = count == 2;
-                    if (fireHeld && action == MotionEvent.ACTION_POINTER_DOWN) {
-                        pendingShot = true;
-                        atirar(true);
+            if (phase.exitStart >= 0 || getWidth() <= getHeight()) return true;
+            int action = event.getActionMasked(), index = event.getActionIndex();
+            if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
+                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                float x = event.getX(index), y = event.getY(index);
+                int id = event.getPointerId(index);
+                if (attitude != null && attitudeControl.contains(x, y)) {
+                    useTilt = !useTilt;
+                    pilotPointer = -1;
+                    centrarVoo();
+                } else if (useTilt && centerControl.contains(x, y)) {
+                    centrarVoo();
+                } else {
+                    if (gameOver) repetirFase();
+                    if (!running) {
+                        running = true;
+                        lastFrameMs = 0;
+                        centrarVoo();
+                        if (phase.elapsed == 0) narrarInicioVoo();
                     }
-                    lastTouchX = x;
-                    lastTouchY = y;
+                    if (fireControl.contains(x, y) && firePointer < 0) {
+                        firePointer = id;
+                        fireHeld = pendingShot = true;
+                        atirar(true);
+                    } else if (!useTilt && pilotPointer < 0) {
+                        pilotPointer = id;
+                        lastTouchX = x;
+                        lastTouchY = y;
+                    }
                 }
-                if (action == MotionEvent.ACTION_MOVE) {
+            } else if (action == MotionEvent.ACTION_MOVE && !useTilt && pilotPointer >= 0) {
+                int pointer = event.findPointerIndex(pilotPointer);
+                if (pointer >= 0) {
+                    float x = event.getX(pointer), y = event.getY(pointer);
                     moverNave(shipX + x - lastTouchX, shipY + y - lastTouchY);
                     lastTouchX = x;
                     lastTouchY = y;
                 }
+            } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP) {
+                int id = event.getPointerId(index);
+                if (id == pilotPointer) pilotPointer = -1;
+                if (id == firePointer) { firePointer = -1; fireHeld = false; }
+            } else if (action == MotionEvent.ACTION_CANCEL) {
+                pilotPointer = firePointer = -1;
+                fireHeld = pendingShot = false;
             }
+            if ((action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) && getParent() != null)
+                getParent().requestDisallowInterceptTouchEvent(false);
+            invalidate();
             return true;
         }
 
@@ -7194,6 +7338,11 @@ public class MainActivity extends AppCompatActivity {
             int w = getWidth();
             int h = getHeight();
             if (w <= 0 || h <= 0) {
+                return;
+            }
+            if (w <= h) {
+                canvas.drawColor(0xFF101C28);
+                flightText(canvas, "Vire o celular", w / 2f, h / 2f, 17, Color.WHITE);
                 return;
             }
 
@@ -7210,23 +7359,26 @@ public class MainActivity extends AppCompatActivity {
                     phase.elapsed += (int) deltaMs;
                 }
                 playTimeMs += deltaMs;
+                if (useTilt && calibrated && sampled) {
+                    float speed = dpUi(315) * deltaMs / 1000f;
+                    moverNave(shipX + speed * (float) PrimeCockpitView.tilt(gravityX, neutralX),
+                        shipY + speed * .65f * (float) PrimeCockpitView.tilt(gravityY, neutralY));
+                }
                 atualizar(deltaMs / 1000f, now, w, h);
                 if (phase.outcome == 0 && bossHp < 0 && phase.elapsed >= phase.duration) iniciarChefe(now);
                 completarFase(now, false);
             }
 
             desenharEspaco(canvas, w, h);
+            float departure = phase.exitProgress(now);
+            canvas.save();
+            canvas.translate(w / 2f - shipX, h * .71f - shipY
+                    + (phase.outcome == ArcadePhase.PASSED ? h * .38f * departure : 0));
             desenharTiros(canvas);
             desenharItens(canvas);
             desenharChefe(canvas, now);
-            float departure = phase.exitProgress(now);
-            if (departure < 1 || phase.outcome == ArcadePhase.CRASHED) {
-                canvas.save();
-                if (phase.outcome != ArcadePhase.CRASHED) canvas.translate(0, -(shipY + dpUi(120)) * departure);
-                desenharNave(canvas, w, h, now);
-                canvas.restore();
-            }
-            desenharFaixaControle(canvas, w, h);
+            canvas.restore();
+            desenharCockpitVoo(canvas, w, h);
             desenharPlacar(canvas, w, now);
             desenharPulso(canvas, w, now);
 
@@ -7644,17 +7796,15 @@ public class MainActivity extends AppCompatActivity {
                     paint.setStyle(Paint.Style.FILL);
                     paint.setColor(0xFF78DFFF);
                 }
-                canvas.save();
-                canvas.rotate(180, bossX, bossY);
                 paint.setColor(Color.WHITE);
-                desenharVeiculo(canvas, veiculos[veiculos.length - 1],
+                desenharVeiculo(canvas, enemyCommander != null ? enemyCommander : veiculos[veiculos.length - 1],
                     new RectF(bossX - dpUi(47), bossY - dpUi(40), bossX + dpUi(47), bossY + dpUi(40)), paint);
-                canvas.restore();
                 if (!guarded) {
-                    paint.setColor(0x5CFFB15E);
+                    paint.setColor(0x9CFFB15E);
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(dpUi(2));
                     canvas.drawCircle(bossX, bossY, dpUi(19), paint);
-                    paint.setColor(0xFFFFD384);
-                    canvas.drawCircle(bossX, bossY, dpUi(6), paint);
+                    paint.setStyle(Paint.Style.FILL);
                 }
                 paint.setColor(0xFFA52F46);
                 canvas.drawRoundRect(bossX - dpUi(43), bossY + dpUi(45), bossX + dpUi(43), bossY + dpUi(51), dpUi(3), dpUi(3), paint);
@@ -7709,22 +7859,12 @@ public class MainActivity extends AppCompatActivity {
             float anchor = zoneAnchors[zone];
             float drift = .42f * Math.min(anchor, 1 - anchor);
             float x = (w - width) * anchor + (float) Math.sin(playTimeMs / 18000.0) * (width - w) * drift;
+            x = Math.max(w - width, Math.min(0, x + (w / 2f - shipX) * .12f));
             float y = (h - height) * .5f + (float) Math.sin(playTimeMs / 23000.0) * (height - h) * .24f;
             paint.setColor(Color.WHITE);
             paint.setAlpha(alpha);
             canvas.drawBitmap(image, null, new RectF(x, y, x + width, y + height), paint);
             paint.setAlpha(255);
-        }
-
-        private void desenharFaixaControle(Canvas canvas, int w, int h) {
-            float top = h - dpUi(ArcadeRules.CONTROL_HEIGHT);
-            paint.setColor(0xB0101C28);
-            canvas.drawRect(0, top, w, h, paint);
-            paint.setColor(0x3867E8F9);
-            canvas.drawRect(0, top, w, top + dpUi(1), paint);
-            paint.setColor(0x88FFFFFF);
-            canvas.drawRoundRect(w / 2f - dpUi(20), h - dpUi(24),
-                w / 2f + dpUi(20), h - dpUi(21), dpUi(2), dpUi(2), paint);
         }
 
         private void desenharTiros(Canvas canvas) {
@@ -7756,13 +7896,13 @@ public class MainActivity extends AppCompatActivity {
                 int cor = item.loot == LOOT_SHIELD ? 0xFF147C9E : item.loot == 1 ? 0xFF137A62 :
                     item.loot != 0 ? 0xFF2765A1 : item.prime ? 0xFF137A62 : 0xFF9D334D;
                 float raio = !Float.isNaN(item.escortOffset) ? dpUi(16) : item.prime ? dpUi(22) : dpUi(20);
-                if (!Float.isNaN(item.escortOffset)) {
-                    canvas.save();
-                    canvas.rotate(180, item.x, item.y);
+                if (item.role == ARCADE_ARMED || !Float.isNaN(item.escortOffset)) {
                     paint.setColor(Color.WHITE);
-                    desenharVeiculo(canvas, veiculos[2],
-                        new RectF(item.x - dpUi(27), item.y - dpUi(23), item.x + dpUi(27), item.y + dpUi(23)), paint);
-                    canvas.restore();
+                    if (desenharVeiculo(canvas, enemyPilot,
+                            new RectF(item.x - dpUi(52), item.y - dpUi(37), item.x + dpUi(52), item.y + dpUi(30)), paint)) {
+                        flightText(canvas, Integer.toString(item.value), item.x, item.y + dpUi(34), 12, 0xFFFFB77F);
+                        continue;
+                    }
                 }
                 if (item.role == ARCADE_ARMED) {
                     paint.setColor(0xFFFFAD62);
@@ -7791,42 +7931,57 @@ public class MainActivity extends AppCompatActivity {
             }
         }
 
-        private void desenharNave(Canvas canvas, int w, int h, long now) {
-            float baseY = shipY;
-            float size = dpUi(34);
-            boolean boost = playTimeMs < boostUntilMs;
-            paint.setColor(withAlpha(Color.BLACK, 75));
-            canvas.drawOval(new RectF(shipX - dpUi(30), baseY + dpUi(24), shipX + dpUi(30), baseY + dpUi(34)), paint);
-            if (!gameOver) desenharEscapeArcade(canvas, shipX, baseY + dpUi(30), now, true, paint);
-
-            paint.setColor(Color.WHITE);
-            int tier = arcadeVehicle(phase.index);
-            float hull = 1 + parts * .012f;
-            if (!desenharVeiculo(canvas, veiculos[tier],
-                new RectF(shipX - dpUi(36) * hull, baseY - dpUi(43) * hull, shipX + dpUi(36) * hull, baseY + dpUi(29) * hull), paint)) {
-                shipPath.reset();
-                shipPath.moveTo(shipX, baseY - size);
-                shipPath.lineTo(shipX - size * 0.82f, baseY + size * 0.72f);
-                shipPath.lineTo(shipX, baseY + size * 0.35f);
-                shipPath.lineTo(shipX + size * 0.82f, baseY + size * 0.72f);
-                shipPath.close();
-                paint.setColor(boost ? Color.parseColor("#67E8F9") : Color.parseColor("#60A5FA"));
-                canvas.drawPath(shipPath, paint);
+        private void desenharCockpitVoo(Canvas canvas, int w, int h) {
+            float panelTop = h * .73f;
+            paint.setColor(0xFF101A24);
+            canvas.drawRect(0, h - dpUi(12), w, h, paint);
+            if (flightCockpit != null) {
+                paint.setColor(Color.WHITE);
+                paint.setFilterBitmap(true);
+                canvas.drawBitmap(flightCockpit, null, new RectF(0, panelTop, w, h), paint);
+            } else {
+                paint.setColor(0xE5122430);
+                canvas.drawRect(0, h * .80f, w, h, paint);
             }
-
-            if (boost) {
-                boolean hit = playTimeMs < shieldFlashUntilMs;
+            float x = w / 2f, y = h * .65f;
+            boolean shield = playTimeMs < boostUntilMs, hit = playTimeMs < shieldFlashUntilMs;
+            paint.setColor(shield ? 0xFFE0FFF5 : 0xA8A8E9EF);
+            paint.setStrokeWidth(dpUi(2));
+            canvas.drawLine(x - dpUi(20), y, x - dpUi(8), y, paint);
+            canvas.drawLine(x + dpUi(8), y, x + dpUi(20), y, paint);
+            canvas.drawLine(x, y - dpUi(5), x, y + dpUi(5), paint);
+            if (shield) {
                 paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth(dpUi(hit ? 4 : 2));
-                paint.setColor(hit ? 0xFFE1FAFF : 0xBEA7F3D0);
-                canvas.drawCircle(shipX, baseY, dpUi(44), paint);
+                paint.setColor(hit ? 0xCEE4FFFE : 0x666AF0E0);
+                canvas.drawRoundRect(dpUi(4), dpUi(4), w - dpUi(4), h - dpUi(4), dpUi(17), dpUi(17), paint);
                 paint.setStyle(Paint.Style.FILL);
             }
+            flightButton(canvas, fireControl, "Atirar", fireHeld, true);
+            if (attitude != null) {
+                flightButton(canvas, attitudeControl, useTilt ? "Inclinar" : "Toque", useTilt, false);
+                if (useTilt) flightButton(canvas, centerControl, "Centrar", false, false);
+            }
+        }
+
+        private void flightButton(Canvas canvas, RectF box, String text, boolean active, boolean trigger) {
+            paint.setColor(trigger ? (active ? 0xFFAD5234 : 0xED613621) : (active ? 0xFF21695F : 0xED243841));
+            canvas.drawRoundRect(box, dpUi(7), dpUi(7), paint);
+            flightText(canvas, text, box.centerX(), box.centerY(), trigger ? 15 : 12, Color.WHITE);
+        }
+
+        private void flightText(Canvas canvas, String text, float x, float y, int size, int color) {
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTypeface(Typeface.DEFAULT_BOLD);
+            paint.setTextSize(dpUi(size));
+            paint.setColor(color);
+            canvas.drawText(text, x, y - (paint.ascent() + paint.descent()) / 2f, paint);
+            paint.setTypeface(Typeface.DEFAULT);
         }
 
         private void desenharPlacar(Canvas canvas, int w, long now) {
             int setor = 1 + phase.index;
-            panelRect.set(dpUi(10), dpUi(10), w - dpUi(10), dpUi(54));
+            float width = Math.min(w * .50f, dpUi(365));
+            panelRect.set((w - width) / 2f, safe.top + dpUi(10), (w + width) / 2f, safe.top + dpUi(54));
             paint.setColor(withAlpha(Color.BLACK, 118));
             canvas.drawRoundRect(panelRect, dpUi(12), dpUi(12), paint);
             paint.setTextAlign(Paint.Align.LEFT);
@@ -7835,11 +7990,11 @@ public class MainActivity extends AppCompatActivity {
             paint.setColor(Color.WHITE);
             Paint.FontMetrics fm = paint.getFontMetrics();
             float textY = panelRect.centerY() - (fm.ascent + fm.descent) / 2f;
-            canvas.drawText("Pontos " + formatarPontuacaoArcade(phase.points(pontuacao)), dpUi(22), textY, paint);
+            canvas.drawText("Pontos " + formatarPontuacaoArcade(phase.points(pontuacao)), panelRect.left + dpUi(10), textY, paint);
             paint.setTextAlign(Paint.Align.CENTER);
             canvas.drawText("Setor " + setor, w / 2f, textY, paint);
             paint.setTextAlign(Paint.Align.RIGHT);
-            canvas.drawText("Vidas " + lives, w - dpUi(22), textY, paint);
+            canvas.drawText("Vidas " + lives, panelRect.right - dpUi(10), textY, paint);
             paint.setTypeface(Typeface.DEFAULT);
 
             {

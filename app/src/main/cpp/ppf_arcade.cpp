@@ -161,65 +161,122 @@ namespace {
 double drive_clamp(double v, double low, double high) {
     return std::min(high, std::max(low, v));
 }
+int drive_stage(int stage) { return std::clamp(stage, 0, PPF_DRIVE_STAGES - 1); }
+constexpr uint32_t drive_parts = (1u << PPF_DRIVE_PARTS) - 1;
+constexpr double drive_lanes[] = {-0.57, 0, 0.57};
 }
 
-PPFDriveRace ppf_drive_start(int stage) {
+PPFDriveRace ppf_drive_start(int stage, int minutes, bool manual) {
     PPFDriveRace race{};
-    race.stage = std::min(PPF_DRIVE_STAGES - 1, std::max(0, stage));
+    race.stage = drive_stage(stage);
+    race.limit = std::clamp(minutes, 1, 5) * 60;
+    race.manual = manual;
+    race.gear = 1;
+    race.rewardPart = -1;
+    for (int i = 0; i < PPF_DRIVE_RIVALS; ++i) {
+        const int lane = (i % 2 == 0) ? 0 : 2;
+        race.rivals[i] = {12.0 + (i / 2) * 12.0, 0, drive_lanes[lane], 0.65 + i * 0.16, lane};
+    }
     return race;
 }
 
+PPFDriveSpec ppf_drive_spec(int car, uint32_t parts) {
+    constexpr PPFDriveSpec base[] = {
+        {59, 9.0, 1.00, 4.3, 1.00, 1.0, 1.0, 0},
+        {55, 9.7, 1.18, 4.5, 0.96, 1.0, 1.0, 0},
+        {64, 8.6, 0.91, 4.0, 1.06, 1.0, 1.0, 0}
+    };
+    auto spec = base[std::clamp(car, 0, PPF_DRIVE_CARS - 1)];
+    if (parts & (1u << 0)) { spec.top += 3; spec.acceleration += 2.1; }
+    if (parts & (1u << 1)) spec.grip += 0.24;
+    if (parts & (1u << 2)) { spec.grip += 0.13; spec.engine_brake += 0.5; }
+    if (parts & (1u << 3)) { spec.top -= 4; spec.acceleration += 1.6; spec.gearing *= 0.87; }
+    if (parts & (1u << 4)) spec.engine_brake += 2.9;
+    if (parts & (1u << 5)) { spec.boost_time *= 1.55; spec.boost_strength *= 1.65; }
+    if (parts & (1u << 6)) spec.recovery += 5.5;
+    if (parts & (1u << 7)) { spec.top -= 2; spec.grip += 0.21; }
+    return spec;
+}
+
+void ppf_drive_equip(PPFDriveRace* race, int car, uint32_t parts) {
+    if (!race || race->elapsed != 0) return;
+    race->car = std::clamp(car, 0, PPF_DRIVE_CARS - 1);
+    race->parts = parts & drive_parts;
+}
+
 double ppf_drive_length(int stage) {
-    return 1850 + ppf_drive_start(stage).stage * 340;
+    return 1850 + drive_stage(stage) * 340;
 }
 
 double ppf_drive_curve(int stage, double distance) {
-    const double shift = ppf_drive_start(stage).stage * 0.71;
-    return 0.53 * std::sin(distance / 205 + shift) + 0.31 * std::sin(distance / 94 - shift);
+    stage = drive_stage(stage);
+    const double shift = stage * 0.71;
+    const double sweep[] = {1.02, 1.36, 0.95, 1.22, 1.10, 1.50};
+    return sweep[stage] * (0.61 * std::sin(distance / 115 + shift)
+                          + 0.29 * std::sin(distance / 57 - shift));
+}
+
+double ppf_drive_turn_demand(int stage, double distance, double speed) {
+    const double bend = ppf_drive_curve(stage, distance + 28) - ppf_drive_curve(stage, distance);
+    return drive_clamp(bend * (2.4 + 3.6 * speed / 58), -2.8, 2.8);
 }
 
 double ppf_drive_shore(int stage, double distance) {
     if (stage != 0 && stage != 4) return 0;
-    const double progress = drive_clamp(distance / ppf_drive_length(stage), 0, 1);
+    const double progress = std::fmod(std::max(0.0, distance), ppf_drive_length(stage)) / ppf_drive_length(stage);
     const auto ease = [](double x) {
         x = drive_clamp(x, 0, 1);
         return x * x * (3 - 2 * x);
     };
     const double arrive = stage == 0 ? ease((progress - 0.03) / 0.27) : ease(progress / 0.17);
-    const double depart = stage == 0 ? ease((progress - 0.71) / 0.29) : ease((progress - 0.81) / 0.40);
+    const double depart = stage == 0 ? ease((progress - 0.72) / 0.28) : ease((progress - 0.82) / 0.18);
     const double cove = 0.47 * (1 + std::sin(distance / 86 + stage));
     const double inlet = stage == 4 ? 0.50 * (1 + std::sin(distance / 215)) : 0;
     // Right-hand shore, in road half-widths. Keep it outside the driving surface.
-    return 1.48 + cove + inlet + 15 * (1 - arrive) + 6 * depart;
+    return 1.48 + cove + inlet + 15 * (1 - arrive + depart);
 }
 
 PPFDriveMarker ppf_drive_marker(int stage, int index, bool bonus) {
-    if (index < 0 || index > 100) return {};
-    stage = ppf_drive_start(stage).stage;
+    if (index < 0 || index > 200) return {};
+    stage = drive_stage(stage);
     const int small[] = {2, 3, 5, 7, 11, 13, 17, 19, 23, 29};
+    const int mirrors[] = {101, 131, 151, 181, 191, 313, 353, 373, 383};
     const int large[] = {101, 997, 7919, 104729, 1299709, 15485863, 32452843, 49979687};
     const double lanes[] = {-0.62, 0, 0.62};
-    const double distance = bonus ? 135 + index * 126 : 92 + index * 194;
-    if (distance >= ppf_drive_length(stage) - 32) return {};
-    return {distance, bonus ? lanes[(index * 7 + stage) % 3] : 0,
-            bonus ? small[(index * 3 + stage) % 10] : large[(index + stage * 2) % 8]};
+    uint32_t jitter = (static_cast<uint32_t>(index) + 1) * 0x9e3779b9u + static_cast<uint32_t>(stage) * 0x85ebca6bu;
+    jitter ^= jitter >> 16;
+    const double distance = bonus ? 465 + index * 900 + jitter % 280 : 92 + index * 194;
+    const int prime = !bonus ? large[(index + stage * 2) % 8]
+        : ppf_drive_bonus_part(stage, index) < 0 ? mirrors[(index / 4 + stage) % 9] : small[(index * 3 + stage) % 10];
+    return {distance, bonus ? lanes[(index * 7 + stage) % 3] : 0, prime};
+}
+
+int ppf_drive_bonus_part(int stage, int index) {
+    if (index < 0 || index % 4 == 1) return -1;
+    constexpr int parts[] = {1, 6, 0, 2, 4, 7, 3, 5};
+    return parts[(index / 4 + index % 4 + drive_stage(stage)) % 8];
+}
+
+PPFDriveGlyph ppf_drive_glyph(PPFDriveMarker road_number, int index) {
+    if (road_number.prime <= 0 || index < 0) return {};
+    int leading = 1, digits = 1;
+    for (int value = road_number.prime; value >= 10; value /= 10) { leading *= 10; ++digits; }
+    if (index >= digits) return {};
+    for (int i = 0; i < index; ++i) leading /= 10;
+    return {road_number.distance + index * 7.0, (road_number.prime / leading) % 10};
 }
 
 PPFDriveMarker ppf_drive_rival(const PPFDriveRace* race, int index) {
     if (!race || index < 0 || index >= PPF_DRIVE_RIVALS) return {};
-    const double t = race->elapsed;
-    const double pace = 36 + index * 2.4 + race->stage * 1.7;
-    const double distance = 19 + index * 12 + pace * (t - 2.25 * (1 - std::exp(-t / 2.25)))
-        + 11 * std::sin(t / 4.3 + index) - 11 * std::sin(index);
-    const double lateral = -0.58 + index * 0.58 + 0.12 * std::sin(t / 2.8 + index * 2);
-    return {distance, lateral, 0};
+    const auto& rival = race->rivals[index];
+    return {rival.distance, rival.lateral, 0};
 }
 
 int ppf_drive_place(const PPFDriveRace* race) {
     if (!race) return 0;
     int place = 1;
     for (int i = 0; i < PPF_DRIVE_RIVALS; i++)
-        if (ppf_drive_rival(race, i).distance > race->distance) place++;
+        if (race->rivals[i].distance > race->distance) place++;
     return place;
 }
 
@@ -229,8 +286,10 @@ PPFDriveProjection ppf_drive_project(const PPFDriveRace* race, double ahead, dou
     const double scale = 12 / (z + 12);
     const double bend = ppf_drive_curve(race->stage, race->distance + z)
         - ppf_drive_curve(race->stage, race->distance);
-    return {0.5 + bend * (1 - scale) * 0.42 + (lateral - race->lateral) * 0.70 * scale,
-            0.34 + 0.64 * scale, scale};
+    const double glance = race->turn * 0.16 * (1 - scale);
+    const double rise = 0.025 * (std::sin((race->distance + z) / 106) - std::sin(race->distance / 106));
+    return {0.5 + bend * (1 - scale) * 0.32 - glance + (lateral - race->lateral) * 0.70 * scale,
+            0.34 + 0.64 * scale + rise * scale, scale};
 }
 double ppf_drive_tilt(double horizontal_gravity, double neutral_gravity) {
     const double angle = std::asin(drive_clamp(horizontal_gravity, -1, 1));
@@ -240,49 +299,153 @@ double ppf_drive_tilt(double horizontal_gravity, double neutral_gravity) {
     return std::copysign(response, delta);
 }
 
-void ppf_drive_step(PPFDriveRace* race, double steer, double throttle, double seconds) {
+PPFDriveGate ppf_drive_gate_at(int gear) {
+    if (gear < 1 || gear > 5) return {0.50, 0.50};
+    return {0.18 + ((gear - 1) / 2) * 0.32, gear % 2 ? 0.18 : 0.82};
+}
+
+PPFDriveGate ppf_drive_gate_move(PPFDriveGate gate, double x, double y) {
+    if (gate.y != 0.50) {
+        const bool sameColumn = std::abs(x - gate.x) <= 0.13;
+        if (y < 0.44 && (gate.y < 0.50 || sameColumn)) return {gate.x, std::max(0.18, y)};
+        if (y > 0.56 && (gate.y > 0.50 || (sameColumn && gate.x < 0.66))) return {gate.x, std::min(0.82, y)};
+        return {gate.x, 0.50};
+    }
+    if (y >= 0.44 && y <= 0.56) return {drive_clamp(x, 0.18, 0.82), 0.50};
+    const int column = x < 0.34 ? 0 : x > 0.66 ? 2 : 1;
+    const double lane = 0.18 + column * 0.32;
+    if (std::abs(x - lane) > 0.13 || std::abs(gate.x - lane) > 0.13 || (column == 2 && y > 0.56))
+        return gate;
+    return {lane, drive_clamp(y, 0.18, 0.82)};
+}
+
+int ppf_drive_gate_gear(PPFDriveGate gate) {
+    if (gate.y == 0.50) return 0;
+    if (gate.y > 0.30 && gate.y < 0.70) return -1;
+    const int column = gate.x < 0.34 ? 0 : gate.x > 0.66 ? 2 : 1;
+    const int gear = column * 2 + (gate.y < 0.50 ? 1 : 2);
+    return gear <= 5 ? gear : -1;
+}
+
+void ppf_drive_shift(PPFDriveRace* race, int gear, bool clutch, bool accelerating) {
+    if (!race || race->finished || !race->manual || !clutch || accelerating || gear < 0 || gear > 5) return;
+    race->gear = gear;
+}
+
+static void drive_rivals(PPFDriveRace& race, const PPFDriveRace& previous, double dt) {
+    for (int i = 0; i < PPF_DRIVE_RIVALS; ++i) {
+        auto& r = race.rivals[i];
+        const auto& before = previous.rivals[i];
+        double ahead[3] = {180, 180, 180}, obstacle[3] = {75, 75, 75};
+        bool open[3] = {true, true, true};
+        const auto observe = [&](double distance, double lateral, double speed, int intent) {
+            const double gap = distance - before.distance;
+            for (int lane = 0; lane < 3; ++lane) {
+                if (std::abs(lateral - drive_lanes[lane]) > 0.29 && intent != lane) continue;
+                if (gap >= 0 && gap < ahead[lane]) { ahead[lane] = gap; obstacle[lane] = speed; }
+                if (gap > -11 && gap < 13 + before.speed * 0.31) open[lane] = false;
+            }
+        };
+        for (int j = 0; j < PPF_DRIVE_RIVALS; ++j) {
+            if (j == i) continue;
+            const auto& other = previous.rivals[j];
+            observe(other.distance, other.lateral, other.speed, other.lane);
+        }
+        observe(previous.distance, previous.lateral, previous.speed, -1);
+        const double bend = std::max(std::abs(ppf_drive_turn_demand(race.stage, before.distance + 20, before.speed)),
+                                     std::abs(ppf_drive_turn_demand(race.stage, before.distance + 47, before.speed)));
+        const double pace = 43.0 + ((i * 5 + 3) % 7) * 1.4 + race.stage * 0.58;
+        const double freeSpeed = std::min(pace, 56 - bend * (5.8 + (i % 3) * 0.55));
+        r.cooldown = std::max(0.0, r.cooldown - dt);
+        if (r.cooldown == 0 && ahead[r.lane] < 12 + r.speed * 0.85
+                && obstacle[r.lane] < freeSpeed - 2.0) {
+            int best = r.lane;
+            for (int lane = 0; lane < 3; ++lane) {
+                if (std::abs(lane - r.lane) == 1 && open[lane] && ahead[lane] > ahead[best] + 8) best = lane;
+            }
+            if (best != r.lane) {
+                r.lane = best;
+                r.cooldown = 1.2 + (i % 4) * 0.17;
+            }
+        }
+        double target = freeSpeed;
+        for (int lane = 0; lane < 3; ++lane) {
+            if (lane != r.lane && std::abs(r.lateral - drive_lanes[lane]) > 0.28) continue;
+            target = std::min(target, std::max(0.0, obstacle[lane] + (ahead[lane] - 7.5 - r.speed * 0.27) * 0.91));
+        }
+        r.speed += drive_clamp(target - r.speed, -15 * dt, (6.7 + (i % 4) * 0.65) * dt);
+        r.lateral += drive_clamp(drive_lanes[r.lane] - r.lateral, -0.83 * dt, 0.83 * dt);
+        r.distance += r.speed * dt;
+    }
+}
+
+static void drive_tick(PPFDriveRace* race, double steer, double throttle, bool clutch, double seconds) {
     if (!race || race->finished) return;
-    const double dt = drive_clamp(seconds, 0, 0.05);
+    const double dt = drive_clamp(seconds, 0, std::min(0.075, race->limit - race->elapsed));
     if (dt <= 0) return;
     const double oldDistance = race->distance;
     const double oldElapsed = race->elapsed;
+    const PPFDriveRace previous = *race;
+    const auto spec = ppf_drive_spec(race->car, race->parts);
     race->turn += (drive_clamp(steer, -1, 1) - race->turn) * (1 - std::exp(-dt * 8));
     race->boost = std::max(0.0, race->boost - dt);
     race->impact = std::max(0.0, race->impact - dt);
     const bool offRoad = std::abs(race->lateral) > 1.02;
-    const double power = drive_clamp(throttle, 0, 1);
+    const bool disconnected = race->manual && (clutch || race->gear == 0);
+    const double power = disconnected ? 0 : drive_clamp(throttle, 0, 1);
     const bool turbo = race->boost > 0 && power > 0;
-    const double requested = power * (turbo ? 72 : 58);
-    const double target = offRoad ? std::min(24.0, requested) : requested;
-    const double rate = target > race->speed ? (turbo ? 17 : 10)
-        : std::min(25.0, 7 + (race->speed - target) * 0.65 + (offRoad ? 7 : 0));
+    const double tops[] = {15, 26, 39, 51, 59};
+    const double minimum[] = {0, 9, 18, 28, 39};
+    const double steerDemand = ppf_drive_turn_demand(race->stage, oldDistance, race->speed);
+    const int gearIndex = std::max(0, race->gear - 1);
+    const double top = race->manual && gearIndex < 4 ? tops[gearIndex] * spec.gearing : spec.top;
+    const double requested = power * std::min(top + (turbo ? 6 * spec.boost_strength : 0),
+                                               64 + (spec.top - 59) - std::abs(steerDemand) * 6 / spec.grip);
+    const double edgeSpeed = 15 + spec.recovery - 5 * std::abs(steerDemand) / 2.8;
+    const double target = offRoad ? std::min(edgeSpeed, requested) : requested;
+    const double torque = race->manual && race->speed < minimum[gearIndex] * spec.gearing ? 0.27 : 1;
+    const double decel = (disconnected ? 2.5 : spec.engine_brake) + race->speed * 0.085 + (offRoad ? 18 : 0);
+    const double rate = target > race->speed ? (spec.acceleration + (turbo ? 6 * spec.boost_strength : 0)) * torque : decel;
     race->speed += drive_clamp(target - race->speed, -rate * dt, rate * dt);
     const double turnGrip = race->speed / (race->speed + 19);
-    const double bend = ppf_drive_curve(race->stage, oldDistance + 24) - ppf_drive_curve(race->stage, oldDistance);
-    race->lateral = drive_clamp(race->lateral + (race->turn * 2.05 - bend * 1.6) * turnGrip * dt, -1.43, 1.43);
-    race->distance = std::min(ppf_drive_length(race->stage), oldDistance + race->speed * dt);
-    race->elapsed += dt;
+    race->lateral = drive_clamp(race->lateral + (race->turn * 3.1 * spec.grip - steerDemand) * turnGrip * dt, -1.43, 1.43);
+    race->distance = oldDistance + race->speed * dt;
+    const bool warping = race->warpRemaining > 0;
+    if (warping) {
+        const double advance = std::min(race->warpRemaining, race->warpTotal * dt / (0.46 * spec.boost_time));
+        race->distance += advance;
+        race->warpRemaining -= advance;
+    }
+    race->elapsed = std::min(static_cast<double>(race->limit), oldElapsed + dt);
+    if (!race->manual) {
+        race->gear = 1;
+        while (race->gear < 5 && race->speed > tops[race->gear - 1] * spec.gearing - 3) race->gear++;
+    }
 
     auto marker = ppf_drive_marker(race->stage, race->nextPickup, true);
     if (marker.prime && oldDistance <= marker.distance && race->distance >= marker.distance - 3
         && std::abs(race->lateral - marker.lateral) <= 0.27) {
         race->collected++;
         race->lastPrime = marker.prime;
-        race->boost = 2.0 + marker.prime * 0.025;
+        race->rewardPart = ppf_drive_bonus_part(race->stage, race->nextPickup);
+        if (race->rewardPart < 0) {
+            race->warpTotal = 10 + 10 * ((race->nextPickup / 4 + race->stage) % 3) + (spec.boost_strength > 1 ? 10 : 0);
+            race->warpRemaining = race->warpTotal;
+        }
         race->nextPickup++;
     } else if (marker.prime && race->distance > marker.distance) {
         race->nextPickup++;
     }
-    if (race->impact == 0) {
-        PPFDriveRace prior = *race;
-        prior.elapsed = oldElapsed;
+    drive_rivals(*race, previous, dt);
+    if (race->impact == 0 && !warping) {
         for (int i = 0; i < PPF_DRIVE_RIVALS; i++) {
             const auto rival = ppf_drive_rival(race, i);
-            const double previousGap = ppf_drive_rival(&prior, i).distance - oldDistance;
+            const double previousGap = previous.rivals[i].distance - oldDistance;
             const double gap = rival.distance - race->distance;
             if ((std::abs(gap) < 4.2 || previousGap * gap < 0)
                 && std::abs(rival.lateral - race->lateral) < 0.26) {
                 race->speed *= 0.56;
+                race->rivals[i].speed *= 0.76;
                 race->boost = 0;
                 race->impact = 0.9;
                 race->lateral = drive_clamp(race->lateral + (race->lateral <= rival.lateral ? -0.18 : 0.18), -1.43, 1.43);
@@ -290,7 +453,19 @@ void ppf_drive_step(PPFDriveRace* race, double steer, double throttle, double se
             }
         }
     }
-    race->finished = race->distance >= ppf_drive_length(race->stage);
+    if (race->elapsed >= race->limit - 1e-8) {
+        race->elapsed = race->limit;
+        race->finished = 1;
+    }
+}
+
+void ppf_drive_step(PPFDriveRace* race, double steer, double throttle, bool clutch, double seconds) {
+    double remaining = drive_clamp(seconds, 0, 0.5);
+    while (race && !race->finished && remaining > 0) {
+        const double dt = std::min(remaining, 0.05);
+        drive_tick(race, steer, throttle, clutch, dt);
+        remaining -= dt;
+    }
 }
 
 int ppf_arcade_add_score(int score, int points) {

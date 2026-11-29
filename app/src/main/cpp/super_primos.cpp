@@ -6,36 +6,101 @@
 #include <cmath>
 
 namespace {
-constexpr int drive_state_size = 14;
+constexpr int drive_rival_offset = 22;
+constexpr int drive_state_size = drive_rival_offset + PPF_DRIVE_RIVALS * 5;
 PPFDriveRace load_drive(JNIEnv* env, jdoubleArray values) {
     jdouble d[drive_state_size]{};
     env->GetDoubleArrayRegion(values, 0, drive_state_size, d);
-    return {d[0], d[1], d[2], d[3], d[4], d[5], d[6], static_cast<int>(d[7]),
-            static_cast<int>(d[8]), static_cast<int>(d[9]), static_cast<int>(d[10]), static_cast<int>(d[11])};
+    PPFDriveRace race{d[0], d[1], d[2], d[3], d[4], d[5], d[6], static_cast<int>(d[7]),
+            static_cast<int>(d[8]), static_cast<int>(d[9]), static_cast<int>(d[10]), static_cast<int>(d[11]),
+            static_cast<int>(d[13]), static_cast<int>(d[14]), static_cast<int>(d[15]),
+            static_cast<int>(d[16]), static_cast<uint32_t>(d[17]), static_cast<int>(d[19]), d[20], d[21], {}};
+    for (int i = 0; i < PPF_DRIVE_RIVALS; ++i) {
+        const auto* rival = d + drive_rival_offset + i * 5;
+        race.rivals[i] = {rival[0], rival[1], rival[2], rival[3], static_cast<int>(rival[4])};
+    }
+    return race;
 }
 
 void save_drive(JNIEnv* env, jdoubleArray values, const PPFDriveRace& r) {
-    const jdouble data[] = {r.distance, r.elapsed, r.speed, r.lateral, r.turn, r.boost, r.impact,
+    jdouble data[drive_state_size] = {r.distance, r.elapsed, r.speed, r.lateral, r.turn, r.boost, r.impact,
         static_cast<double>(r.stage), static_cast<double>(r.nextPickup), static_cast<double>(r.collected),
         static_cast<double>(r.lastPrime), static_cast<double>(r.finished), static_cast<double>(ppf_drive_place(&r)),
-        ppf_drive_length(r.stage)};
+        static_cast<double>(r.limit), static_cast<double>(r.manual), static_cast<double>(r.gear),
+        static_cast<double>(r.car), static_cast<double>(r.parts), PPF_DRIVE_RIVALS + 1,
+        static_cast<double>(r.rewardPart), r.warpRemaining, r.warpTotal};
+    for (int i = 0; i < PPF_DRIVE_RIVALS; ++i) {
+        const auto& rival = r.rivals[i];
+        auto* d = data + drive_rival_offset + i * 5;
+        d[0] = rival.distance;
+        d[1] = rival.speed;
+        d[2] = rival.lateral;
+        d[3] = rival.cooldown;
+        d[4] = rival.lane;
+    }
     env->SetDoubleArrayRegion(values, 0, drive_state_size, data);
 }
 }
 
 extern "C" JNIEXPORT jdoubleArray JNICALL
-Java_com_primeprofast_app_PrimeCockpitView_start(JNIEnv* env, jclass, jint stage) {
+Java_com_primeprofast_app_PrimeCockpitView_start(JNIEnv* env, jclass, jint stage, jint minutes, jboolean manual,
+                                                 jint car, jint parts) {
     auto values = env->NewDoubleArray(drive_state_size);
-    if (values) save_drive(env, values, ppf_drive_start(stage));
+    if (values) {
+        auto race = ppf_drive_start(stage, minutes, manual != JNI_FALSE);
+        ppf_drive_equip(&race, car, static_cast<uint32_t>(parts));
+        save_drive(env, values, race);
+    }
     return values;
+}
+
+extern "C" JNIEXPORT jdoubleArray JNICALL
+Java_com_primeprofast_app_PrimeCockpitView_spec(JNIEnv* env, jclass, jint car, jint parts) {
+    const auto s = ppf_drive_spec(car, static_cast<uint32_t>(parts));
+    const jdouble values[] = {s.top, s.acceleration, s.grip, s.engine_brake, s.gearing, s.boost_time, s.boost_strength, s.recovery};
+    auto result = env->NewDoubleArray(8);
+    if (result) env->SetDoubleArrayRegion(result, 0, 8, values);
+    return result;
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_primeprofast_app_PrimeCockpitView_step(JNIEnv* env, jclass, jdoubleArray values,
-                                                jdouble steer, jdouble throttle, jdouble seconds) {
+                                                jdouble steer, jdouble throttle, jboolean clutch, jdouble seconds) {
     auto race = load_drive(env, values);
-    ppf_drive_step(&race, steer, throttle, seconds);
+    ppf_drive_step(&race, steer, throttle, clutch != JNI_FALSE, seconds);
     save_drive(env, values, race);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_primeprofast_app_PrimeCockpitView_shift(JNIEnv* env, jclass, jdoubleArray values,
+                                                 jint gear, jboolean clutch, jboolean accelerating) {
+    auto race = load_drive(env, values);
+    ppf_drive_shift(&race, gear, clutch != JNI_FALSE, accelerating != JNI_FALSE);
+    save_drive(env, values, race);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_primeprofast_app_PrimeCockpitView_gateAt(JNIEnv* env, jclass, jint gear, jdoubleArray handle) {
+    const auto gate = ppf_drive_gate_at(gear);
+    const jdouble data[] = {gate.x, gate.y};
+    env->SetDoubleArrayRegion(handle, 0, 2, data);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_primeprofast_app_PrimeCockpitView_gateMove(JNIEnv* env, jclass, jdoubleArray handle, jdouble x, jdouble y) {
+    jdouble data[2]{};
+    env->GetDoubleArrayRegion(handle, 0, 2, data);
+    const auto gate = ppf_drive_gate_move({data[0], data[1]}, x, y);
+    data[0] = gate.x;
+    data[1] = gate.y;
+    env->SetDoubleArrayRegion(handle, 0, 2, data);
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_primeprofast_app_PrimeCockpitView_gateGear(JNIEnv* env, jclass, jdoubleArray handle) {
+    jdouble data[2]{};
+    env->GetDoubleArrayRegion(handle, 0, 2, data);
+    return ppf_drive_gate_gear({data[0], data[1]});
 }
 
 extern "C" JNIEXPORT jdouble JNICALL
@@ -69,13 +134,18 @@ Java_com_primeprofast_app_PrimeCockpitView_project(JNIEnv* env, jclass, jdoubleA
     };
     for (int i = 0; i < PPF_DRIVE_RIVALS; i++) add(ppf_drive_rival(&r, i), 3, i);
     for (int bonus = 0; bonus <= 1; bonus++) {
-        const int first = bonus ? r.nextPickup : std::max(0, static_cast<int>((r.distance - 92) / 194));
+        const int first = bonus ? r.nextPickup : std::max(0, static_cast<int>((r.distance - 162) / 194));
         for (int i = first; i < first + 5; i++) {
             const auto marker = ppf_drive_marker(r.stage, i, bonus != 0);
-            if (marker.prime) add(marker, bonus + 1, marker.prime);
+            if (!marker.prime) continue;
+            if (bonus) add(marker, ppf_drive_bonus_part(r.stage, i) < 0 ? 5 : 2, marker.prime);
+            else for (int digit = 0; digit < 10; ++digit) {
+                const auto glyph = ppf_drive_glyph(marker, digit);
+                if (glyph.distance == 0) break;
+                add({glyph.distance, marker.lateral, 0}, 1, glyph.digit);
+            }
         }
     }
-    add({ppf_drive_length(r.stage), 0, 0}, 4, 0);
     std::sort(visible, visible + count, [](const Actor& a, const Actor& b) { return a.marker.distance > b.marker.distance; });
     jdouble projected[32 * 5]{};
     for (int i = 0; i < count; i++) {

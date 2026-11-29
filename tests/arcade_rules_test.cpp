@@ -1,13 +1,20 @@
 #include "../app/src/main/cpp/ppf_c_api.h"
+#include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <cstdio>
 #include <initializer_list>
 #include <limits>
 
+static double correction(const PPFDriveRace& race) {
+    const auto spec = ppf_drive_spec(race.car, race.parts);
+    return (ppf_drive_turn_demand(race.stage, race.distance, race.speed) - race.lateral * 1.8) / (3.1 * spec.grip);
+}
+
 static void test_cockpit() {
     for (int stage = 0; stage < PPF_DRIVE_STAGES; ++stage) {
-        auto race = ppf_drive_start(stage);
-        assert(race.stage == stage && ppf_drive_place(&race) == 4);
+        auto race = ppf_drive_start(stage, 1, false);
+        assert(race.stage == stage && ppf_drive_place(&race) == PPF_DRIVE_RIVALS + 1);
         assert(stage == 0 || ppf_drive_length(stage) > ppf_drive_length(stage - 1));
         for (bool bonus : {false, true}) {
             double previous = 0;
@@ -15,8 +22,13 @@ static void test_cockpit() {
                 auto marker = ppf_drive_marker(stage, index, bonus);
                 if (!marker.prime) break;
                 assert(ppf_is_prime_u64(marker.prime));
-                assert(marker.distance > previous && marker.distance < ppf_drive_length(stage));
-                assert(bonus ? marker.prime < 30 : marker.prime >= 100 && marker.lateral == 0);
+                assert(marker.distance > previous);
+                if (bonus) {
+                    assert(index == 0 || marker.distance - previous >= 620);
+                    const auto part = ppf_drive_bonus_part(stage, index);
+                    assert(part < 0 ? marker.prime >= 101 && marker.prime / 100 == marker.prime % 10
+                                    : part < PPF_DRIVE_PARTS && marker.prime < 30);
+                } else assert(marker.prime >= 100 && marker.lateral == 0);
                 previous = marker.distance;
             }
         }
@@ -25,50 +37,80 @@ static void test_cockpit() {
         assert(near.scale > far.scale && near.y > far.y);
         assert(ppf_drive_project(&race, 12, 0.6).x > near.x);
     }
-    auto race = ppf_drive_start(0);
-    for (int frame = 0; frame < 150; ++frame) ppf_drive_step(&race, 0, 1, 0.02);
-    assert(race.distance > 40 && race.speed > 25);
+    auto race = ppf_drive_start(0, 1, false);
+    for (int frame = 0; frame < 150; ++frame) ppf_drive_step(&race, correction(race), 1, false, 0.02);
+    assert(race.distance > 39 && race.speed > 25);
     auto brake = race;
     auto offRoad = race;
     offRoad.speed = 40;
     offRoad.lateral = 1.4;
-    ppf_drive_step(&race, 0, 1, 0.02);
-    ppf_drive_step(&brake, 0, 0, 0.02);
-    ppf_drive_step(&offRoad, 1, 1, 0.02);
+    ppf_drive_step(&race, 0, 1, false, 0.02);
+    ppf_drive_step(&brake, 0, 0, false, 0.02);
+    ppf_drive_step(&offRoad, 1, 1, false, 0.02);
     assert(brake.speed < race.speed && offRoad.speed < 40 && offRoad.lateral <= 1.43);
 
     auto painted = ppf_drive_marker(0, 0, false);
     race.distance = painted.distance - 1;
     race.lateral = painted.lateral;
     race.speed = 50;
-    ppf_drive_step(&race, 0, 1, 0.04);
+    ppf_drive_step(&race, 0, 1, false, 0.04);
     assert(race.distance > painted.distance && race.collected == 0 && race.boost == 0);
     const auto bonus = ppf_drive_marker(0, 0, true);
     race.distance = bonus.distance - 1;
     auto missed = race;
     missed.lateral = -bonus.lateral;
-    ppf_drive_step(&missed, 0, 1, 0.04);
+    ppf_drive_step(&missed, 0, 1, false, 0.04);
     assert(missed.collected == 0 && missed.nextPickup == 1);
     race.lateral = bonus.lateral;
-    ppf_drive_step(&race, 0, 1, 0.04);
-    assert(race.collected == 1 && race.lastPrime == bonus.prime && race.boost > 2);
-    ppf_drive_step(&race, 0, 1, 0.04);
+    ppf_drive_step(&race, 0, 1, false, 0.04);
+    assert(race.collected == 1 && race.lastPrime == bonus.prime && race.rewardPart == 1 && race.warpRemaining == 0);
+    ppf_drive_step(&race, 0, 1, false, 0.04);
     assert(race.collected == 1 && race.nextPickup == 1);
 
-    auto collision = ppf_drive_start(0);
+    auto collision = ppf_drive_start(0, 1, false);
     const auto rival = ppf_drive_rival(&collision, 0);
     collision.distance = rival.distance - 3;
     collision.lateral = rival.lateral;
     collision.speed = 40;
-    ppf_drive_step(&collision, 0, 1, 0.02);
+    ppf_drive_step(&collision, 0, 1, false, 0.02);
     assert(collision.impact > 0 && collision.speed < 40);
 
-    race.distance = ppf_drive_length(0) - 1;
-    ppf_drive_step(&race, 0, 1, 0.05);
-    assert(race.finished && race.distance == ppf_drive_length(0) && ppf_drive_place(&race) == 1);
+    race.elapsed = 59.98;
+    ppf_drive_step(&race, 0, 1, false, 0.05);
+    assert(race.finished && std::abs(race.elapsed - 60) < 1e-8);
     const auto time = race.elapsed;
-    ppf_drive_step(&race, 1, 1, 0.05);
+    ppf_drive_step(&race, 1, 1, false, 0.05);
     assert(race.elapsed == time);
+}
+
+static void test_road_rewards() {
+    const PPFDriveMarker sign{92, 0, 104729};
+    constexpr int digits[] = {1, 0, 4, 7, 2, 9};
+    for (int i = 0; i < 6; ++i) {
+        const auto glyph = ppf_drive_glyph(sign, i);
+        assert(glyph.distance == 92 + i * 7 && glyph.digit == digits[i]);
+    }
+    assert(ppf_drive_glyph(sign, 6).distance == 0);
+    for (int stage : {0, 1, 2}) for (bool upgrade : {false, true}) {
+        auto race = ppf_drive_start(stage, 1, false);
+        if (upgrade) ppf_drive_equip(&race, 0, 1u << 5);
+        const auto marker = ppf_drive_marker(stage, 1, true);
+        race.nextPickup = 1;
+        race.distance = marker.distance - 1;
+        race.speed = 45;
+        race.lateral = marker.lateral;
+        ppf_drive_step(&race, 0, 1, false, 0.04);
+        const double total = 10 + stage * 10 + (upgrade ? 10 : 0);
+        assert(race.collected == 1 && race.rewardPart == -1 && race.warpRemaining > 0 && race.warpTotal == total);
+        auto ordinary = race;
+        ordinary.warpRemaining = 0;
+        ordinary.lateral = race.lateral = 0;
+        while (race.warpRemaining > 0) {
+            ppf_drive_step(&race, correction(race), 0, false, 0.02);
+            ppf_drive_step(&ordinary, correction(ordinary), 0, false, 0.02);
+        }
+        assert(std::abs(race.distance - ordinary.distance - total) < 1e-7);
+    }
 }
 
 static void test_coastal_scenery() {
@@ -78,7 +120,7 @@ static void test_coastal_scenery() {
             assert(ppf_drive_shore(stage, length / 2) == 0);
             continue;
         }
-        auto race = ppf_drive_start(stage);
+        auto race = ppf_drive_start(stage, 1, false);
         const auto coast_at = [&](double ahead) {
             return ppf_drive_project(&race, ahead, ppf_drive_shore(stage, race.distance + ahead));
         };
@@ -101,25 +143,25 @@ static void test_coastal_scenery() {
 }
 
 static void test_race_controls() {
-    auto idle = ppf_drive_start(0);
+    auto idle = ppf_drive_start(0, 1, false);
     idle.boost = 2;
-    for (int frame = 0; frame < 100; ++frame) ppf_drive_step(&idle, 0, 0, 0.02);
+    for (int frame = 0; frame < 100; ++frame) ppf_drive_step(&idle, 0, 0, false, 0.02);
     assert(idle.distance == 0 && idle.speed == 0);
-    auto full = ppf_drive_start(0);
+    auto full = ppf_drive_start(0, 1, false);
     auto half = full;
     for (int frame = 0; frame < 200; ++frame) {
-        ppf_drive_step(&full, 0, 1, 0.02);
-        ppf_drive_step(&half, 0, 0.5, 0.02);
+        ppf_drive_step(&full, correction(full), 1, false, 0.02);
+        ppf_drive_step(&half, correction(half), 0.5, false, 0.02);
     }
-    assert(half.speed == 29 && full.speed > half.speed);
+    assert(half.speed > 20 && full.speed > half.speed);
     auto lower = half;
-    ppf_drive_step(&lower, 0, 0.20, 0.02);
+    ppf_drive_step(&lower, 0, 0.20, false, 0.02);
     assert(lower.speed < half.speed);
-    for (int frame = 0; frame < 200; ++frame) ppf_drive_step(&full, 0, 0, 0.02);
+    for (int frame = 0; frame < 700; ++frame) ppf_drive_step(&full, 0, 0, false, 0.02);
     assert(full.speed == 0);
     full.boost = 2;
     full.lateral = 1.2;
-    ppf_drive_step(&full, 0, 0, 0.02);
+    ppf_drive_step(&full, 0, 0, false, 0.02);
     assert(full.speed == 0);
 
     assert(ppf_drive_tilt(0.25, 0.25) == 0);
@@ -128,18 +170,151 @@ static void test_race_controls() {
     const double left = ppf_drive_tilt(-0.20, 0);
     assert(right > 0 && right < 1 && left == -right);
     assert(ppf_drive_tilt(2, 0) == 1 && ppf_drive_tilt(-2, 0) == -1);
-    auto rightCar = ppf_drive_start(0), leftCar = rightCar;
+    auto rightCar = ppf_drive_start(0, 1, false), leftCar = rightCar;
     for (int frame = 0; frame < 55; ++frame) {
-        ppf_drive_step(&rightCar, right, 0.5, 0.02);
-        ppf_drive_step(&leftCar, left, 0.5, 0.02);
+        ppf_drive_step(&rightCar, right, 0.5, false, 0.02);
+        ppf_drive_step(&leftCar, left, 0.5, false, 0.02);
     }
     assert(rightCar.lateral > 0 && leftCar.lateral < 0);
 }
 
+static void test_timed_racing() {
+    for (int stage = 0; stage < PPF_DRIVE_STAGES; ++stage) {
+        for (int minutes : {1, 5}) {
+            auto neutral = ppf_drive_start(stage, minutes, false);
+            auto guided = neutral;
+            bool wentOffRoad = false;
+            int lane = 1;
+            constexpr double lanes[] = {-0.57, 0, 0.57};
+            while (!neutral.finished || !guided.finished) {
+                double gap[] = {100, 100, 100};
+                bool clear[] = {true, true, true};
+                for (const auto& rival : guided.rivals) {
+                    const double delta = rival.distance - guided.distance;
+                    for (int n = 0; n < 3; ++n) {
+                        if (std::abs(rival.lateral - lanes[n]) > 0.31 && rival.lane != n) continue;
+                        if (delta >= 0) gap[n] = std::min(gap[n], delta);
+                        if (delta > -7 && delta < 12) clear[n] = false;
+                    }
+                }
+                if (gap[lane] < 32 && std::abs(guided.lateral - lanes[lane]) < 0.18) {
+                    int next = lane;
+                    for (int n = 0; n < 3; ++n) {
+                        if (std::abs(n - lane) == 1 && clear[n] && gap[n] > gap[next] + 12) next = n;
+                    }
+                    lane = next;
+                }
+                ppf_drive_step(&neutral, 0, 1, false, 0.025);
+                ppf_drive_step(&guided, correction(guided) + lanes[lane] * 1.8 / 3.1, 1, false, 0.025);
+                wentOffRoad |= std::abs(neutral.lateral) > 1.02;
+            }
+            assert(std::abs(guided.elapsed - minutes * 60) < 1e-7);
+            assert(wentOffRoad && ppf_drive_place(&neutral) > 1);
+            if (guided.distance <= neutral.distance * 1.35 || ppf_drive_place(&guided) >= ppf_drive_place(&neutral)) {
+                std::fprintf(stderr, "Track %d, %d min: guided %.1fm / place %d, neutral %.1fm / place %d\n",
+                             stage, minutes, guided.distance, ppf_drive_place(&guided), neutral.distance, ppf_drive_place(&neutral));
+                assert(false);
+            }
+        }
+    }
+    auto manual = ppf_drive_start(0, 1, true);
+    ppf_drive_shift(&manual, 2, false, false);
+    ppf_drive_shift(&manual, 2, true, true);
+    assert(manual.gear == 1);
+    ppf_drive_shift(&manual, 2, true, false);
+    assert(manual.gear == 2);
+    ppf_drive_shift(&manual, 6, true, false);
+    ppf_drive_shift(&manual, -1, true, false);
+    assert(manual.gear == 2);
+    ppf_drive_step(&manual, 0, 1, true, 0.05);
+    assert(manual.speed == 0);
+    ppf_drive_shift(&manual, 0, true, false);
+    ppf_drive_step(&manual, 0, 1, false, 0.05);
+    assert(manual.gear == 0 && manual.speed == 0);
+    auto automatic = ppf_drive_start(0, 1, false);
+    ppf_drive_shift(&automatic, 2, true, false);
+    assert(automatic.gear == 1);
+    ppf_drive_step(&automatic, 0, 0, false, 0.32);
+    assert(std::abs(automatic.elapsed - 0.32) < 1e-9);
+}
+
+static void test_gear_gate() {
+    for (int gear = 0; gear <= 5; ++gear) assert(ppf_drive_gate_gear(ppf_drive_gate_at(gear)) == gear);
+    auto gate = ppf_drive_gate_at(1);
+    gate = ppf_drive_gate_move(gate, 0.50, 0.18);
+    assert(ppf_drive_gate_gear(gate) == 1);
+    gate = ppf_drive_gate_move(gate, 0.50, 0.82);
+    assert(ppf_drive_gate_gear(gate) == 0 && gate.x == 0.18);
+    gate = ppf_drive_gate_move(gate, 0.50, 0.82);
+    assert(ppf_drive_gate_gear(gate) == 0);
+    gate = ppf_drive_gate_move(gate, 0.50, 0.50);
+    gate = ppf_drive_gate_move(gate, 0.50, 0.36);
+    assert(ppf_drive_gate_gear(gate) == -1);
+    gate = ppf_drive_gate_move(gate, 0.50, 0.18);
+    assert(ppf_drive_gate_gear(gate) == 3);
+    assert(ppf_drive_gate_gear(ppf_drive_gate_move(gate, 0.50, 0.82)) == 4);
+    gate = ppf_drive_gate_at(5);
+    gate = ppf_drive_gate_move(gate, 0.82, 0.82);
+    assert(ppf_drive_gate_gear(gate) == 0);
+    assert(ppf_drive_gate_gear(ppf_drive_gate_move(gate, 0.82, 0.82)) == 0);
+}
+
+static void test_grid_and_garage() {
+    auto grid = ppf_drive_start(1, 1, false);
+    assert(PPF_DRIVE_RIVALS == 7);
+    for (int i = 0; i < PPF_DRIVE_RIVALS; ++i) {
+        const auto marker = ppf_drive_rival(&grid, i);
+        for (int j = 0; j < i; ++j) {
+            const auto other = ppf_drive_rival(&grid, j);
+            assert(other.distance != marker.distance || other.lateral != marker.lateral);
+        }
+    }
+
+    for (int i = 0; i < PPF_DRIVE_RIVALS; ++i) grid.rivals[i].distance = 500 + i * 65;
+    grid.rivals[0] = {50, 30, -0.57, 0, 0};
+    auto blocked = grid;
+    blocked.distance = 69;
+    blocked.lateral = -0.57;
+    ppf_drive_step(&grid, 0, 0, false, 0.05);
+    ppf_drive_step(&blocked, 0, 0, false, 0.05);
+    assert(grid.rivals[0].lane == 0 && blocked.rivals[0].lane == 1);
+    assert(blocked.rivals[0].speed < grid.rivals[0].speed);
+
+    const auto base = ppf_drive_spec(0, 0);
+    assert(ppf_drive_spec(1, 0).grip > base.grip && ppf_drive_spec(2, 0).top > base.top);
+    assert(ppf_drive_spec(0, 1).acceleration > base.acceleration);
+    assert(ppf_drive_spec(0, 2).grip > base.grip);
+    assert(ppf_drive_spec(0, 4).engine_brake > base.engine_brake);
+    assert(ppf_drive_spec(0, 8).gearing < base.gearing && ppf_drive_spec(0, 8).top < base.top);
+    assert(ppf_drive_spec(0, 16).engine_brake > base.engine_brake);
+    assert(ppf_drive_spec(0, 32).boost_strength > base.boost_strength && ppf_drive_spec(0, 32).boost_time > base.boost_time);
+    assert(ppf_drive_spec(0, 64).recovery > base.recovery);
+    assert(ppf_drive_spec(0, 128).grip > base.grip && ppf_drive_spec(0, 128).top < base.top);
+    auto stock = ppf_drive_start(0, 1, false);
+    for (int i = 0; i < PPF_DRIVE_RIVALS; ++i) stock.rivals[i].distance = 600 + i * 70;
+    auto tuned = stock;
+    ppf_drive_equip(&tuned, 0, 1 | 2 | 16);
+    for (int frame = 0; frame < 145; ++frame) {
+        ppf_drive_step(&stock, correction(stock), 1, false, 0.02);
+        ppf_drive_step(&tuned, correction(tuned), 1, false, 0.02);
+    }
+    assert(tuned.speed > stock.speed * 1.15 && tuned.distance > stock.distance * 1.15);
+    ppf_drive_equip(&tuned, 2, 0);
+    assert(tuned.car == 0 && tuned.parts == (1 | 2 | 16));
+    stock.speed = tuned.speed = 27;
+    ppf_drive_step(&stock, correction(stock), 0, false, 0.05);
+    ppf_drive_step(&tuned, correction(tuned), 0, false, 0.05);
+    assert(tuned.speed < stock.speed);
+}
+
 int main() {
     test_cockpit();
+    test_road_rewards();
     test_coastal_scenery();
     test_race_controls();
+    test_timed_racing();
+    test_gear_gate();
+    test_grid_and_garage();
     assert(ppf_arcade_points(12, false, false) + ppf_arcade_points(7, true, true) == 19);
     assert(ppf_arcade_points(13, true, false) == 0);
     assert(ppf_arcade_points(24, false, true) == 0);

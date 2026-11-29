@@ -19,42 +19,85 @@ import android.hardware.SensorManager;
 import android.os.Build;
 import android.os.SystemClock;
 import android.view.MotionEvent;
+import android.view.ContextThemeWrapper;
+import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.Surface;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.widget.AdapterView;
+import android.widget.ArrayAdapter;
+import android.widget.Button;
+import android.widget.CheckBox;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.Spinner;
+import android.widget.TextView;
 
+import androidx.core.graphics.Insets;
+import androidx.core.view.WindowInsetsCompat;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.Collections;
+import java.util.ArrayList;
 import java.util.Locale;
 
 final class PrimeCockpitView extends View implements SensorEventListener {
-    private static native double[] start(int stage);
-    private static native void step(double[] race, double steering, double throttle, double seconds);
-    private static native double tilt(double horizontal, double neutral);
+    private static native double[] start(int stage, int minutes, boolean manual, int car, int parts);
+    private static native double[] spec(int car, int parts);
+    private static native void step(double[] race, double steering, double throttle, boolean clutch, double seconds);
+    private static native void shift(double[] race, int gear, boolean clutch, boolean accelerating);
+    private static native void gateAt(int gear, double[] handle);
+    private static native void gateMove(double[] handle, double x, double y);
+    private static native int gateGear(double[] handle);
+    static native double tilt(double horizontal, double neutral);
     private static native int project(double[] race, float[] road, double[] actors);
 
     private static final String[] TRACKS = {"Costa Azul", "Curva da Serra", "Vale do Cedro",
         "Mirante do Sol", "Travessia da Costa", "Circuito da Montanha"};
+    private static final String[] TERRAIN_NAMES = {"Litoral · Leve", "Serra · Difícil", "Vale · Leve",
+        "Mirante · Média", "Enseadas · Média", "Montanha · Difícil"};
     private static final int[] RIVALS = {0xFFDE503A, 0xFF408DCD, 0xFFE4AC3C};
     private static final int[] TERRAIN = {0xFF615D42, 0xFF4D5D43, 0xFF576646,
         0xFF74694D, 0xFF666047, 0xFF53574D};
-    private static final int[] POWER_COLORS = {0xFF24805B, 0xFF2A9A67, 0xFF43B873, 0xFF66D587, 0xFF9CEFA3};
     private static final int ROWS = 66;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Path path = new Path();
     private final float[] road = new float[ROWS * 4];
     private final double[] actors = new double[32 * 5];
     private final RectF powerBox = new RectF(), modeBox = new RectF(), centerBox = new RectF();
+    private final RectF clutchBox = new RectF(), gateBox = new RectF();
+    private final double[] gate = new double[2];
+    private FrameLayout sceneHost;
+    private Button menuButton;
+    private ScrollView menu;
+    private Runnable exitRace;
+    private Runnable closeGarage;
+    private Insets safe = Insets.NONE;
     private final SensorManager sensors;
     private final Sensor motion;
     private final SharedPreferences records;
     private final Bitmap[] scenery;
-    private final Bitmap tree, dash;
+    private final Bitmap[] rivalArt = new Bitmap[4];
+    private final JSONArray cars, catalog;
+    private final Bitmap tree, dash, driver;
     private double[] race;
-    private int stage, steeringId = -1, powerId = -1, counted, rotation = -1;
-    private float anchor, steering, power;
+    private int stage, minutes = 2, steeringId = -1, powerId = -1, clutchId = -1, gateId = -1, counted, rotation = -1;
+    private int car, parts;
+    private float anchor, steering, gateOffsetX, gateOffsetY;
     private double gravity, neutral;
-    private long lastFrame, turboMessage;
+    private long lastFrame, giftMessage;
+    private boolean manual, official, showSetupOnLayout = true;
     private boolean racing, resultShown, useTilt, listening, hasGravity, centered;
 
     PrimeCockpitView(Context context) {
@@ -64,11 +107,18 @@ final class PrimeCockpitView extends View implements SensorEventListener {
         motion = preferred != null || sensors == null ? preferred : sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
         useTilt = motion != null;
         records = context.getSharedPreferences("prime_cockpit", Context.MODE_PRIVATE);
+        JSONObject garage = garageCatalog();
+        cars = garage.optJSONArray("cars");
+        catalog = garage.optJSONArray("parts");
+        car = Math.max(0, Math.min(2, records.getInt("garage_car", 0)));
+        parts = records.getInt("garage_parts", 0) & 255;
+        for (int i = 0; i < rivalArt.length; ++i) rivalArt[i] = load("rival-" + i + ".png");
         Bitmap coast = load("road.jpg");
         scenery = new Bitmap[] {coast, load("track-0.jpg"), load("track-1.jpg"),
                 load("track-2.jpg"), coast, load("track-3.jpg")};
         tree = load("road-tree.png");
         dash = load("cockpit.png");
+        driver = load("race-driver.png");
         setClickable(true);
         setFocusable(true);
         setContentDescription("Corrida Prima");
@@ -81,56 +131,308 @@ final class PrimeCockpitView extends View implements SensorEventListener {
         } catch (IOException ignored) { return null; }
     }
 
+    private JSONObject garageCatalog() {
+        try (InputStream stream = getContext().getAssets().open("arcade/garage.json");
+             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[1024];
+            int count;
+            while ((count = stream.read(buffer)) != -1) output.write(buffer, 0, count);
+            return new JSONObject(new String(output.toByteArray(), StandardCharsets.UTF_8));
+        } catch (IOException | JSONException ignored) { return new JSONObject(); }
+    }
+
     private float dp(float n) { return n * getResources().getDisplayMetrics().density; }
 
     private void reset(int index) {
         stage = index;
-        race = start(index);
+        race = start(index, minutes, manual, car, parts);
         racing = resultShown = false;
         counted = 0;
-        turboMessage = 0;
+        giftMessage = 0;
         pausar();
     }
 
-    void repetirFase() { reset(stage); }
+    void acoplarMenu(FrameLayout host, Runnable exit) {
+        sceneHost = host;
+        exitRace = exit;
+        menuButton = new Button(getContext(), null, android.R.attr.borderlessButtonStyle);
+        menuButton.setText("☰");
+        menuButton.setTextColor(Color.WHITE);
+        menuButton.setTextSize(22);
+        menuButton.setContentDescription("Menu da corrida");
+        menuButton.setPadding(0, 0, 0, 0);
+        menuButton.setOnClickListener(v -> mostrarPistas());
+        host.addView(menuButton, new FrameLayout.LayoutParams((int) dp(54), (int) dp(50), Gravity.TOP | Gravity.LEFT));
+    }
+
+    boolean menuAberto() { return menu != null; }
+
+    boolean voltarDaGaragem() {
+        if (closeGarage == null) return false;
+        closeGarage.run();
+        return true;
+    }
+
+    private void fecharMenu() {
+        if (menu == null) return;
+        sceneHost.removeView(menu);
+        menu = null;
+        menuButton.setVisibility(VISIBLE);
+        setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+    }
 
     void pausar() {
         racing = false;
         lastFrame = 0;
-        steering = power = 0;
-        steeringId = powerId = -1;
+        steering = 0;
+        steeringId = powerId = clutchId = gateId = -1;
         centered = false;
         invalidate();
     }
 
     void mostrarPistas() {
+        if (menu != null || sceneHost == null) return;
         pausar();
-        int unlocked = Math.min(TRACKS.length - 1, records.getInt("unlocked", 0));
-        String[] choices = new String[unlocked + 1];
-        for (int i = 0; i <= unlocked; i++) {
-            long time = records.getLong("best_" + i, 0);
-            choices[i] = TRACKS[i] + (time == 0 ? "" : "   " + formatTime(time));
+        showSetupOnLayout = false;
+        Context theme = new ContextThemeWrapper(getContext(), android.R.style.Theme_Material);
+        LinearLayout form = new LinearLayout(theme);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding((int) dp(24), (int) dp(12), (int) dp(24), (int) dp(16));
+        TextView heading = new TextView(theme);
+        heading.setText("Corrida Prima");
+        heading.setTextSize(24);
+        heading.setTypeface(Typeface.DEFAULT_BOLD);
+        heading.setPadding(0, 0, 0, (int) dp(8));
+        form.addView(heading);
+        String[] tracks = new String[TRACKS.length];
+        for (int i = 0; i < tracks.length; i++) tracks[i] = TRACKS[i] + "  ·  " + TERRAIN_NAMES[i];
+        Spinner track = choice(form, "Local", tracks, stage);
+        Spinner time = choice(form, "Duração", new String[] {"1 minuto", "2 minutos", "3 minutos", "4 minutos", "5 minutos"}, minutes - 1);
+        Spinner gearbox = choice(form, "Câmbio", new String[] {"Automático", "Manual"}, manual ? 1 : 0);
+        Spinner mode = choice(form, "Modo", new String[] {"Teste", "Corrida Real"}, official ? 1 : 0);
+        TextView build = new TextView(theme);
+        build.setPadding(0, (int) dp(12), 0, 0);
+        form.addView(build);
+        TextView leaderboard = new TextView(theme);
+        leaderboard.setPadding(0, (int) dp(12), 0, 0);
+        form.addView(leaderboard);
+        Runnable refresh = () -> {
+            boolean real = mode.getSelectedItemPosition() == 1;
+            if (cars != null && cars.optJSONObject(car) != null) {
+                build.setText(cars.optJSONObject(car).optString("name") + "  ·  " + Integer.bitCount(parts) + " peças equipadas");
+            }
+            leaderboard.setText(real ? rankingText(ranking(track.getSelectedItemPosition(),
+                time.getSelectedItemPosition() + 1, gearbox.getSelectedItemPosition() == 1)) : "Teste sem registro de resultados");
+        };
+        AdapterView.OnItemSelectedListener changed = new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) { refresh.run(); }
+            @Override public void onNothingSelected(AdapterView<?> parent) {}
+        };
+        for (Spinner select : new Spinner[] {track, time, gearbox, mode}) select.setOnItemSelectedListener(changed);
+        refresh.run();
+        LinearLayout actions = new LinearLayout(theme);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setPadding(0, (int) dp(8), 0, 0);
+        menuAction(actions, "Largada", () -> {
+            minutes = time.getSelectedItemPosition() + 1;
+            manual = gearbox.getSelectedItemPosition() == 1;
+            official = mode.getSelectedItemPosition() == 1;
+            reset(track.getSelectedItemPosition());
+            fecharMenu();
+        });
+        if (cars != null && cars.length() == 3 && catalog != null && catalog.length() == 8)
+            menuAction(actions, "Garagem", () -> mostrarGaragem(refresh));
+        menuAction(actions, "Retomar", this::fecharMenu);
+        menuAction(actions, "Sair", exitRace);
+        form.addView(actions, 1);
+        menuButton.setVisibility(GONE);
+        setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        attachMenu(menuPage(form));
+    }
+
+    private ScrollView menuPage(LinearLayout form) {
+        ScrollView page = new ScrollView(form.getContext());
+        page.setBackgroundColor(0xFF162323);
+        page.setFillViewport(true);
+        page.setClickable(true);
+        page.addView(form);
+        return page;
+    }
+
+    private void attachMenu(ScrollView page) {
+        menu = page;
+        placeMenu();
+        sceneHost.addView(menu, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    private void mostrarGaragem(Runnable refreshSetup) {
+        ScrollView setup = menu;
+        sceneHost.removeView(setup);
+        Context theme = setup.getContext();
+        LinearLayout form = new LinearLayout(theme);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding((int) dp(24), (int) dp(12), (int) dp(24), (int) dp(20));
+        TextView title = new TextView(theme);
+        title.setText("Garagem");
+        title.setTextSize(24);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        form.addView(title);
+        String[] names = new String[cars.length()];
+        for (int i = 0; i < names.length; i++) names[i] = cars.optJSONObject(i).optString("name");
+        Spinner vehicle = choice(form, "Carro", names, car);
+        ImageView preview = new ImageView(theme);
+        preview.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        form.addView(preview, new LinearLayout.LayoutParams((int) dp(245), (int) dp(126)));
+        TextView description = new TextView(theme), stats = new TextView(theme), list = new TextView(theme);
+        stats.setPadding(0, (int) dp(8), 0, (int) dp(14));
+        list.setText("Depósito de peças");
+        list.setTypeface(Typeface.DEFAULT_BOLD);
+        form.addView(description);
+        form.addView(stats);
+        form.addView(list);
+        CheckBox[] boxes = new CheckBox[catalog.length()];
+        for (int i = 0; i < boxes.length; i++) {
+            JSONObject part = catalog.optJSONObject(i);
+            CheckBox box = new CheckBox(theme);
+            box.setText(part.optString("name") + "  ·  Depósito: " + records.getInt("deposit_" + i, 0)
+                    + "\n" + part.optString("detail"));
+            box.setMinHeight((int) dp(46));
+            box.setChecked((parts & (1 << i)) != 0);
+            boxes[i] = box;
+            form.addView(box);
         }
-        new AlertDialog.Builder(getContext()).setTitle("Pistas").setItems(choices, (d, i) -> reset(i))
-            .setNegativeButton("Fechar", null).show();
+        Runnable refresh = () -> {
+            int index = Math.max(0, vehicle.getSelectedItemPosition());
+            JSONObject selected = cars.optJSONObject(index);
+            preview.setImageBitmap(rivalArt[selected.optInt("sprite", 0) % rivalArt.length]);
+            preview.setContentDescription(names[index]);
+            description.setText(selected.optString("detail"));
+            double[] original = spec(index, 0), tuned = spec(index, partMask(boxes));
+            stats.setText(garageStats(original, tuned));
+        };
+        vehicle.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) { refresh.run(); }
+            @Override public void onNothingSelected(AdapterView<?> parent) {}
+        });
+        for (CheckBox box : boxes) box.setOnCheckedChangeListener((button, value) -> refresh.run());
+        closeGarage = () -> {
+            sceneHost.removeView(menu);
+            closeGarage = null;
+            attachMenu(setup);
+            refreshSetup.run();
+        };
+        LinearLayout actions = new LinearLayout(theme);
+        menuAction(actions, "Aplicar", () -> {
+            int nextCar = Math.max(0, vehicle.getSelectedItemPosition()), nextParts = partMask(boxes);
+            if (car != nextCar || parts != nextParts) {
+                car = nextCar;
+                parts = nextParts;
+                records.edit().putInt("garage_car", car).putInt("garage_parts", parts).apply();
+                reset(stage);
+            }
+            voltarDaGaragem();
+        });
+        menuAction(actions, "Voltar", this::voltarDaGaragem);
+        form.addView(actions, 1);
+        refresh.run();
+        attachMenu(menuPage(form));
+    }
+
+    private static int partMask(CheckBox[] boxes) {
+        int mask = 0;
+        for (int i = 0; i < boxes.length; i++) if (boxes[i].isChecked()) mask |= 1 << i;
+        return mask;
+    }
+
+    private static String garageStats(double[] base, double[] tuned) {
+        return String.format(Locale.getDefault(),
+                "Máxima: %.0f → %.0f km/h\n0–100 estimado: %.1f → %.1f s\nAderência: %.0f%% → %.0f%%"
+                    + "\nDesaceleração-base: %.1f → %.1f m/s²\nAlcance extra do salto: +%.0f → +%.0f m\nLimite extra no acostamento: +%.0f → +%.0f km/h",
+                base[0] * 3.6, tuned[0] * 3.6, 100 / 3.6 / base[1], 100 / 3.6 / tuned[1],
+                base[2] * 100, tuned[2] * 100, base[3], tuned[3], base[6] > 1 ? 10.0 : 0.0, tuned[6] > 1 ? 10.0 : 0.0,
+                base[7] * 3.6, tuned[7] * 3.6);
+    }
+
+    private void menuAction(LinearLayout parent, String label, Runnable action) {
+        Button button = new Button(parent.getContext());
+        button.setAllCaps(false);
+        button.setText(label);
+        button.setOnClickListener(v -> action.run());
+        parent.addView(button, new LinearLayout.LayoutParams(0, (int) dp(49), 1));
+    }
+
+    private void placeMenu() {
+        if (menu != null) menu.setPadding(safe.left, safe.top, safe.right, safe.bottom);
+        if (menuButton != null) {
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) menuButton.getLayoutParams();
+            lp.leftMargin = safe.left + (int) dp(6);
+            lp.topMargin = safe.top + (int) dp(6);
+            menuButton.setLayoutParams(lp);
+        }
+    }
+
+    private Spinner choice(LinearLayout form, String title, String[] options, int selected) {
+        TextView label = new TextView(form.getContext());
+        label.setText(title);
+        form.addView(label);
+        Spinner choice = new Spinner(form.getContext());
+        choice.setContentDescription(title);
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(form.getContext(), android.R.layout.simple_spinner_item, options);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        choice.setAdapter(adapter);
+        choice.setSelection(selected);
+        form.addView(choice, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) dp(46)));
+        return choice;
+    }
+
+    private String rankingKey(int track, int duration, boolean manual) {
+        return "ranking_v2_" + track + "_" + duration + "_" + (manual ? "manual" : "auto") + "_" + car + "_" + parts;
+    }
+
+    private ArrayList<Integer> ranking(int track, int duration, boolean manual) {
+        ArrayList<Integer> distances = new ArrayList<>();
+        try {
+            JSONArray data = new JSONArray(records.getString(rankingKey(track, duration, manual), "[]"));
+            for (int i = 0; i < Math.min(5, data.length()); ++i) {
+                int metres = data.optInt(i, 0);
+                if (metres > 0) distances.add(metres);
+            }
+        } catch (JSONException ignored) {}
+        return distances;
+    }
+
+    private static String rankingText(ArrayList<Integer> ranking) {
+        if (ranking.isEmpty()) return "Ranking local · Nenhuma corrida registrada";
+        StringBuilder text = new StringBuilder("Ranking local");
+        for (int i = 0; i < ranking.size(); ++i)
+            text.append("\n").append(i + 1).append(". ").append(ranking.get(i)).append(" m");
+        return text.toString();
     }
 
     private void finish() {
         if (resultShown) return;
         resultShown = true;
         pausar();
-        long time = Math.round(race[1] * 1000), best = records.getLong("best_" + stage, 0);
-        int next = Math.min(TRACKS.length - 1, stage + 1);
-        records.edit().putLong("best_" + stage, best == 0 ? time : Math.min(best, time))
-            .putInt("unlocked", Math.max(next, records.getInt("unlocked", 0))).apply();
+        int metres = (int) Math.round(race[0]);
+        String stats = "Distância: " + metres + " m\nTempo: " + formatTime(Math.round(race[1] * 1000))
+            + "\nPrimos coletados: " + (int) race[9];
+        if (official) {
+            ArrayList<Integer> top = ranking(stage, minutes, manual);
+            if (metres > 0) {
+                top.add(metres);
+                top.sort(Collections.reverseOrder());
+                if (top.size() > 5) top.remove(top.size() - 1);
+                records.edit().putString(rankingKey(stage, minutes, manual), new JSONArray(top).toString()).apply();
+            }
+            stats += "\nPosição na prova: " + (int) race[12] + " de " + (int) race[18] + "\n\n" + rankingText(top);
+        } else stats += "\nVelocidade média: " + Math.round(race[0] * 3.6 / Math.max(1, race[1])) + " km/h\nTeste não registrado";
+        final String summary = stats;
         post(() -> {
             if (!isAttachedToWindow() || !resultShown) return;
-            AlertDialog.Builder result = new AlertDialog.Builder(getContext()).setTitle(TRACKS[stage])
-                .setMessage("Posição: " + (int) race[12] + " de 4\nTempo: " + formatTime(time)
-                    + "\nPrimos coletados: " + (int) race[9])
-                .setNegativeButton("Rejogar", (d, which) -> reset(stage));
-            if (next > stage) result.setPositiveButton("Próxima pista", (d, which) -> reset(next));
-            result.show();
+            new AlertDialog.Builder(getContext()).setTitle(official ? "Corrida Real" : "Fim do teste")
+                .setMessage(summary)
+                .setNegativeButton("Repetir", (d, which) -> reset(stage))
+                .setPositiveButton("Configurar", (d, which) -> mostrarPistas()).show();
         });
     }
 
@@ -139,14 +441,34 @@ final class PrimeCockpitView extends View implements SensorEventListener {
     }
 
     @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
-        float width = Math.min(dp(70), w * .22f), y = h - dp(12);
-        float height = Math.min(dp(172), h * .58f);
-        powerBox.set(w - dp(12) - width, y - height, w - dp(12), y);
-        modeBox.set(dp(12), y - dp(45), dp(96), y);
-        centerBox.set(dp(12), y - dp(96), dp(96), y - dp(51));
+        layoutControls(w, h);
         if (w <= h && racing) pausar();
+        if (showSetupOnLayout && w > h) post(() -> {
+            if (showSetupOnLayout && isAttachedToWindow()) mostrarPistas();
+        });
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
             setSystemGestureExclusionRects(Collections.singletonList(new Rect(0, Math.max(0, h - (int) dp(190)), w, h)));
+    }
+
+    @Override public WindowInsets onApplyWindowInsets(WindowInsets insets) {
+        safe = WindowInsetsCompat.toWindowInsetsCompat(insets, this).getInsets(
+                WindowInsetsCompat.Type.displayCutout() | WindowInsetsCompat.Type.captionBar());
+        layoutControls(getWidth(), getHeight());
+        placeMenu();
+        return super.onApplyWindowInsets(insets);
+    }
+
+    private void layoutControls(int w, int h) {
+        float width = Math.min(dp(96), w * .22f), y = h - safe.bottom - dp(12);
+        float right = w - safe.right - dp(12), left = safe.left + dp(12);
+        powerBox.set(right - width, y - dp(66), right, y);
+        float gateWidth = Math.min(dp(155), w * .25f), gateBottom = powerBox.top - dp(8);
+        float gateHeight = Math.min(Math.min(dp(144), h * .43f), Math.max(dp(48), gateBottom - safe.top - dp(70)));
+        gateBox.set(right - gateWidth, gateBottom - gateHeight, right, gateBottom);
+        modeBox.set(left, y - dp(45), left + dp(84), y);
+        centerBox.set(left, y - dp(96), left + dp(84), y - dp(51));
+        clutchBox.set(left + dp(90), y - dp(66), left + dp(182), y);
+        invalidate();
     }
 
     @Override public boolean performClick() {
@@ -163,7 +485,24 @@ final class PrimeCockpitView extends View implements SensorEventListener {
             if (powerBox.contains(x, y) && powerId < 0) {
                 if (race[11] != 0) reset(stage);
                 powerId = id;
-                setPower(y);
+                gateId = -1;
+                if (!racing) {
+                    recenter();
+                    racing = true;
+                    lastFrame = 0;
+                }
+            } else if (manual && clutchBox.contains(x, y) && clutchId < 0) {
+                clutchId = id;
+            } else if (manual && gateBox.contains(x, y)) {
+                if (gateId < 0 && clutchId >= 0 && powerId < 0) {
+                    gateAt((int) race[15], gate);
+                    float dx = x - gateX(gate[0]), dy = y - gateY(gate[1]);
+                    if (dx * dx + dy * dy <= dp(23) * dp(23)) {
+                        gateId = id;
+                        gateOffsetX = dx;
+                        gateOffsetY = dy;
+                    }
+                }
             } else if (motion != null && modeBox.contains(x, y)) {
                 useTilt = !useTilt;
                 steering = 0;
@@ -172,18 +511,29 @@ final class PrimeCockpitView extends View implements SensorEventListener {
             } else if (useTilt && centerBox.contains(x, y)) recenter();
             else if (!useTilt && steeringId < 0) { steeringId = id; anchor = x; }
         } else if (action == MotionEvent.ACTION_MOVE) {
-            int slider = powerId < 0 ? -1 : e.findPointerIndex(powerId);
-            if (slider >= 0) setPower(e.getY(slider));
+            int lever = gateId < 0 ? -1 : e.findPointerIndex(gateId);
+            if (lever >= 0) {
+                for (int history = 0; history < e.getHistorySize(); ++history)
+                    moveGate(e.getHistoricalX(lever, history), e.getHistoricalY(lever, history));
+                moveGate(e.getX(lever), e.getY(lever));
+            }
             int pilot = steeringId < 0 ? -1 : e.findPointerIndex(steeringId);
             if (pilot >= 0) steering = Math.max(-1, Math.min(1, (e.getX(pilot) - anchor) / Math.max(dp(42), getWidth() * .16f)));
         } else if (action == MotionEvent.ACTION_CANCEL) {
-            steeringId = powerId = -1;
+            steeringId = powerId = clutchId = gateId = -1;
             steering = 0;
-            power = 0;
         } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP) {
             int id = e.getPointerId(index);
             if (id == steeringId) { steeringId = -1; steering = 0; }
             if (id == powerId) powerId = -1;
+            if (id == gateId) {
+                moveGate(e.getX(index), e.getY(index));
+                int prior = (int) race[15];
+                shift(race, gateGear(gate), clutchId >= 0, powerId >= 0);
+                if (prior != (int) race[15]) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                gateId = -1;
+            }
+            if (id == clutchId) clutchId = gateId = -1;
         }
         if ((action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) && getParent() != null)
             getParent().requestDisallowInterceptTouchEvent(false);
@@ -191,17 +541,12 @@ final class PrimeCockpitView extends View implements SensorEventListener {
         return true;
     }
 
-    private float trackTop() { return powerBox.top + dp(36); }
-    private float trackBottom() { return powerBox.bottom - dp(14); }
+    private float gateX(double x) { return gateBox.left + (float) x * gateBox.width(); }
+    private float gateY(double y) { return gateBox.top + (float) y * gateBox.height(); }
 
-    private void setPower(float y) {
-        float fraction = (trackBottom() - y) / Math.max(1, trackBottom() - trackTop());
-        power = Math.round(Math.max(0, Math.min(1, fraction)) * 100) / 100f;
-        if (power > 0 && !racing) {
-            recenter();
-            racing = true;
-            lastFrame = 0;
-        }
+    private void moveGate(float x, float y) {
+        gateMove(gate, (x - gateOffsetX - gateBox.left) / gateBox.width(),
+                (y - gateOffsetY - gateBox.top) / gateBox.height());
     }
 
     private void recenter() {
@@ -220,9 +565,20 @@ final class PrimeCockpitView extends View implements SensorEventListener {
         long now = SystemClock.uptimeMillis();
         if (racing) {
             double direction = useTilt ? (centered && hasGravity ? tilt(gravity, neutral) : 0) : steering;
-            step(race, direction, power,
+            step(race, direction, powerId >= 0 ? 1 : 0, clutchId >= 0,
                 lastFrame == 0 ? 0 : (now - lastFrame) / 1000.0);
-            if (counted < (int) race[9]) { counted = (int) race[9]; turboMessage = now + 1100; }
+            if (counted < (int) race[9]) {
+                counted = (int) race[9];
+                int part = (int) race[19];
+                if (part >= 0) {
+                    giftMessage = now + 2450;
+                    if (official) {
+                        String key = "deposit_" + part;
+                        int count = records.getInt(key, 0);
+                        if (count < Integer.MAX_VALUE) records.edit().putInt(key, count + 1).apply();
+                    }
+                } else giftMessage = 0;
+            }
             if (race[11] != 0) finish();
         }
         lastFrame = now;
@@ -240,10 +596,11 @@ final class PrimeCockpitView extends View implements SensorEventListener {
         if (hills != null) {
             int sourceHeight = coastal ? (int) (hills.getHeight() * .79f) : hills.getHeight();
             float height = h * .43f;
-            float width = Math.max(w * 1.12f, height * hills.getWidth() / sourceHeight);
+            float width = Math.max(w * 1.25f, height * hills.getWidth() / sourceHeight);
             float farCenter = road[(ROWS - 1) * 4];
             float shoreNear = coastal ? Math.max(0, 1 - road[3] / 10) : 0;
-            float framing = Math.max(.08f, Math.min(.94f, .38f + .44f * shoreNear + .45f * (farCenter - .5f)));
+            float heading = (float) race[4] * .17f + (float) Math.sin(race[0] / 155 + stage) * .09f;
+            float framing = Math.max(.05f, Math.min(.95f, .38f + .40f * shoreNear + heading + .38f * (farCenter - .5f)));
             float left = (w - width) * framing;
             paint.setColor(Color.WHITE);
             c.drawBitmap(hills, new Rect(0, 0, hills.getWidth(), sourceHeight), new RectF(left, 0, left + width, height), paint);
@@ -269,6 +626,10 @@ final class PrimeCockpitView extends View implements SensorEventListener {
                     strip(c, shore1 + r1 * tide, y1, r1 * .015f,
                         shore2 + r2 * tide, y2, r2 * .015f, 0xA4E6E3D4);
                 }
+                if ((band + row) % 9 == 2) {
+                    strip(c, shore1 + r1 * .65f, y1, r1 * .22f,
+                        shore2 + r2 * .86f, y2, r2 * .24f, 0x287DD0CE);
+                }
             }
             strip(c, x1, y1, r1 * 1.05f, x2, y2, r2 * 1.05f, 0xFFAE9875);
             strip(c, x1, y1, r1, x2, y2, r2, alt ? 0xFF353B3D : 0xFF383E40);
@@ -276,11 +637,22 @@ final class PrimeCockpitView extends View implements SensorEventListener {
                 strip(c, x1 + sign * r1 * .98f, y1, r1 * .016f, x2 + sign * r2 * .98f, y2, r2 * .016f, 0xFFDED8BA);
                 if (alt) strip(c, x1 + sign * r1 / 3, y1, r1 * .012f, x2 + sign * r2 / 3, y2, r2 * .012f, 0xFFD9D7C9);
             }
+            if (row > 0 && (stage == 1 || stage == 5 || coastal && road[a + 3] < 3.6f && road[b + 3] < 3.6f)) {
+                int side = stage == 1 ? -1 : 1;
+                float rail1 = x1 + side * r1 * 1.12f, rail2 = x2 + side * r2 * 1.12f;
+                if ((band + row) % 3 == 0) {
+                    paint.setColor(0xFF545956);
+                    c.drawRect(rail2 - r2 * .014f, y2 - r2 * .14f, rail2 + r2 * .014f, y2, paint);
+                }
+                strip(c, rail1, y1 - r1 * .14f, r1 * .021f,
+                    rail2, y2 - r2 * .14f, r2 * .021f, alt ? 0xFFC6C4B8 : 0xFF9B9D95);
+            }
             int side = (band + row) % 2 == 0 ? -1 : 1;
             if (tree != null && (band + row) % 11 == 0 && row > 0
                     && (!coastal || side < 0 || road[b + 3] > 2.25f)) {
-                float size = 1.24f * r2;
-                float x = x2 + side * r2 * 1.58f;
+                int treeIndex = (band + row) / 11;
+                float size = (.98f + (treeIndex * 7 % 5) * .13f) * r2;
+                float x = x2 + side * r2 * (1.52f + (treeIndex * 7 % 4) * .16f);
                 paint.setColor(Color.WHITE);
                 c.drawBitmap(tree, null, new RectF(x - size * .43f, y2 - size * .95f, x + size * .57f, y2 + size * .05f), paint);
             }
@@ -312,24 +684,39 @@ final class PrimeCockpitView extends View implements SensorEventListener {
         if (kind == 1) {
             c.save();
             c.scale(1, .49f, x, y);
-            label(c, Integer.toString(value), x, y, Math.max(dp(6), span * .16f), 0xFFE5DFC7);
+            label(c, Integer.toString(value), x, y, Math.max(dp(6), span * .27f), 0xFFE5DFC7);
             c.restore();
-        } else if (kind == 2) {
+        } else if (kind == 2 || kind == 5) {
             float r = Math.max(dp(2), span * .077f), cy = y - r * (2.45f + (float) Math.sin(now / 260.0) * .2f);
             paint.setColor(0x45000000);
             c.drawOval(x - r, y - r * .22f, x + r, y + r * .22f, paint);
-            paint.setColor(0xC447F0C6);
+            paint.setColor(kind == 5 ? 0xE8FFD180 : 0xC447F0C6);
             c.drawCircle(x, cy, r * 1.19f, paint);
-            paint.setColor(0xFF125C54);
+            paint.setColor(kind == 5 ? 0xFF784413 : 0xFF125C54);
             c.drawCircle(x, cy, r, paint);
-            label(c, Integer.toString(value), x, cy, r, Color.WHITE);
+            label(c, Integer.toString(value), x, cy, r * (kind == 5 ? .72f : 1), Color.WHITE);
         } else if (kind == 3) {
             float r = span * .23f, height = r * .95f;
             paint.setColor(0x67000000);
             c.drawOval(x - r * 1.07f, y - height * .19f, x + r * 1.07f, y + height * .12f, paint);
-            strip(c, x, y - height, r * .56f, x, y - height * .45f, r * .94f, RIVALS[value]);
+            Bitmap sprite = rivalArt[value % rivalArt.length];
+            if (sprite != null) {
+                float carHeight = Math.min(r * 1.2f, r * 2 * sprite.getHeight() / sprite.getWidth());
+                paint.setColor(Color.WHITE);
+                c.drawBitmap(sprite, null, new RectF(x - r, y - carHeight, x + r, y), paint);
+                if (driver != null && r > dp(9)) {
+                    float headX = x - r * .32f + r * .04f * (float) Math.sin(race[1] * 2 + value);
+                    float top = y - carHeight * .86f + (value % 4 == 2 ? carHeight * .10f : 0);
+                    paint.setAlpha(172);
+                    c.drawBitmap(driver, null, new RectF(headX - r * .14f, top, headX + r * .14f, top + carHeight * .22f), paint);
+                    paint.setAlpha(255);
+                }
+                return;
+            }
+            int color = RIVALS[value % RIVALS.length];
+            strip(c, x, y - height, r * .56f, x, y - height * .45f, r * .94f, color);
             strip(c, x, y - height * .89f, r * .48f, x, y - height * .58f, r * .70f, 0xFF26383F);
-            paint.setColor(RIVALS[value]);
+            paint.setColor(color);
             c.drawRoundRect(x - r, y - height * .57f, x + r, y - height * .10f, r * .10f, r * .10f, paint);
             paint.setColor(0xFFFF644F);
             c.drawRect(x - r * .88f, y - height * .49f, x - r * .54f, y - height * .34f, paint);
@@ -337,12 +724,6 @@ final class PrimeCockpitView extends View implements SensorEventListener {
             paint.setColor(0xFF161B1E);
             c.drawRect(x - r * .93f, y - height * .21f, x - r * .72f, y, paint);
             c.drawRect(x + r * .72f, y - height * .21f, x + r * .93f, y, paint);
-        } else {
-            float width = span * 1.35f, cell = width / 12, height = span * .055f;
-            for (int j = 0; j < 12; j++) {
-                paint.setColor(j % 2 == 0 ? 0xFFFFF4D8 : 0xFF20262B);
-                c.drawRect(x - width / 2 + j * cell, y - height, x - width / 2 + (j + 1) * cell, y, paint);
-            }
         }
     }
 
@@ -358,23 +739,33 @@ final class PrimeCockpitView extends View implements SensorEventListener {
             paint.setColor(0xFF151A1F);
             c.drawOval(-w * .22f, h - height * .8f, w * 1.22f, h + height, paint);
         }
-        drawPower(c);
+        control(c, powerBox, "Acelerar", powerId >= 0);
+        if (manual) {
+            control(c, clutchBox, "Embreagem", clutchId >= 0);
+            drawGate(c);
+        }
         if (motion != null) {
             control(c, modeBox, useTilt ? "Inclinar" : "Toque", useTilt);
             if (useTilt) control(c, centerBox, "Centrar", false);
         }
-        label(c, Math.round(race[2] * 3.6) + " km/h", w / 2f, h - dp(22), dp(16),
+        int gear = (int) race[15];
+        String gearText = gear == 0 ? "N" : (manual ? "M" : "A") + gear;
+        label(c, gearText + "   ·   " + Math.round(race[2] * 3.6) + " km/h", w / 2f, h - safe.bottom - dp(22), dp(16),
             race[5] > 0 ? 0xFF92F5D7 : Color.WHITE);
         paint.setColor(0xD5101D23);
-        c.drawRoundRect(dp(10), dp(9), w - dp(10), dp(64), dp(6), dp(6), paint);
-        label(c, TRACKS[stage], w / 2f, dp(22), dp(14), 0xFFBFE6DC);
-        String metrics = (int) race[12] + "/4   ·   " + formatTime((long) (race[1] * 1000)) + "   ·   "
-            + Math.round(Math.max(0, race[13] - race[0])) + " m";
-        label(c, metrics, w / 2f, dp(47), dp(15), Color.WHITE);
-        if (racing && now < turboMessage)
-            label(c, (int) race[10] + "  ·  Turbo", w / 2f, dp(84), dp(16), 0xFF91F9D9);
+        float hudWidth = Math.min(w - dp(20), dp(326));
+        c.drawRoundRect((w - hudWidth) / 2, safe.top + dp(9), (w + hudWidth) / 2, safe.top + dp(64), dp(6), dp(6), paint);
+        label(c, TRACKS[stage] + "  ·  " + (official ? "Corrida Real" : "Teste"), w / 2f, safe.top + dp(22), dp(14), 0xFFBFE6DC);
+        String metrics = (official ? (int) race[12] + "/" + (int) race[18] + "   ·   " : "")
+            + formatTime((long) Math.ceil(Math.max(0, race[13] - race[1]) * 1000)) + "   ·   "
+            + Math.round(race[0]) + " m";
+        label(c, metrics, w / 2f, safe.top + dp(47), dp(15), Color.WHITE);
+        if (racing && race[20] > 0) drawLeap(c, w, h, now);
+        if (racing && now < giftMessage && race[19] >= 0) drawReward(c, w / 2f, safe.top + dp(110), now);
         if (racing && race[6] > .55)
             label(c, "Contato", w / 2f, dp(108), dp(14), 0xFFFFAE89);
+        if (racing && Math.abs(race[3]) > 1.02)
+            label(c, "Fora da pista", w / 2f, h - dp(48), dp(14), 0xFFFFD190);
         if (!racing && race[11] == 0) {
             paint.setColor(0xEE10252A);
             c.drawRoundRect(w / 2f - dp(87), h * .50f - dp(24), w / 2f + dp(87), h * .50f + dp(24), dp(6), dp(6), paint);
@@ -388,25 +779,69 @@ final class PrimeCockpitView extends View implements SensorEventListener {
         label(c, title, rect.centerX(), rect.centerY(), dp(12), Color.WHITE);
     }
 
-    private void drawPower(Canvas c) {
-        paint.setColor(0xED192A2D);
-        c.drawRoundRect(powerBox, dp(7), dp(7), paint);
-        float left = powerBox.left + dp(14), right = powerBox.right - dp(14);
-        float top = trackTop(), bottom = trackBottom();
-        float fillTop = bottom - power * (bottom - top);
-        float segment = (bottom - top) / POWER_COLORS.length;
-        for (int i = 0; i < POWER_COLORS.length; ++i) {
-            float end = bottom - i * segment, start = end - segment + dp(2);
-            paint.setColor(0xFF31433D);
-            c.drawRect(left, start, right, end, paint);
-            if (fillTop < end) {
-                paint.setColor(POWER_COLORS[i]);
-                c.drawRect(left, Math.max(start, fillTop), right, end, paint);
-            }
+    private void drawReward(Canvas c, float x, float y, long now) {
+        float radius = dp(26);
+        float spin = .28f + .72f * Math.abs((float) Math.cos((2450 - giftMessage + now) / 125.0));
+        c.save();
+        c.scale(spin, 1, x, y);
+        paint.setColor(0x503FF3BE);
+        c.drawCircle(x, y, radius + dp(5), paint);
+        paint.setColor(0xFF9FF8D3);
+        c.drawCircle(x, y, radius, paint);
+        paint.setColor(0xFF195A4F);
+        c.drawCircle(x, y, radius - dp(4), paint);
+        int part = (int) race[19];
+        label(c, part == 1 ? "◉" : "⚙", x, y, dp(23), 0xFFEBFFF5);
+        c.restore();
+        paint.setColor(0xDA15272B);
+        c.drawRoundRect(x - dp(130), y + dp(32), x + dp(130), y + dp(73), dp(5), dp(5), paint);
+        JSONObject item = catalog == null ? null : catalog.optJSONObject(part);
+        label(c, item == null ? "Peça" : item.optString("name"), x, y + dp(43), dp(14), Color.WHITE);
+        label(c, official ? "+1 no Depósito" : "Brinde de teste", x, y + dp(61), dp(12), 0xFFA3E5C6);
+    }
+
+    private void drawLeap(Canvas c, int w, int h, long now) {
+        float x = w / 2f, y = h * .44f;
+        paint.setStrokeWidth(dp(2));
+        for (int i = 0; i < 20; ++i) {
+            double direction = i * Math.PI / 10;
+            float dx = (float) Math.cos(direction) * w * .58f, dy = (float) Math.sin(direction) * h * .65f;
+            float start = .32f + ((now / 17 + i * 7) % 17) * .028f;
+            paint.setColor(i % 2 == 0 ? 0xB8FFF2CA : 0x8DFFA63F);
+            c.drawLine(x + dx * start, y + dy * start, x + dx * (start + .24f), y + dy * (start + .24f), paint);
         }
-        paint.setColor(0xFFE6F4E8);
-        c.drawRoundRect(left - dp(4), fillTop - dp(2), right + dp(4), fillTop + dp(2), dp(2), dp(2), paint);
-        label(c, Math.round(power * 100) + "%", powerBox.centerX(), powerBox.top + dp(18), dp(14), Color.WHITE);
+        label(c, "+" + Math.round(race[21] - race[20]) + " / " + Math.round(race[21]) + " m", x, y, dp(28), 0xFFFFE6A8);
+    }
+
+    private void drawGate(Canvas c) {
+        paint.setColor(0xE81A2326);
+        c.drawRoundRect(gateBox, dp(8), dp(8), paint);
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        paint.setStrokeWidth(dp(4));
+        paint.setColor(clutchId >= 0 && powerId < 0 ? 0xFF7A9F94 : 0xFF526461);
+        c.drawLine(gateX(.18), gateY(.5), gateX(.82), gateY(.5), paint);
+        for (int column = 0; column < 3; ++column) {
+            double x = .18 + column * .32;
+            c.drawLine(gateX(x), gateY(.18), gateX(x), gateY(column == 2 ? .50 : .82), paint);
+        }
+        int engaged = (int) race[15];
+        float radius = Math.min(dp(13), gateBox.height() * .11f);
+        for (int gear = 0; gear <= 5; ++gear) {
+            double x = gear == 0 ? .50 : .18 + ((gear - 1) / 2) * .32;
+            double y = gear == 0 ? .50 : gear % 2 == 1 ? .18 : .82;
+            if (gear == engaged) {
+                paint.setColor(gear == 0 ? 0x70FFD690 : 0x7090FDC7);
+                c.drawCircle(gateX(x), gateY(y), radius + dp(4), paint);
+            }
+            paint.setColor(gear == engaged ? (gear == 0 ? 0xFFFFD690 : 0xFF90FDC7) : 0xFF283639);
+            c.drawCircle(gateX(x), gateY(y), radius, paint);
+            label(c, gear == 0 ? "N" : Integer.toString(gear), gateX(x), gateY(y), dp(12),
+                    gear == engaged ? 0xFF10211A : Color.WHITE);
+        }
+        if (gateId >= 0) {
+            paint.setColor(0xFFEDF5EF);
+            c.drawCircle(gateX(gate[0]), gateY(gate[1]), dp(6), paint);
+        }
     }
 
     private void label(Canvas c, String text, float x, float y, float size, int color) {

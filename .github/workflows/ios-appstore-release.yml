@@ -66,6 +66,9 @@ jobs:
           missing=0
           for asset in shared/primeprofast-tutorials.json \
             shared/arcade/{airplane,cockpit,rocket,spaceship}.png \
+            shared/arcade/rival-{0,1,2,3}.png \
+            shared/arcade/{flight-cockpit,flight-commander,flight-enemy,race-driver}.png \
+            shared/arcade/garage.json \
             shared/arcade/track-{0,1,2,3}.jpg \
             shared/arcade/road-tree.png \
             shared/arcade/earth.png \
