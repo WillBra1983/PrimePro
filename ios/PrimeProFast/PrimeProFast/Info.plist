@@ -30,9 +30,13 @@
 	<true/>
 	<key>UILaunchScreen</key>
 	<dict/>
+	<key>NSMotionUsageDescription</key>
+	<string>A inclinação do aparelho controla a direção na Corrida Prima.</string>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>

@@ -32,10 +32,15 @@ Java_com_primeprofast_app_PrimeCockpitView_start(JNIEnv* env, jclass, jint stage
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_primeprofast_app_PrimeCockpitView_step(JNIEnv* env, jclass, jdoubleArray values,
-                                                jdouble steer, jdouble pedal, jdouble seconds) {
+                                                jdouble steer, jdouble throttle, jdouble seconds) {
     auto race = load_drive(env, values);
-    ppf_drive_step(&race, steer, pedal, seconds);
+    ppf_drive_step(&race, steer, throttle, seconds);
     save_drive(env, values, race);
+}
+
+extern "C" JNIEXPORT jdouble JNICALL
+Java_com_primeprofast_app_PrimeCockpitView_tilt(JNIEnv*, jclass, jdouble horizontal, jdouble neutral) {
+    return ppf_drive_tilt(horizontal, neutral);
 }
 
 extern "C" JNIEXPORT jint JNICALL
@@ -43,15 +48,17 @@ Java_com_primeprofast_app_PrimeCockpitView_project(JNIEnv* env, jclass, jdoubleA
                                                    jfloatArray strips, jdoubleArray actors) {
     const auto r = load_drive(env, values);
     constexpr int rows = 66;
-    jfloat road[rows * 3]{};
+    jfloat road[rows * 4]{};
+    const double offset = std::fmod(r.distance, 5.0);
     for (int i = 0; i < rows; i++) {
-        const double z = i == 0 ? 0 : i * 5.0 - std::fmod(r.distance, 5.0);
+        const double z = i == 0 ? 0 : i * 5.0 - offset;
         const auto p = ppf_drive_project(&r, z, 0);
-        road[3*i] = static_cast<jfloat>(p.x);
-        road[3*i + 1] = static_cast<jfloat>(p.y);
-        road[3*i + 2] = static_cast<jfloat>(p.scale);
+        road[4*i] = static_cast<jfloat>(p.x);
+        road[4*i + 1] = static_cast<jfloat>(p.y);
+        road[4*i + 2] = static_cast<jfloat>(p.scale);
+        road[4*i + 3] = static_cast<jfloat>(ppf_drive_shore(r.stage, r.distance + z));
     }
-    env->SetFloatArrayRegion(strips, 0, rows * 3, road);
+    env->SetFloatArrayRegion(strips, 0, rows * 4, road);
 
     struct Actor { PPFDriveMarker marker; int kind, number; };
     Actor visible[32]{};

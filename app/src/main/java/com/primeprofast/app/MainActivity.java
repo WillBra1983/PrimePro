@@ -1033,6 +1033,8 @@ public class MainActivity extends AppCompatActivity {
     private boolean voltarDentroDoApp() {
         paradaUsuario = true;
         if (arcadeHost != null) {
+            if (primeCockpitView != null)
+                setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
             rootMainLayout.removeView(arcadeHost);
             arcadeHost = null;
             primeCockpitView = null;
@@ -3516,6 +3518,7 @@ public class MainActivity extends AppCompatActivity {
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         rootMainLayout.addView(host, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        if (!voo) setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
     }
 
     private static final class ArcadePhase {

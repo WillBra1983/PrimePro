@@ -178,6 +178,21 @@ double ppf_drive_curve(int stage, double distance) {
     return 0.53 * std::sin(distance / 205 + shift) + 0.31 * std::sin(distance / 94 - shift);
 }
 
+double ppf_drive_shore(int stage, double distance) {
+    if (stage != 0 && stage != 4) return 0;
+    const double progress = drive_clamp(distance / ppf_drive_length(stage), 0, 1);
+    const auto ease = [](double x) {
+        x = drive_clamp(x, 0, 1);
+        return x * x * (3 - 2 * x);
+    };
+    const double arrive = stage == 0 ? ease((progress - 0.03) / 0.27) : ease(progress / 0.17);
+    const double depart = stage == 0 ? ease((progress - 0.71) / 0.29) : ease((progress - 0.81) / 0.40);
+    const double cove = 0.47 * (1 + std::sin(distance / 86 + stage));
+    const double inlet = stage == 4 ? 0.50 * (1 + std::sin(distance / 215)) : 0;
+    // Right-hand shore, in road half-widths. Keep it outside the driving surface.
+    return 1.48 + cove + inlet + 15 * (1 - arrive) + 6 * depart;
+}
+
 PPFDriveMarker ppf_drive_marker(int stage, int index, bool bonus) {
     if (index < 0 || index > 100) return {};
     stage = ppf_drive_start(stage).stage;
@@ -217,7 +232,15 @@ PPFDriveProjection ppf_drive_project(const PPFDriveRace* race, double ahead, dou
     return {0.5 + bend * (1 - scale) * 0.42 + (lateral - race->lateral) * 0.70 * scale,
             0.34 + 0.64 * scale, scale};
 }
-void ppf_drive_step(PPFDriveRace* race, double steer, double pedal, double seconds) {
+double ppf_drive_tilt(double horizontal_gravity, double neutral_gravity) {
+    const double angle = std::asin(drive_clamp(horizontal_gravity, -1, 1));
+    const double neutral = std::asin(drive_clamp(neutral_gravity, -1, 1));
+    const double delta = angle - neutral;
+    const double response = drive_clamp((std::abs(delta) - 0.045) / 0.32, 0, 1);
+    return std::copysign(response, delta);
+}
+
+void ppf_drive_step(PPFDriveRace* race, double steer, double throttle, double seconds) {
     if (!race || race->finished) return;
     const double dt = drive_clamp(seconds, 0, 0.05);
     if (dt <= 0) return;
@@ -227,8 +250,12 @@ void ppf_drive_step(PPFDriveRace* race, double steer, double pedal, double secon
     race->boost = std::max(0.0, race->boost - dt);
     race->impact = std::max(0.0, race->impact - dt);
     const bool offRoad = std::abs(race->lateral) > 1.02;
-    const double target = offRoad ? 24 : pedal < -0.5 ? 11 : race->boost > 0 ? 72 : pedal > 0.5 ? 58 : 46;
-    const double rate = target > race->speed ? (race->boost > 0 ? 17 : 10) : (offRoad || pedal < -0.5 ? 25 : 7);
+    const double power = drive_clamp(throttle, 0, 1);
+    const bool turbo = race->boost > 0 && power > 0;
+    const double requested = power * (turbo ? 72 : 58);
+    const double target = offRoad ? std::min(24.0, requested) : requested;
+    const double rate = target > race->speed ? (turbo ? 17 : 10)
+        : std::min(25.0, 7 + (race->speed - target) * 0.65 + (offRoad ? 7 : 0));
     race->speed += drive_clamp(target - race->speed, -rate * dt, rate * dt);
     const double turnGrip = race->speed / (race->speed + 19);
     const double bend = ppf_drive_curve(race->stage, oldDistance + 24) - ppf_drive_curve(race->stage, oldDistance);

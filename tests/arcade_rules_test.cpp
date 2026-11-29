@@ -1,5 +1,6 @@
 #include "../app/src/main/cpp/ppf_c_api.h"
 #include <cassert>
+#include <cmath>
 #include <initializer_list>
 #include <limits>
 
@@ -32,7 +33,7 @@ static void test_cockpit() {
     offRoad.speed = 40;
     offRoad.lateral = 1.4;
     ppf_drive_step(&race, 0, 1, 0.02);
-    ppf_drive_step(&brake, 0, -1, 0.02);
+    ppf_drive_step(&brake, 0, 0, 0.02);
     ppf_drive_step(&offRoad, 1, 1, 0.02);
     assert(brake.speed < race.speed && offRoad.speed < 40 && offRoad.lateral <= 1.43);
 
@@ -70,8 +71,75 @@ static void test_cockpit() {
     assert(race.elapsed == time);
 }
 
+static void test_coastal_scenery() {
+    for (int stage = 0; stage < PPF_DRIVE_STAGES; ++stage) {
+        const double length = ppf_drive_length(stage);
+        if (stage != 0 && stage != 4) {
+            assert(ppf_drive_shore(stage, length / 2) == 0);
+            continue;
+        }
+        auto race = ppf_drive_start(stage);
+        const auto coast_at = [&](double ahead) {
+            return ppf_drive_project(&race, ahead, ppf_drive_shore(stage, race.distance + ahead));
+        };
+        const auto distantCoast = coast_at(42);
+        assert(distantCoast.x > 1);
+        race.distance = length * 0.45;
+        const auto visibleCoast = coast_at(42);
+        assert(visibleCoast.x > 0.5 && visibleCoast.x < 1);
+        assert(visibleCoast.y > coast_at(100).y);
+        assert(ppf_drive_shore(stage, 0) > ppf_drive_shore(stage, race.distance) + 10);
+        if (stage == 0) {
+            assert(ppf_drive_shore(stage, length) > ppf_drive_shore(stage, race.distance) + 4);
+        }
+        for (double distance = 0; distance < length; distance += 5) {
+            const double shore = ppf_drive_shore(stage, distance);
+            assert(shore > 1.43);
+            assert(std::abs(ppf_drive_shore(stage, distance + 5) - shore) < 0.3);
+        }
+    }
+}
+
+static void test_race_controls() {
+    auto idle = ppf_drive_start(0);
+    idle.boost = 2;
+    for (int frame = 0; frame < 100; ++frame) ppf_drive_step(&idle, 0, 0, 0.02);
+    assert(idle.distance == 0 && idle.speed == 0);
+    auto full = ppf_drive_start(0);
+    auto half = full;
+    for (int frame = 0; frame < 200; ++frame) {
+        ppf_drive_step(&full, 0, 1, 0.02);
+        ppf_drive_step(&half, 0, 0.5, 0.02);
+    }
+    assert(half.speed == 29 && full.speed > half.speed);
+    auto lower = half;
+    ppf_drive_step(&lower, 0, 0.20, 0.02);
+    assert(lower.speed < half.speed);
+    for (int frame = 0; frame < 200; ++frame) ppf_drive_step(&full, 0, 0, 0.02);
+    assert(full.speed == 0);
+    full.boost = 2;
+    full.lateral = 1.2;
+    ppf_drive_step(&full, 0, 0, 0.02);
+    assert(full.speed == 0);
+
+    assert(ppf_drive_tilt(0.25, 0.25) == 0);
+    assert(ppf_drive_tilt(0.02, 0) == 0);
+    const double right = ppf_drive_tilt(0.20, 0);
+    const double left = ppf_drive_tilt(-0.20, 0);
+    assert(right > 0 && right < 1 && left == -right);
+    assert(ppf_drive_tilt(2, 0) == 1 && ppf_drive_tilt(-2, 0) == -1);
+    auto rightCar = ppf_drive_start(0), leftCar = rightCar;
+    for (int frame = 0; frame < 55; ++frame) {
+        ppf_drive_step(&rightCar, right, 0.5, 0.02);
+        ppf_drive_step(&leftCar, left, 0.5, 0.02);
+    }
+    assert(rightCar.lateral > 0 && leftCar.lateral < 0);
+}
+
 int main() {
     test_cockpit();
+    test_coastal_scenery();
+    test_race_controls();
     assert(ppf_arcade_points(12, false, false) + ppf_arcade_points(7, true, true) == 19);
     assert(ppf_arcade_points(13, true, false) == 0);
     assert(ppf_arcade_points(24, false, true) == 0);

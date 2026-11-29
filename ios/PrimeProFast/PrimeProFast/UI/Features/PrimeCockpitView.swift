@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import CoreMotion
 
 private let cockpitTracks = ["Costa Azul", "Curva da Serra", "Vale do Cedro", "Mirante do Sol",
                              "Travessia da Costa", "Circuito da Montanha"]
@@ -90,10 +91,10 @@ private final class CockpitSession: ObservableObject {
         surface?.setNeedsDisplay()
     }
 
-    func update(steer: Double, pedal: Double, delta: Double, now: CFTimeInterval) {
+    func update(steer: Double, throttle: Double, delta: Double, now: CFTimeInterval) {
         guard racing else { return }
         let collected = race.collected
-        ppf_drive_step(&race, steer, pedal, delta)
+        ppf_drive_step(&race, steer, throttle, delta)
         if race.collected > collected { turboUntil = now + 1.1 }
         guard race.finished != 0 else { return }
         let place = ppf_drive_place(&race)
@@ -124,13 +125,25 @@ private final class CockpitTrackView: UIView {
     private var link: CADisplayLink?
     private var lastFrame: CFTimeInterval = 0
     private var steeringTouch: UITouch?
-    private var accelerator: UITouch?
-    private var brakeTouch: UITouch?
+    private var powerTouch: UITouch?
     private var anchor: CGFloat = 0
     private var steering = 0.0
+    private var power = 0.0
+    private var neutral: Double?
+    private var lastOrientation: UIInterfaceOrientation?
+    private let motion = CMMotionManager()
+    private var useTilt = true
+    private weak var raceWindow: UIWindow?
     private let scenery = CockpitTrackView.backdrops()
     private let tree = CockpitTrackView.asset("road-tree", "png")
     private let dashboard = CockpitTrackView.asset("cockpit", "png")
+    private static let terrain = [0x615D42, 0x4D5D43, 0x576646, 0x74694D, 0x666047, 0x53574D].map { color($0) }
+    private static let sand = color(0xAB9777)
+    private static let shallows = color(0x69898B)
+    private static let water = color(0x537982)
+    private static let deepWater = color(0x456873)
+    private static let foam = color(0xE6E3D4).withAlphaComponent(0.64)
+    private static let powerColors = [0x24805B, 0x2A9A67, 0x43B873, 0x66D587, 0x9CEFA3].map { color($0) }
     private let rivals = [UIColor(red: 0.87, green: 0.31, blue: 0.23, alpha: 1),
                           UIColor(red: 0.25, green: 0.55, blue: 0.80, alpha: 1),
                           UIColor(red: 0.89, green: 0.67, blue: 0.24, alpha: 1)]
@@ -141,6 +154,7 @@ private final class CockpitTrackView: UIView {
         session.surface = self
         driver.view = self
         isMultipleTouchEnabled = true
+        useTilt = motion.isDeviceMotionAvailable
         clipsToBounds = true
         contentMode = .redraw
         backgroundColor = .black
@@ -152,6 +166,11 @@ private final class CockpitTrackView: UIView {
     private static func asset(_ name: String, _ ext: String) -> UIImage? {
         guard let url = Bundle.main.url(forResource: name, withExtension: ext, subdirectory: "arcade") else { return nil }
         return UIImage(contentsOfFile: url.path)
+    }
+
+    private static func color(_ rgb: Int) -> UIColor {
+        UIColor(red: CGFloat((rgb >> 16) & 255) / 255, green: CGFloat((rgb >> 8) & 255) / 255,
+                blue: CGFloat(rgb & 255) / 255, alpha: 1)
     }
 
     private static func backdrops() -> [UIImage?] {
@@ -167,53 +186,115 @@ private final class CockpitTrackView: UIView {
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        if window == nil {
-            link?.invalidate()
-            link = nil
-            session.pause()
-        } else if link == nil {
+        if let window, link == nil {
+            raceWindow = window
+            PrimeProFastAppDelegate.setRaceOrientation(true, in: window)
+            if motion.isDeviceMotionAvailable {
+                motion.deviceMotionUpdateInterval = 1.0 / 60
+                motion.startDeviceMotionUpdates()
+            }
             let displayLink = CADisplayLink(target: driver, selector: #selector(CockpitTick.tick(_:)))
             displayLink.add(to: .main, forMode: .common)
             link = displayLink
+        } else if window == nil {
+            if let raceWindow { PrimeProFastAppDelegate.setRaceOrientation(false, in: raceWindow) }
+            raceWindow = nil
+            motion.stopDeviceMotionUpdates()
+            link?.invalidate()
+            link = nil
+            session.pause()
         }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        if bounds.width <= bounds.height && session.racing { session.pause() }
     }
 
     func tick(_ link: CADisplayLink) {
         guard session.racing else { lastFrame = 0; return }
         let delta = lastFrame > 0 ? link.timestamp - lastFrame : 0
         lastFrame = link.timestamp
-        session.update(steer: steering, pedal: brakeTouch != nil ? -1 : accelerator != nil ? 1 : 0,
-                       delta: delta, now: link.timestamp)
+        var direction = useTilt ? 0.0 : steering
+        if useTilt, let horizontal = horizontalGravity() {
+            if neutral == nil { neutral = horizontal }
+            direction = ppf_drive_tilt(horizontal, neutral ?? horizontal)
+        }
+        session.update(steer: direction, throttle: power, delta: delta, now: link.timestamp)
         setNeedsDisplay()
     }
 
     func clearControls() {
         steeringTouch = nil
-        accelerator = nil
-        brakeTouch = nil
+        powerTouch = nil
         steering = 0
+        power = 0
+        neutral = nil
         lastFrame = 0
     }
 
-    private func pedal(_ gas: Bool) -> CGRect {
-        let side = min(68, bounds.width * 0.22)
-        return CGRect(x: gas ? bounds.width - side - 12 : 12, y: bounds.height - side - 12, width: side, height: side)
+    private var powerBox: CGRect {
+        let width = min(70, bounds.width * 0.22), height = min(172, bounds.height * 0.58)
+        return CGRect(x: bounds.width - width - 12, y: bounds.height - height - 12, width: width, height: height)
+    }
+    private var modeBox: CGRect { CGRect(x: 12, y: bounds.height - 57, width: 84, height: 45) }
+    private var centerBox: CGRect { CGRect(x: 12, y: bounds.height - 108, width: 84, height: 45) }
+
+    private func horizontalGravity() -> Double? {
+        guard let gravity = motion.deviceMotion?.gravity,
+              let orientation = window?.windowScene?.interfaceOrientation else { return nil }
+        if orientation != lastOrientation {
+            lastOrientation = orientation
+            neutral = nil
+        }
+        switch orientation {
+        case .landscapeLeft: return gravity.y
+        case .landscapeRight: return -gravity.y
+        case .portraitUpsideDown: return -gravity.x
+        default: return gravity.x
+        }
+    }
+
+    private func recenter() {
+        neutral = horizontalGravity()
+    }
+
+    private func setPower(_ y: CGFloat) {
+        let top = powerBox.minY + 36, bottom = powerBox.maxY - 14
+        let fraction = min(1, max(0, Double((bottom - y) / max(1, bottom - top))))
+        power = (fraction * 100).rounded() / 100
+        if power > 0 && !session.racing {
+            recenter()
+            lastFrame = 0
+            session.racing = true
+        }
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        if session.finishPresented { return }
-        if session.race.finished != 0 { session.reset(session.stage) }
-        session.racing = true
+        guard !session.finishPresented, bounds.width > bounds.height else { return }
         for touch in touches {
             let point = touch.location(in: self)
-            if pedal(false).contains(point), brakeTouch == nil { brakeTouch = touch }
-            else if pedal(true).contains(point), accelerator == nil { accelerator = touch }
-            else if steeringTouch == nil { steeringTouch = touch; anchor = point.x }
+            if powerBox.contains(point), powerTouch == nil {
+                if session.race.finished != 0 { session.reset(session.stage) }
+                powerTouch = touch
+                setPower(point.y)
+            } else if motion.isDeviceMotionAvailable, modeBox.contains(point) {
+                useTilt.toggle()
+                steering = 0
+                steeringTouch = nil
+                recenter()
+            } else if useTilt, centerBox.contains(point) {
+                recenter()
+            } else if !useTilt, steeringTouch == nil {
+                steeringTouch = touch
+                anchor = point.x
+            }
         }
         setNeedsDisplay()
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        if let slider = powerTouch, touches.contains(slider) { setPower(slider.location(in: self).y) }
         if let pilot = steeringTouch, touches.contains(pilot) {
             steering = Double(min(1, max(-1, (pilot.location(in: self).x - anchor) / max(42, bounds.width * 0.16))))
         }
@@ -221,12 +302,14 @@ private final class CockpitTrackView: UIView {
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         if let pilot = steeringTouch, touches.contains(pilot) { steeringTouch = nil; steering = 0 }
-        if let gas = accelerator, touches.contains(gas) { accelerator = nil }
-        if let brake = brakeTouch, touches.contains(brake) { brakeTouch = nil }
+        if let slider = powerTouch, touches.contains(slider) { powerTouch = nil }
         setNeedsDisplay()
     }
 
-    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { touchesEnded(touches, with: event) }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        if let slider = powerTouch, touches.contains(slider) { power = 0 }
+        touchesEnded(touches, with: event)
+    }
 
     private struct Actor {
         let marker: PPFDriveMarker
@@ -238,36 +321,61 @@ private final class CockpitTrackView: UIView {
         guard let c = UIGraphicsGetCurrentContext(), bounds.width > 0, bounds.height > 0 else { return }
         var race = session.race
         let w = bounds.width, h = bounds.height
+        guard w > h else {
+            fill(c, bounds, Self.color(0x172729))
+            label("Vire o celular", w / 2, h / 2, 19, .white)
+            return
+        }
+        let viewSpan = min(w, h * 1.65)
         let rowCount = 66
         let far = ppf_drive_project(&race, 325, 0)
+        let shoreHere = ppf_drive_shore(race.stage, race.distance)
+        let coastal = shoreHere > 0
         fill(c, bounds, UIColor(red: 0.33, green: 0.41, blue: 0.42, alpha: 1))
         if let sky = scenery[session.stage] {
             let height = h * 0.43
-            let width = max(w, height * sky.size.width / sky.size.height)
-            let left = (w - width) * (0.5 + 0.35 * CGFloat(far.x))
+            let width = max(w * 1.12, height * sky.size.width / sky.size.height)
+            let shoreNear = coastal ? max(0, 1 - shoreHere / 10) : 0
+            let framing = min(0.94, max(0.08, 0.38 + 0.44 * shoreNear + 0.45 * (far.x - 0.5)))
+            let left = (w - width) * CGFloat(framing)
             sky.draw(in: CGRect(x: left, y: 0, width: width, height: height))
         }
         let band = Int(race.distance / 5)
         let offset = race.distance.truncatingRemainder(dividingBy: 5)
-        let strips = (0..<rowCount).map { row in
-            ppf_drive_project(&race, row == 0 ? 0 : Double(row) * 5 - offset, 0)
+        let strips = (0..<rowCount).map { row -> (projection: PPFDriveProjection, shore: CGFloat) in
+            let z = row == 0 ? 0 : Double(row) * 5 - offset
+            return (ppf_drive_project(&race, z, 0), CGFloat(ppf_drive_shore(race.stage, race.distance + z)))
         }
         for row in stride(from: rowCount - 2, through: 0, by: -1) {
-            let a = strips[row + 1], b = strips[row]
-            let bx = CGFloat(b.x) * w, by = CGFloat(b.y) * h, br = CGFloat(b.scale) * w * 0.70
-            let ax = CGFloat(a.x) * w, ay = CGFloat(a.y) * h, ar = CGFloat(a.scale) * w * 0.70
+            let (a, aShore) = strips[row + 1], (b, bShore) = strips[row]
+            let bx = w / 2 + (CGFloat(b.x) - 0.5) * viewSpan
+            let by = CGFloat(b.y) * h, br = CGFloat(b.scale) * viewSpan * 0.70
+            let ax = w / 2 + (CGFloat(a.x) - 0.5) * viewSpan
+            let ay = CGFloat(a.y) * h, ar = CGFloat(a.scale) * viewSpan * 0.70
             let alternate = ((band + row) & 2) == 0
-            fill(c, CGRect(x: 0, y: ay - 1, width: w, height: by - ay + 2),
-                 alternate ? UIColor(red: 0.29, green: 0.38, blue: 0.25, alpha: 1) : UIColor(red: 0.32, green: 0.40, blue: 0.27, alpha: 1))
+            fill(c, CGRect(x: 0, y: ay - 0.4, width: w, height: by - ay + 0.8), Self.terrain[session.stage])
+            if coastal {
+                let s1 = ax + ar * aShore, s2 = bx + br * bShore
+                let limit = max(w + 2, max(s1 + ar, s2 + br))
+                bank(c, s1 - ar * 0.37, s2 - br * 0.37, limit, ay, by, Self.sand)
+                bank(c, s1, s2, limit, ay, by, Self.shallows)
+                bank(c, s1 + ar * 0.55, s2 + br * 0.55, limit, ay, by, Self.water)
+                bank(c, s1 + ar * 1.20, s2 + br * 1.20, limit + max(ar, br), ay, by, Self.deepWater)
+                if (band + row) % 7 < 5 {
+                    let tide = CGFloat(0.06 + 0.05 * sin(race.elapsed * 1.5 + Double(band + row) * 0.47))
+                    strip(c, s1 + ar * tide, ay, ar * 0.015, s2 + br * tide, by, br * 0.015, Self.foam)
+                }
+            }
             strip(c, ax, ay, ar * 1.05, bx, by, br * 1.05, UIColor(red: 0.68, green: 0.59, blue: 0.46, alpha: 1))
             strip(c, ax, ay, ar, bx, by, br, UIColor(white: alternate ? 0.22 : 0.24, alpha: 1))
             for sign in [CGFloat(-1), CGFloat(1)] {
                 strip(c, ax + sign * ar * 0.98, ay, ar * 0.016, bx + sign * br * 0.98, by, br * 0.016, .systemGray5)
                 if alternate { strip(c, ax + sign * ar / 3, ay, ar * 0.012, bx + sign * br / 3, by, br * 0.012, .systemGray4) }
             }
-            if let tree, (band + row) % 11 == 0, row > 2 {
+            let side: CGFloat = (band + row) % 2 == 0 ? -1 : 1
+            if let tree, (band + row) % 11 == 0, row > 0, !coastal || side < 0 || bShore > 2.25 {
                 let scale = br * 1.24
-                let x = bx + ((band + row) % 2 == 0 ? -1 : 1) * br * 1.58
+                let x = bx + side * br * 1.58
                 tree.draw(in: CGRect(x: x - scale * 0.43, y: by - scale * 0.95, width: scale, height: scale))
             }
         }
@@ -287,7 +395,8 @@ private final class CockpitTrackView: UIView {
             let ahead = actor.marker.distance - race.distance
             if ahead < 3 || ahead >= 320 { continue }
             let p = ppf_drive_project(&race, ahead, actor.marker.lateral)
-            drawActor(c, actor, CGFloat(p.x) * w, CGFloat(p.y) * h, CGFloat(p.scale) * w)
+            let x = w / 2 + (CGFloat(p.x) - 0.5) * viewSpan
+            drawActor(c, actor, x, CGFloat(p.y) * h, CGFloat(p.scale) * viewSpan)
         }
         drawDashboard(c, &race, w, h)
     }
@@ -339,10 +448,14 @@ private final class CockpitTrackView: UIView {
         } else {
             oval(c, CGRect(x: -w*0.22, y: h-height*0.8, width: w*1.44, height: height*1.80), UIColor(white: 0.08, alpha: 1))
         }
-        for gas in [false, true] {
-            let box = pedal(gas), active = gas ? accelerator != nil : brakeTouch != nil
-            fill(c, box, active ? UIColor(red: 0.13, green: 0.46, blue: 0.40, alpha: 1) : UIColor(white: 0.14, alpha: 0.94), radius: 6)
-            label(gas ? "Acelerar" : "Freio", box.midX, box.midY, 12, .white)
+        drawPower(c)
+        if motion.isDeviceMotionAvailable {
+            fill(c, modeBox, Self.color(useTilt ? 0x227B6D : 0x263338), radius: 6)
+            label(useTilt ? "Inclinar" : "Toque", modeBox.midX, modeBox.midY, 12, .white)
+            if useTilt {
+                fill(c, centerBox, Self.color(0x263338), radius: 6)
+                label("Centrar", centerBox.midX, centerBox.midY, 12, .white)
+            }
         }
         label("\(Int((race.speed * 3.6).rounded())) km/h", w / 2, h - 22, 16, race.boost > 0 ? .systemMint : .white)
         fill(c, CGRect(x: 10, y: 9, width: w-20, height: 55), UIColor(white: 0.09, alpha: 0.90), radius: 6)
@@ -353,8 +466,28 @@ private final class CockpitTrackView: UIView {
         if session.racing && race.impact > 0.55 { label("Contato", w/2, 108, 14, .systemOrange) }
         if !session.racing && race.finished == 0 {
             fill(c, CGRect(x: w/2-87, y: h/2-24, width: 174, height: 48), UIColor(white: 0.12, alpha: 0.95), radius: 6)
-            label(race.elapsed == 0 ? "Iniciar corrida" : "Continuar", w/2, h/2, 16, .white)
+            label(race.elapsed == 0 ? "Largada" : "Pausado", w/2, h/2, 16, .white)
         }
+    }
+
+    private func drawPower(_ c: CGContext) {
+        let box = powerBox
+        fill(c, box, Self.color(0x192A2D).withAlphaComponent(0.93), radius: 7)
+        let left = box.minX + 14, width = box.width - 28
+        let top = box.minY + 36, bottom = box.maxY - 14
+        let fillTop = bottom - CGFloat(power) * (bottom - top)
+        let segment = (bottom - top) / CGFloat(Self.powerColors.count)
+        for (index, color) in Self.powerColors.enumerated() {
+            let end = bottom - CGFloat(index) * segment
+            let start = end - segment + 2
+            fill(c, CGRect(x: left, y: start, width: width, height: end - start), Self.color(0x31433D))
+            if fillTop < end {
+                let y = max(start, fillTop)
+                fill(c, CGRect(x: left, y: y, width: width, height: end - y), color)
+            }
+        }
+        fill(c, CGRect(x: left - 4, y: fillTop - 2, width: width + 8, height: 4), Self.color(0xE6F4E8), radius: 2)
+        label("\(Int((power * 100).rounded()))%", box.midX, box.minY + 18, 14, .white)
     }
 
     private func fill(_ c: CGContext, _ box: CGRect, _ color: UIColor, radius: CGFloat = 0) {
@@ -368,6 +501,13 @@ private final class CockpitTrackView: UIView {
     private func oval(_ c: CGContext, _ box: CGRect, _ color: UIColor) {
         c.setFillColor(color.cgColor)
         c.fillEllipse(in: box)
+    }
+
+    private func bank(_ c: CGContext, _ left1: CGFloat, _ left2: CGFloat, _ right: CGFloat,
+                      _ y1: CGFloat, _ y2: CGFloat, _ color: UIColor) {
+        guard left1 < bounds.width || left2 < bounds.width else { return }
+        strip(c, (left1 + right) / 2, y1 - 0.4, (right - left1) / 2,
+              (left2 + right) / 2, y2 + 0.4, (right - left2) / 2, color)
     }
 
     private func strip(_ c: CGContext, _ x1: CGFloat, _ y1: CGFloat, _ r1: CGFloat,

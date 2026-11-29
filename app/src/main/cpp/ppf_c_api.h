@@ -103,9 +103,11 @@ typedef struct {
 typedef struct { double distance, lateral; int prime; } PPFDriveMarker;
 typedef struct { double x, y, scale; } PPFDriveProjection;
 PPFDriveRace ppf_drive_start(int stage);
-void ppf_drive_step(PPFDriveRace* race, double steer, double pedal, double seconds);
+void ppf_drive_step(PPFDriveRace* race, double steer, double throttle, double seconds);
+double ppf_drive_tilt(double horizontal_gravity, double neutral_gravity);
 double ppf_drive_length(int stage);
 double ppf_drive_curve(int stage, double distance);
+double ppf_drive_shore(int stage, double distance);
 PPFDriveMarker ppf_drive_marker(int stage, int index, bool bonus);
 PPFDriveMarker ppf_drive_rival(const PPFDriveRace* race, int index);
 int ppf_drive_place(const PPFDriveRace* race);
