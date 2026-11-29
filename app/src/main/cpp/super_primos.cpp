@@ -2,6 +2,87 @@
 
 #include "ppf_engine.h"
 #include "ppf_c_api.h"
+#include <algorithm>
+#include <cmath>
+
+namespace {
+constexpr int drive_state_size = 14;
+PPFDriveRace load_drive(JNIEnv* env, jdoubleArray values) {
+    jdouble d[drive_state_size]{};
+    env->GetDoubleArrayRegion(values, 0, drive_state_size, d);
+    return {d[0], d[1], d[2], d[3], d[4], d[5], d[6], static_cast<int>(d[7]),
+            static_cast<int>(d[8]), static_cast<int>(d[9]), static_cast<int>(d[10]), static_cast<int>(d[11])};
+}
+
+void save_drive(JNIEnv* env, jdoubleArray values, const PPFDriveRace& r) {
+    const jdouble data[] = {r.distance, r.elapsed, r.speed, r.lateral, r.turn, r.boost, r.impact,
+        static_cast<double>(r.stage), static_cast<double>(r.nextPickup), static_cast<double>(r.collected),
+        static_cast<double>(r.lastPrime), static_cast<double>(r.finished), static_cast<double>(ppf_drive_place(&r)),
+        ppf_drive_length(r.stage)};
+    env->SetDoubleArrayRegion(values, 0, drive_state_size, data);
+}
+}
+
+extern "C" JNIEXPORT jdoubleArray JNICALL
+Java_com_primeprofast_app_PrimeCockpitView_start(JNIEnv* env, jclass, jint stage) {
+    auto values = env->NewDoubleArray(drive_state_size);
+    if (values) save_drive(env, values, ppf_drive_start(stage));
+    return values;
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_primeprofast_app_PrimeCockpitView_step(JNIEnv* env, jclass, jdoubleArray values,
+                                                jdouble steer, jdouble pedal, jdouble seconds) {
+    auto race = load_drive(env, values);
+    ppf_drive_step(&race, steer, pedal, seconds);
+    save_drive(env, values, race);
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_primeprofast_app_PrimeCockpitView_project(JNIEnv* env, jclass, jdoubleArray values,
+                                                   jfloatArray strips, jdoubleArray actors) {
+    const auto r = load_drive(env, values);
+    constexpr int rows = 66;
+    jfloat road[rows * 3]{};
+    for (int i = 0; i < rows; i++) {
+        const double z = i == 0 ? 0 : i * 5.0 - std::fmod(r.distance, 5.0);
+        const auto p = ppf_drive_project(&r, z, 0);
+        road[3*i] = static_cast<jfloat>(p.x);
+        road[3*i + 1] = static_cast<jfloat>(p.y);
+        road[3*i + 2] = static_cast<jfloat>(p.scale);
+    }
+    env->SetFloatArrayRegion(strips, 0, rows * 3, road);
+
+    struct Actor { PPFDriveMarker marker; int kind, number; };
+    Actor visible[32]{};
+    int count = 0;
+    auto add = [&](PPFDriveMarker marker, int kind, int number) {
+        const double z = marker.distance - r.distance;
+        if (z >= 3 && z < 320 && count < 32) visible[count++] = {marker, kind, number};
+    };
+    for (int i = 0; i < PPF_DRIVE_RIVALS; i++) add(ppf_drive_rival(&r, i), 3, i);
+    for (int bonus = 0; bonus <= 1; bonus++) {
+        const int first = bonus ? r.nextPickup : std::max(0, static_cast<int>((r.distance - 92) / 194));
+        for (int i = first; i < first + 5; i++) {
+            const auto marker = ppf_drive_marker(r.stage, i, bonus != 0);
+            if (marker.prime) add(marker, bonus + 1, marker.prime);
+        }
+    }
+    add({ppf_drive_length(r.stage), 0, 0}, 4, 0);
+    std::sort(visible, visible + count, [](const Actor& a, const Actor& b) { return a.marker.distance > b.marker.distance; });
+    jdouble projected[32 * 5]{};
+    for (int i = 0; i < count; i++) {
+        const auto& a = visible[i];
+        const auto p = ppf_drive_project(&r, a.marker.distance - r.distance, a.marker.lateral);
+        projected[i*5] = p.x;
+        projected[i*5 + 1] = p.y;
+        projected[i*5 + 2] = p.scale;
+        projected[i*5 + 3] = a.kind;
+        projected[i*5 + 4] = a.number;
+    }
+    env->SetDoubleArrayRegion(actors, 0, count * 5, projected);
+    return count;
+}
 
 #include <string>
 
@@ -135,37 +216,10 @@ Java_com_primeprofast_app_MainActivity_arcadeSpawnNativo(
     return result;
 }
 
-extern "C" JNIEXPORT jdouble JNICALL
-Java_com_primeprofast_app_MainActivity_arcadeRunnerSpeedNativo(JNIEnv*, jclass, jint score) {
-    return ppf_arcade_runner_speed(score);
-}
-
-extern "C" JNIEXPORT jdouble JNICALL
-Java_com_primeprofast_app_MainActivity_arcadeRoadDriveSpeedNativo(JNIEnv*, jclass, jint score,
-                                                                  jdouble throttle, jdouble speed, jdouble seconds) {
-    return ppf_arcade_road_drive_speed(score, throttle, speed, seconds);
-}
-
-extern "C" JNIEXPORT jboolean JNICALL
-Java_com_primeprofast_app_MainActivity_arcadeRoadHitNativo(JNIEnv*, jclass, jdouble previousX,
-    jdouble previousY, jdouble x, jdouble y, jdouble targetX, jdouble targetY, jdouble height) {
-    return ppf_arcade_road_hit(previousX, previousY, x, y, targetX, targetY, height);
-}
-
-extern "C" JNIEXPORT jdouble JNICALL
-Java_com_primeprofast_app_MainActivity_arcadeJumpHeightNativo(JNIEnv*, jclass, jdouble seconds) {
-    return ppf_arcade_jump_height(seconds);
-}
-
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_primeprofast_app_MainActivity_arcadeCollidesNativo(
     JNIEnv*, jclass, jint first, jdouble x1, jdouble y1, jint second, jdouble x2, jdouble y2) {
     return ppf_arcade_collides(first, x1, y1, second, x2, y2) ? JNI_TRUE : JNI_FALSE;
-}
-
-extern "C" JNIEXPORT jboolean JNICALL
-Java_com_primeprofast_app_MainActivity_arcadeRunnerPassedNativo(JNIEnv*, jclass, jdouble x) {
-    return ppf_arcade_runner_passed(x) ? JNI_TRUE : JNI_FALSE;
 }
 
 extern "C" JNIEXPORT jint JNICALL

@@ -65,7 +65,8 @@ jobs:
           set -euo pipefail
           missing=0
           for asset in shared/primeprofast-tutorials.json \
-            shared/arcade/{airplane,bicycle,car,motorcycle,rocket,spaceship}.png \
+            shared/arcade/{airplane,cockpit,rocket,spaceship}.png \
+            shared/arcade/track-{0,1,2,3}.jpg \
             shared/arcade/road-tree.png \
             shared/arcade/earth.png \
             shared/arcade/flight-zone-{0,1,2,3}.jpg \

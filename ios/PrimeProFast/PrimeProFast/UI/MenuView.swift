@@ -27,7 +27,7 @@ struct MenuView: View {
             MenuCard(title: "Teste de Primalidade", emoji: "🔍", description: "Analise inteiros e expressões.") { AnyView(PrimeTestView()) },
             MenuCard(title: "Estatísticas", emoji: "📈", description: "Conte e compare a distribuição dos primos.") { AnyView(StatisticsView()) },
             MenuCard(title: "Jogo dos Primos", emoji: "🎯", description: "Combine peças e forme somas primas.") { AnyView(PrimeMatchView()) },
-            MenuCard(title: "Corrida Prima", emoji: "🚗", description: "Desvie dos compostos e acerte os primos.") { AnyView(PrimeArcadeView(mode: .runner)) },
+            MenuCard(title: "Corrida Prima", emoji: "🚗", description: "Dirija em primeira pessoa e dispute o melhor tempo.") { AnyView(PrimeCockpitView()) },
             MenuCard(title: "Resgate Espacial", emoji: "🚀", description: "Atire em compostos e resgate primos.") { AnyView(PrimeArcadeView(mode: .shooter)) }
         ]
     }

@@ -3,7 +3,75 @@
 #include <initializer_list>
 #include <limits>
 
+static void test_cockpit() {
+    for (int stage = 0; stage < PPF_DRIVE_STAGES; ++stage) {
+        auto race = ppf_drive_start(stage);
+        assert(race.stage == stage && ppf_drive_place(&race) == 4);
+        assert(stage == 0 || ppf_drive_length(stage) > ppf_drive_length(stage - 1));
+        for (bool bonus : {false, true}) {
+            double previous = 0;
+            for (int index = 0; index < 100; ++index) {
+                auto marker = ppf_drive_marker(stage, index, bonus);
+                if (!marker.prime) break;
+                assert(ppf_is_prime_u64(marker.prime));
+                assert(marker.distance > previous && marker.distance < ppf_drive_length(stage));
+                assert(bonus ? marker.prime < 30 : marker.prime >= 100 && marker.lateral == 0);
+                previous = marker.distance;
+            }
+        }
+        const auto near = ppf_drive_project(&race, 12, 0);
+        const auto far = ppf_drive_project(&race, 200, 0);
+        assert(near.scale > far.scale && near.y > far.y);
+        assert(ppf_drive_project(&race, 12, 0.6).x > near.x);
+    }
+    auto race = ppf_drive_start(0);
+    for (int frame = 0; frame < 150; ++frame) ppf_drive_step(&race, 0, 1, 0.02);
+    assert(race.distance > 40 && race.speed > 25);
+    auto brake = race;
+    auto offRoad = race;
+    offRoad.speed = 40;
+    offRoad.lateral = 1.4;
+    ppf_drive_step(&race, 0, 1, 0.02);
+    ppf_drive_step(&brake, 0, -1, 0.02);
+    ppf_drive_step(&offRoad, 1, 1, 0.02);
+    assert(brake.speed < race.speed && offRoad.speed < 40 && offRoad.lateral <= 1.43);
+
+    auto painted = ppf_drive_marker(0, 0, false);
+    race.distance = painted.distance - 1;
+    race.lateral = painted.lateral;
+    race.speed = 50;
+    ppf_drive_step(&race, 0, 1, 0.04);
+    assert(race.distance > painted.distance && race.collected == 0 && race.boost == 0);
+    const auto bonus = ppf_drive_marker(0, 0, true);
+    race.distance = bonus.distance - 1;
+    auto missed = race;
+    missed.lateral = -bonus.lateral;
+    ppf_drive_step(&missed, 0, 1, 0.04);
+    assert(missed.collected == 0 && missed.nextPickup == 1);
+    race.lateral = bonus.lateral;
+    ppf_drive_step(&race, 0, 1, 0.04);
+    assert(race.collected == 1 && race.lastPrime == bonus.prime && race.boost > 2);
+    ppf_drive_step(&race, 0, 1, 0.04);
+    assert(race.collected == 1 && race.nextPickup == 1);
+
+    auto collision = ppf_drive_start(0);
+    const auto rival = ppf_drive_rival(&collision, 0);
+    collision.distance = rival.distance - 3;
+    collision.lateral = rival.lateral;
+    collision.speed = 40;
+    ppf_drive_step(&collision, 0, 1, 0.02);
+    assert(collision.impact > 0 && collision.speed < 40);
+
+    race.distance = ppf_drive_length(0) - 1;
+    ppf_drive_step(&race, 0, 1, 0.05);
+    assert(race.finished && race.distance == ppf_drive_length(0) && ppf_drive_place(&race) == 1);
+    const auto time = race.elapsed;
+    ppf_drive_step(&race, 1, 1, 0.05);
+    assert(race.elapsed == time);
+}
+
 int main() {
+    test_cockpit();
     assert(ppf_arcade_points(12, false, false) + ppf_arcade_points(7, true, true) == 19);
     assert(ppf_arcade_points(13, true, false) == 0);
     assert(ppf_arcade_points(24, false, true) == 0);
@@ -43,28 +111,6 @@ int main() {
     assert(ppf_arcade_add_score(500, -20) == 500);
     assert(ppf_arcade_add_score(std::numeric_limits<int>::max() - 10, 149)
         == std::numeric_limits<int>::max());
-    assert(ppf_arcade_runner_speed(0) == 220 && ppf_arcade_runner_speed(10000) == 355);
-    const double cruising = ppf_arcade_runner_speed(0);
-    const double gaining = ppf_arcade_road_drive_speed(0, 1, cruising, 0.03);
-    const double slowing = ppf_arcade_road_drive_speed(0, 0, cruising, 0.03);
-    assert(gaining > cruising && gaining < cruising * 1.23);
-    assert(slowing < cruising && slowing > cruising * 0.74);
-    assert(ppf_arcade_road_drive_speed(0, 1, cruising, 0) == cruising);
-    assert(ppf_arcade_road_drive_speed(0, 1, 0, 0) == cruising * 0.58);
-    assert(ppf_arcade_road_hit(20, 120, 180, 120, 100, 120, 500));
-    assert(!ppf_arcade_road_hit(20, 180, 180, 180, 100, 120, 500));
-    assert(ppf_arcade_road_hit(100, 180, 100, 60, 100, 120, 500));
-    assert(!ppf_arcade_road_hit(100, 180, 100, 150, 100, 120, 500));
-    assert(ppf_arcade_jump_height(0) == 0);
-    assert(ppf_arcade_jump_height(0.46) > 195);
-    assert(ppf_arcade_jump_height(0.95) == 0);
-
-    const double ground_y = rules.floor_y + rules.runner_center;
-    assert(ppf_arcade_collides(PPF_ARCADE_RUNNER, rules.runner_x, ground_y,
-        PPF_ARCADE_RUNNER_NUMBER, rules.runner_x, ground_y));
-    assert(!ppf_arcade_collides(PPF_ARCADE_RUNNER, rules.runner_x, ground_y + 100,
-        PPF_ARCADE_RUNNER_NUMBER, rules.runner_x, ground_y));
-    assert(ppf_arcade_runner_passed(33) && !ppf_arcade_runner_passed(33.01));
     assert(ppf_arcade_collides(PPF_ARCADE_SHIP, 100, rules.ship_y,
         PPF_ARCADE_SPACE_PRIME, 100, rules.ship_y));
     assert(!ppf_arcade_collides(PPF_ARCADE_SHIP, 100, rules.ship_y,

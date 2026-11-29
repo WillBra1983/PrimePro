@@ -4,7 +4,7 @@ import SwiftUI
 
 private enum RSADemo: String {
     case keys = "Gerar chaves RSA"
-    case encryption = "Criptografar e descriptografar"
+    case encryption = "Cifrar e decifrar texto"
     case signature = "Assinar e verificar"
 
     var reportPrefix: String {
@@ -19,6 +19,35 @@ private enum RSADemo: String {
 private struct RSADemoError: LocalizedError {
     let message: String
     var errorDescription: String? { message }
+}
+
+private func demoHex<T: Sequence>(_ data: T) -> String where T.Element == UInt8 {
+    data.map { String(format: "%02x", $0) }.joined()
+}
+
+private func toyRSAReport() -> String {
+    let p = 61, q = 53, e = 17, m = 65
+    let n = p * q, phi = (p - 1) * (q - 1)
+    let d = (1..<phi).first { e * $0 % phi == 1 } ?? 0
+    func power(_ base: Int, _ exponent: Int) -> Int {
+        var factor = base % n, power = exponent, result = 1
+        while power > 0 {
+            if power % 2 == 1 { result = result * factor % n }
+            factor = factor * factor % n
+            power /= 2
+        }
+        return result
+    }
+    let c = power(m, e)
+    return """
+    RSA PASSO A PASSO | EXEMPLO PÚBLICO E DESCARTÁVEL
+    1. Escolhemos p = \(p) e q = \(q).
+    2. n = p × q = \(n)
+    3. φ(n) = (p − 1)(q − 1) = \(phi)
+    4. e = \(e) é coprimo com φ(n); d = \(d) satisfaz (e × d) mod φ(n) = 1.
+    5. Para m = \(m): c = m^e mod n = \(c); m recuperado = c^d mod n = \(power(c, d))
+    Estes valores são públicos e servem apenas para ensinar a conta.
+    """
 }
 
 private struct RSAKeyPair {
@@ -52,37 +81,17 @@ private struct RSAKeyPair {
                 throw Self.failure(error, "Falha ao exportar a chave pública.")
             }
             return """
-            PAR DE CHAVES RSA
+            \(toyRSAReport())
 
+            PAR REAL DE CIFRA (TEMPORÁRIO)
             Tamanho do módulo: \(bits) bits
             Chave pública (DER PKCS #1 em Base64):
             \((publicData as Data).base64EncodedString())
 
-            Chave privada disponível durante esta sessão.
+            A chave privada real não é exportada. A assinatura usa outro par.
             """
         case .encryption:
-            let algorithm: SecKeyAlgorithm = .rsaEncryptionOAEPSHA256
-            let limit = SecKeyGetBlockSize(publicKey) - 2 * SHA256.Digest.byteCount - 2
-            guard (1...limit).contains(message.count) else {
-                throw RSADemoError(message: "Para RSA de \(bits) bits, informe uma mensagem de até \(limit) bytes UTF-8.")
-            }
-            guard let encrypted = SecKeyCreateEncryptedData(publicKey, algorithm, message as CFData, &error) else {
-                throw Self.failure(error, "Falha ao criptografar.")
-            }
-            guard let decrypted = SecKeyCreateDecryptedData(privateKey, algorithm, encrypted, &error) else {
-                throw Self.failure(error, "Falha ao descriptografar.")
-            }
-            guard decrypted as Data == message else {
-                throw RSADemoError(message: "Os bytes recuperados diferem da entrada.")
-            }
-            return """
-            CRIPTOGRAFIA RSA-OAEP COM SHA-256
-
-            Conteúdo cifrado (Base64):
-            \((encrypted as Data).base64EncodedString())
-
-            Verificação: os \(message.count) bytes recuperados são idênticos aos originais.
-            """
+            return try cipherReport(message)
         case .signature:
             let algorithm: SecKeyAlgorithm = .rsaSignatureMessagePSSSHA256
             guard let signature = SecKeyCreateSignature(privateKey, algorithm, message as CFData, &error) else {
@@ -92,7 +101,7 @@ private struct RSAKeyPair {
                 throw Self.failure(error, "Falha ao verificar a assinatura original.")
             }
             var modified = message
-            modified.append(0)
+            modified.append(33)
             let acceptsModified = SecKeyVerifySignature(publicKey, algorithm, modified as CFData, signature, nil)
             guard !acceptsModified else {
                 throw RSADemoError(message: "A verificação aceitou os dados alterados.")
@@ -100,13 +109,88 @@ private struct RSAKeyPair {
             return """
             ASSINATURA RSA-PSS COM SHA-256
 
+            1. Texto original:
+            \(String(decoding: message, as: UTF8.self))
+            SHA-256: \(demoHex(SHA256.hash(data: message)))
+
+            2. A chave privada assina usando PSS (com aleatoriedade).
             Assinatura (Base64):
             \((signature as Data).base64EncodedString())
 
-            Mensagem original: assinatura válida.
-            Mensagem alterada: assinatura rejeitada.
+            3. A chave pública verifica a mesma assinatura.
+            Original: assinatura válida.
+            Texto alterado:
+            \(String(decoding: modified, as: UTF8.self))
+            SHA-256: \(demoHex(SHA256.hash(data: modified)))
+            Alterado: assinatura rejeitada. A assinatura não cifra o texto.
             """
         }
+    }
+
+    private func cipherReport(_ message: Data) throws -> String {
+        let limit = SecKeyGetBlockSize(publicKey) - 2 * SHA256.Digest.byteCount - 2
+        let recovered: Data
+        let steps: String
+        if message.count <= limit {
+            let encrypted = try encryptOAEP(message)
+            recovered = try decryptOAEP(encrypted)
+            steps = """
+            2. Chave pública: RSA-OAEP com SHA-256 cifra os bytes.
+            Conteúdo cifrado (Base64):
+            \(encrypted.base64EncodedString())
+
+            3. Chave privada: abre o conteúdo cifrado.
+            """
+        } else {
+            let secret = SymmetricKey(size: .bits256)
+            guard let combined = try AES.GCM.seal(message, using: secret).combined else {
+                throw RSADemoError(message: "Falha ao preparar o conteúdo cifrado.")
+            }
+            let wrapped = try encryptOAEP(secret.withUnsafeBytes { Data($0) })
+            let recoveredKey = SymmetricKey(data: try decryptOAEP(wrapped))
+            recovered = try AES.GCM.open(AES.GCM.SealedBox(combined: combined), using: recoveredKey)
+            steps = """
+            2. Texto acima do limite do RSA direto (\(limit) bytes): AES-256-GCM cifra o texto.
+            Conteúdo cifrado (nonce, cifra e etiqueta; Base64):
+            \(combined.base64EncodedString())
+
+            3. A chave pública RSA-OAEP protege apenas a chave AES.
+            Chave AES cifrada (Base64):
+            \(wrapped.base64EncodedString())
+
+            4. A chave privada RSA recupera a chave AES, que autentica e abre o texto.
+            """
+        }
+        guard recovered == message else { throw RSADemoError(message: "O texto recuperado difere da entrada.") }
+        return """
+        CIFRA E DECIFRA | DEMONSTRAÇÃO
+
+        1. Texto original (\(message.count) bytes UTF-8):
+        \(String(decoding: message, as: UTF8.self))
+
+        \(steps)
+
+        Texto recuperado:
+        \(String(decoding: recovered, as: UTF8.self))
+
+        Verificação: os bytes recuperados são idênticos aos originais.
+        """
+    }
+
+    private func encryptOAEP(_ data: Data) throws -> Data {
+        var error: Unmanaged<CFError>?
+        guard let out = SecKeyCreateEncryptedData(publicKey, .rsaEncryptionOAEPSHA256, data as CFData, &error) else {
+            throw Self.failure(error, "Falha ao cifrar.")
+        }
+        return out as Data
+    }
+
+    private func decryptOAEP(_ data: Data) throws -> Data {
+        var error: Unmanaged<CFError>?
+        guard let out = SecKeyCreateDecryptedData(privateKey, .rsaEncryptionOAEPSHA256, data as CFData, &error) else {
+            throw Self.failure(error, "Falha ao decifrar.")
+        }
+        return out as Data
     }
 
     private static func failure(_ error: Unmanaged<CFError>?, _ fallback: String) -> RSADemoError {
@@ -120,7 +204,8 @@ struct SecurityView: View {
     @State private var bits = "2048"
     @State private var message = ""
     @State private var demoBits = 2048
-    @State private var keyPair: RSAKeyPair?
+    @State private var cipherPair: RSAKeyPair?
+    @State private var signaturePair: RSAKeyPair?
     @State private var primeJob: PPFNative.Cancellation?
     @EnvironmentObject private var appState: AppState
 
@@ -138,21 +223,21 @@ struct SecurityView: View {
             .disabled(loading.wrappedValue)
             rsaButton(.keys, result: result, loading: loading)
 
-            TextField("Mensagem de exemplo", text: $message, axis: .vertical)
+            TextField("Mensagem de exemplo (não use dados sensíveis)", text: $message, axis: .vertical)
                 .textFieldStyle(.roundedBorder)
             rsaButton(.encryption, result: result, loading: loading)
-            rsaButton(.signature, result: result, loading: loading)
-            Button("Demonstrar hash criptográfico") {
+            Button("Gerar hashes") {
                 showHashes(result: result)
             }
             .buttonStyle(.bordered)
             .disabled(loading.wrappedValue || message.isEmpty)
+            rsaButton(.signature, result: result, loading: loading)
 
             Divider()
             TextField("Tamanho para o par de primos", text: $bits)
                 .keyboardType(.numberPad)
                 .textFieldStyle(.roundedBorder)
-            Button("Gerar par de primos (nativo)") {
+            Button("Gerar par de primos (didático)") {
                 Task { await gerarRSA(result: result, loading: loading) }
             }
             .buttonStyle(.borderedProminent)
@@ -177,8 +262,13 @@ struct SecurityView: View {
     private func runDemo(_ demo: RSADemo, result: Binding<String>, loading: Binding<Bool>) async {
         guard !loading.wrappedValue else { return }
         let data = Data(message.utf8)
+        if demo != .keys && !(1...65536).contains(data.count) {
+            result.wrappedValue = "Informe uma mensagem de exemplo de 1 a 65.536 bytes UTF-8."
+            return
+        }
         let size = demoBits
-        let existing = demo != .keys && keyPair?.bits == size ? keyPair : nil
+        let stored = demo == .signature ? signaturePair : cipherPair
+        let existing = demo != .keys && stored?.bits == size ? stored : nil
         loading.wrappedValue = true
         result.wrappedValue = "Processando RSA…"
         defer { loading.wrappedValue = false }
@@ -191,7 +281,8 @@ struct SecurityView: View {
         }
         switch output {
         case let .success((pair, report)):
-            keyPair = pair
+            if demo == .signature { signaturePair = pair }
+            else { cipherPair = pair }
             appState.saveTemporaryResultAndOpenViewer(report, prefix: demo.reportPrefix, statusMessage: result)
         case let .failure(error):
             result.wrappedValue = error.localizedDescription
@@ -200,28 +291,33 @@ struct SecurityView: View {
 
     private func showHashes(result: Binding<String>) {
         let data = Data(message.utf8)
-        let modified = Data((message + "!").utf8)
-        func hex<D: Digest>(_ digest: D) -> String {
-            digest.map { String(format: "%02x", $0) }.joined()
+        guard (1...65536).contains(data.count) else {
+            result.wrappedValue = "Informe uma mensagem de exemplo de 1 a 65.536 bytes UTF-8."
+            return
         }
-
-        let originalHash = hex(SHA256.hash(data: data))
-        let modifiedHash = hex(SHA256.hash(data: modified))
-        let different = zip(originalHash.utf8, modifiedHash.utf8).filter { $0.0 != $0.1 }.count
-        let percentage = different * 100 / originalHash.utf8.count
+        let modified = Data((message + "!").utf8)
+        let originalHash = SHA256.hash(data: data)
+        let modifiedHash = SHA256.hash(data: modified)
+        let different = zip(originalHash, modifiedHash).reduce(0) { $0 + ($1.0 ^ $1.1).nonzeroBitCount }
         let report = """
         HASHES CRIPTOGRÁFICOS
 
-        MD5 (legado): \(hex(Insecure.MD5.hash(data: data)))
-        SHA-1 (legado): \(hex(Insecure.SHA1.hash(data: data)))
-        SHA-256: \(originalHash)
-        SHA-512: \(hex(SHA512.hash(data: data)))
+        1. Texto original (\(data.count) bytes UTF-8):
+        \(message)
 
-        SHA-256 após acrescentar "!":
-        \(modifiedHash)
-        Diferença nos caracteres hexadecimais: \(percentage)%
+        2. Resumos da entrada:
+        MD5 (legado): \(demoHex(Insecure.MD5.hash(data: data)))
+        SHA-1 (legado): \(demoHex(Insecure.SHA1.hash(data: data)))
+        SHA-256: \(demoHex(originalHash))
+        SHA-512: \(demoHex(SHA512.hash(data: data)))
 
-        MD5 e SHA-1 são apresentados apenas para comparação histórica.
+        3. Acrescentamos ! e calculamos SHA-256 outra vez.
+        Texto alterado:
+        \(message)!
+        SHA-256: \(demoHex(modifiedHash))
+        Bits diferentes: \(different) de 256.
+
+        Hash não é uma cifra reversível. MD5 e SHA-1 estão aqui só para comparação histórica.
         """
         appState.saveTemporaryResultAndOpenViewer(report, prefix: "seguranca_hash", statusMessage: result)
     }
@@ -262,6 +358,7 @@ struct SecurityView: View {
             )
             guard !token.isRequested else { return relatorio }
             return PPFResultFiles.appendFullDecimals(from: file, to: relatorio)
+                + "\n\nNenhuma chave real foi criada. Não use estes primos em uma chave privada."
         }
 
         await MainActor.run {

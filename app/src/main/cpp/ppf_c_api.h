@@ -94,6 +94,22 @@ int ppf_arcade_boss_guard_cycle_ms(int stage);
 int ppf_arcade_boss_guard_window_ms(int stage);
 bool ppf_arcade_boss_guarded(int stage, int boss_elapsed_ms, bool has_escort);
 int ppf_arcade_flight_zone(int stage, bool approach);
+
+enum { PPF_DRIVE_STAGES = 6, PPF_DRIVE_RIVALS = 3 };
+typedef struct {
+    double distance, elapsed, speed, lateral, turn, boost, impact;
+    int stage, nextPickup, collected, lastPrime, finished;
+} PPFDriveRace;
+typedef struct { double distance, lateral; int prime; } PPFDriveMarker;
+typedef struct { double x, y, scale; } PPFDriveProjection;
+PPFDriveRace ppf_drive_start(int stage);
+void ppf_drive_step(PPFDriveRace* race, double steer, double pedal, double seconds);
+double ppf_drive_length(int stage);
+double ppf_drive_curve(int stage, double distance);
+PPFDriveMarker ppf_drive_marker(int stage, int index, bool bonus);
+PPFDriveMarker ppf_drive_rival(const PPFDriveRace* race, int index);
+int ppf_drive_place(const PPFDriveRace* race);
+PPFDriveProjection ppf_drive_project(const PPFDriveRace* race, double ahead, double lateral);
 int ppf_arcade_vehicle(int stage);
 typedef struct {
     int max_frame_ms;
@@ -133,13 +149,7 @@ enum {
 
 PPFArcadeRules ppf_arcade_rules(void);
 PPFArcadeSpawn ppf_arcade_spawn(bool flight, int score, uint32_t seed, int previous_number);
-double ppf_arcade_runner_speed(int score);
-double ppf_arcade_road_drive_speed(int score, double throttle, double speed, double seconds);
-bool ppf_arcade_road_hit(double previous_x, double previous_y, double x, double y,
-                         double target_x, double target_y, double height);
-double ppf_arcade_jump_height(double seconds);
 bool ppf_arcade_collides(int first, double x1, double y1, int second, double x2, double y2);
-bool ppf_arcade_runner_passed(double obstacle_x);
 enum {
     PPF_ARCADE_CONTACT_NONE,
     PPF_ARCADE_CONTACT_RESCUE,

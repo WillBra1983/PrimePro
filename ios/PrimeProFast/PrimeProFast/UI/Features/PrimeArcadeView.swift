@@ -5,11 +5,10 @@ import UIKit
 private let arcadeRules = ppf_arcade_rules()
 
 enum PrimeArcadeMode {
-    case runner
     case shooter
 
-    var title: String { self == .runner ? "Corrida Prima" : "Resgate Espacial" }
-    var storageKey: String { self == .runner ? "prime_runner" : "prime_shooter" }
+    var title: String { "Resgate Espacial" }
+    var storageKey: String { "prime_shooter" }
 }
 
 private struct ArcadePhaseResult {
@@ -178,15 +177,14 @@ private final class PrimeArcadePiece: SKShapeNode {
     var nextAttack = 0.0
     var escortOffset: CGFloat?
     var loot: Int32 = 0
-    var roadLevel: CGFloat = 0
 
-    init(number: Int, prime: Bool, flight: Bool, travelSpeed: CGFloat, role: Int32) {
+    init(number: Int, prime: Bool, travelSpeed: CGFloat, role: Int32) {
         self.number = number
         self.isPrime = prime
         self.travelSpeed = travelSpeed
         self.role = role
         super.init()
-        let radius: CGFloat = flight ? (prime ? 22 : 20) : 26
+        let radius: CGFloat = prime ? 22 : 20
         path = CGPath(ellipseIn: CGRect(x: -radius, y: -radius, width: radius * 2, height: radius * 2), transform: nil)
         fillColor = prime ? SKColor(red: 0.11, green: 0.69, blue: 0.49, alpha: 1)
                           : SKColor(red: 0.72, green: 0.20, blue: 0.29, alpha: 1)
@@ -223,33 +221,19 @@ private final class PrimeArcadePiece: SKShapeNode {
 private final class PrimeArcadeBolt: SKShapeNode {
     let velocity: CGVector
     let hostile: Bool
-    var roadLevel: CGFloat = 0
 
     init(at center: CGPoint, velocity: CGVector, hostile: Bool, number: Int) {
         self.velocity = velocity
         self.hostile = hostile
         super.init()
-        let rect: CGRect
-        if hostile {
-            let radius: CGFloat = velocity.dx < 0 && velocity.dy == 0 ? 13 : 10
-            rect = CGRect(x: -radius, y: -radius, width: radius * 2, height: radius * 2)
-        }
-        else if velocity.dx != 0 { rect = CGRect(x: -12, y: -3, width: 24, height: 6) }
-        else { rect = CGRect(x: -5, y: -10, width: 10, height: 29) }
+        let rect = hostile ? CGRect(x: -10, y: -10, width: 20, height: 20)
+            : CGRect(x: -5, y: -10, width: 10, height: 29)
         path = CGPath(roundedRect: rect, cornerWidth: hostile ? 10 : 3, cornerHeight: hostile ? 10 : 3, transform: nil)
         fillColor = hostile ? .systemOrange : .white
         strokeColor = hostile ? .systemRed : .cyan
         glowWidth = 3
         position = center
         if hostile {
-            if velocity.dx < 0 && velocity.dy == 0 {
-                let trail = SKShapeNode(rectOf: CGSize(width: 42, height: 5), cornerRadius: 2.5)
-                trail.position.x = 24
-                trail.fillColor = .systemOrange
-                trail.strokeColor = .clear
-                trail.zPosition = -1
-                addChild(trail)
-            }
             let label = SKLabelNode(fontNamed: "AvenirNext-DemiBold")
             label.text = String(number)
             label.fontSize = 12
@@ -273,26 +257,10 @@ private final class PrimeArcadeScene: SKScene {
     private let scenery = SKNode()
     private let vehicleSprite = SKSpriteNode()
     private let pulse = SKLabelNode(fontNamed: "AvenirNext-DemiBold")
-    private let wheelMarks = [SKShapeNode(), SKShapeNode()]
     private let exhaust = (0..<6).map { _ in SKShapeNode(circleOfRadius: 4) }
     private let vehicleTextures: [SKTexture?]
     private let backdrop: SKTexture?
     private let shieldRing = SKShapeNode(circleOfRadius: 44)
-    private let roadTree = PrimeArcadeScene.texture("road-tree", ext: "png")
-    private let roadShade = SKSpriteNode(color: SKColor(red: 0.026, green: 0.071, blue: 0.16, alpha: 1), size: .zero)
-    private let headlight = SKShapeNode()
-    private var roadPhoto: SKSpriteNode?
-    private var roadsideTrees: [SKSpriteNode] = []
-    private var treeShadows: [SKShapeNode] = []
-    private let roadsideBank = SKShapeNode()
-    private var roadDashes: [[SKShapeNode]] = []
-    private var roadDistance: CGFloat = 0
-    private var roadSpeed = 0.0
-    private var roadTarget = CGPoint.zero
-    private var roadLean: CGFloat = 0
-    private var wheelRadius: CGFloat = 10
-    private var roadTime: TimeInterval = 0
-    private var previousRoadPosition = CGPoint.zero
     private var pieces: [PrimeArcadePiece] = []
     private var shots: [PrimeArcadeBolt] = []
     private let bossNode = SKNode()
@@ -378,9 +346,9 @@ private final class PrimeArcadeScene: SKScene {
 
     init(mode: PrimeArcadeMode) {
         self.mode = mode
-        let names = mode == .runner ? ["motorcycle", "car", "car"] : ["airplane", "rocket", "spaceship"]
+        let names = ["airplane", "rocket", "spaceship"]
         vehicleTextures = names.map { Self.texture($0, ext: "png") }
-        backdrop = Self.texture(mode == .runner ? "road" : "space", ext: "jpg")
+        backdrop = Self.texture("space", ext: "jpg")
         super.init(size: CGSize(width: 360, height: 420))
         scaleMode = .resizeFill
         highScore = max(0, defaults.integer(forKey: mode.storageKey + "_best_score"))
@@ -418,30 +386,19 @@ private final class PrimeArcadeScene: SKScene {
         installed = true
         backgroundColor = SKColor(red: 0.06, green: 0.10, blue: 0.15, alpha: 1)
         addChild(field)
-        scenery.zPosition = flight ? -1 : -10
+        scenery.zPosition = -1
         field.addChild(scenery)
 
-        if mode == .runner {
-            player.path = CGPath(roundedRect: CGRect(x: -14, y: -17, width: 28, height: 34),
-                                 cornerWidth: 6, cornerHeight: 6, transform: nil)
-        } else {
-            let ship = CGMutablePath()
-            ship.move(to: CGPoint(x: 0, y: 20))
-            ship.addLines(between: [CGPoint(x: 0, y: 20), CGPoint(x: -18, y: -15),
-                                    CGPoint(x: 0, y: -8), CGPoint(x: 18, y: -15)])
-            ship.closeSubpath()
-            player.path = ship
-        }
+        let ship = CGMutablePath()
+        ship.move(to: CGPoint(x: 0, y: 20))
+        ship.addLines(between: [CGPoint(x: 0, y: 20), CGPoint(x: -18, y: -15),
+                                CGPoint(x: 0, y: -8), CGPoint(x: 18, y: -15)])
+        ship.closeSubpath()
+        player.path = ship
         player.fillColor = SKColor(red: 0.27, green: 0.76, blue: 0.97, alpha: 1)
         player.strokeColor = .white
         player.zPosition = 2
         player.addChild(vehicleSprite)
-        headlight.zPosition = -1
-        headlight.fillColor = SKColor(red: 1, green: 0.92, blue: 0.65, alpha: 1)
-        headlight.strokeColor = .clear
-        headlight.isHidden = mode != .runner
-        player.addChild(headlight)
-        wheelMarks.forEach { vehicleSprite.addChild($0) }
         exhaust.forEach {
             $0.strokeColor = .clear
             $0.zPosition = 1
@@ -518,12 +475,10 @@ private final class PrimeArcadeScene: SKScene {
                 for piece in pieces {
                     piece.position.x *= sx
                     piece.position.y *= sy
-                    piece.roadLevel *= sy
                 }
                 for shot in shots {
                     shot.position.x *= sx
                     shot.position.y *= sy
-                    shot.roadLevel *= sy
                 }
             }
             layoutScene()
@@ -538,10 +493,6 @@ private final class PrimeArcadeScene: SKScene {
         pulse.position = CGPoint(x: size.width / 2, y: size.height - 70)
         positionBoss()
         movePlayer(to: player.position)
-        previousRoadPosition = player.position
-        if !flight {
-            roadTarget = CGPoint(x: player.position.x, y: roadY(player.position.x, player.position.y, inverse: true))
-        }
         visualTier = -1
         updateScenery()
     }
@@ -549,18 +500,12 @@ private final class PrimeArcadeScene: SKScene {
     private func updateScenery() {
         let tier = Int(ppf_arcade_vehicle(Int32(stage)))
         if tier == visualTier {
-            if mode == .runner { updateRoad() }
-            else { moveStars() }
+            moveStars()
             return
         }
         visualTier = tier
         scenery.removeAllChildren()
         configureVehicle(tier)
-        if mode == .runner {
-            buildRoad()
-            updateRoad()
-            return
-        }
         backgroundColor = SKColor(red: 0.035, green: 0.06, blue: 0.095, alpha: 1)
         let first = Int(ppf_arcade_flight_zone(Int32(stage), false))
         let second = Int(ppf_arcade_flight_zone(Int32(stage), true))
@@ -642,225 +587,29 @@ private final class PrimeArcadeScene: SKScene {
         }
     }
 
-    private func laneY(_ lane: Int) -> CGFloat { size.height * (0.41 - 0.12 * CGFloat(lane)) }
-
-    private func roadY(_ x: CGFloat, _ y: CGFloat, inverse: Bool = false) -> CGFloat {
-        let along = max(-0.5, min(0.5, x / max(1, size.width) - 0.5))
-        let center = size.height * 0.30
-        let offset = size.height * 0.028 * along
-        let factor = 1 - 0.38 * along
-        if inverse { return center + (y - center - offset) / factor }
-        return center + (y - center) * factor + offset
-    }
-
-    private func roadPolygon(far: CGFloat, near: CGFloat) -> CGPath {
-        let path = CGMutablePath()
-        path.move(to: CGPoint(x: 0, y: roadY(0, far)))
-        path.addLine(to: CGPoint(x: size.width, y: roadY(size.width, far)))
-        path.addLine(to: CGPoint(x: size.width, y: roadY(size.width, near)))
-        path.addLine(to: CGPoint(x: 0, y: roadY(0, near)))
-        path.closeSubpath()
-        return path
-    }
-
-    private func buildRoad() {
-        let horizon = size.height * 0.32
-        backgroundColor = SKColor(red: 0.33, green: 0.45, blue: 0.50, alpha: 1)
-        roadPhoto = nil
-        if let backdrop {
-            let sky = SKTexture(rect: CGRect(x: 0, y: 0.21, width: 1, height: 0.79), in: backdrop)
-            let clip = SKCropNode()
-            let visible = size.height - horizon
-            let mask = SKSpriteNode(color: .white, size: CGSize(width: size.width, height: visible))
-            mask.position = CGPoint(x: size.width / 2, y: horizon + visible / 2)
-            clip.maskNode = mask
-            let photo = SKSpriteNode(texture: sky)
-            let dimensions = sky.size()
-            let scale = max(size.width / dimensions.width, visible / dimensions.height)
-            photo.size = CGSize(width: dimensions.width * scale, height: dimensions.height * scale)
-            photo.anchorPoint = .zero
-            clip.addChild(photo)
-            scenery.addChild(clip)
-            roadPhoto = photo
-        }
-        roadsideBank.fillColor = SKColor(red: 0.34, green: 0.39, blue: 0.27, alpha: 1)
-        roadsideBank.strokeColor = .clear
-        roadsideBank.zPosition = 0.5
-        scenery.addChild(roadsideBank)
-        roadsideTrees = []
-        treeShadows = []
-        if let roadTree {
-            roadsideTrees = (0..<18).map { index in
-                let tree = SKSpriteNode(texture: roadTree)
-                let depth = index / 6
-                let width = CGFloat(36 + depth * 33 + (index * 31) % 30)
-                tree.size = CGSize(width: width, height: width)
-                tree.anchorPoint = .zero
-                tree.zPosition = 1
-                tree.alpha = CGFloat(155 + 50 * depth) / 255
-                let shadow = SKShapeNode(ellipseOf: CGSize(width: width * 0.18, height: max(3, width * 0.042)))
-                shadow.fillColor = .black.withAlphaComponent(0.25)
-                shadow.strokeColor = .clear
-                shadow.zPosition = 0.9
-                scenery.addChild(shadow)
-                treeShadows.append(shadow)
-                scenery.addChild(tree)
-                return tree
-            }
-        }
-        let asphalt = SKShapeNode(path: roadPolygon(far: size.height * 0.485, near: size.height * 0.035))
-        asphalt.fillColor = SKColor(red: 0.22, green: 0.25, blue: 0.24, alpha: 1)
-        asphalt.strokeColor = .clear
-        asphalt.zPosition = 2
-        scenery.addChild(asphalt)
-        for ratio in [CGFloat(0.485), CGFloat(0.035)] {
-            let edge = SKShapeNode()
-            edge.path = roadLine(from: 0, to: size.width, level: size.height * ratio)
-            edge.strokeColor = SKColor(red: 0.89, green: 0.83, blue: 0.64, alpha: 1)
-            edge.lineWidth = 2
-            edge.zPosition = 3
-            scenery.addChild(edge)
-        }
-        roadDashes = (0..<2).map { lane in
-            let stride = CGFloat(60 + lane * 22)
-            return (0..<(Int(ceil(size.width / stride)) + 2)).map { _ in
-                let dash = SKShapeNode()
-                dash.strokeColor = .white.withAlphaComponent(0.68)
-                dash.lineWidth = 2
-                dash.zPosition = 3
-                scenery.addChild(dash)
-                return dash
-            }
-        }
-        roadShade.size = size
-        roadShade.position = CGPoint(x: size.width / 2, y: size.height / 2)
-        roadShade.zPosition = 4
-        scenery.addChild(roadShade)
-    }
-
-    private func roadLine(from: CGFloat, to: CGFloat, level: CGFloat) -> CGPath {
-        let path = CGMutablePath()
-        path.move(to: CGPoint(x: from, y: roadY(from, level)))
-        path.addLine(to: CGPoint(x: to, y: roadY(to, level)))
-        return path
-    }
-
-    private func bankEdge(_ x: CGFloat) -> CGFloat {
-        let ridge = CGFloat(sin(Double(x + roadDistance * 0.12) / 88)) * size.height * 0.012
-        return roadY(x, size.height * 0.576) + ridge
-    }
-
-    private func updateRoad() {
-        let horizon = size.height * 0.32
-        if let photo = roadPhoto {
-            let shift = CGFloat(0.50 + 0.42 * sin(Double(roadDistance) / 10500))
-            photo.position = CGPoint(x: -(photo.size.width - size.width) * shift, y: horizon)
-        }
-        let gap = max(138, size.width / 3)
-        let cycle = gap * 6
-        let bank = CGMutablePath()
-        bank.move(to: CGPoint(x: 0, y: bankEdge(0)))
-        for index in 1...12 {
-            let x = size.width * CGFloat(index) / 12
-            bank.addLine(to: CGPoint(x: x, y: bankEdge(x)))
-        }
-        bank.addLine(to: CGPoint(x: size.width, y: 0))
-        bank.addLine(to: .zero)
-        bank.closeSubpath()
-        roadsideBank.path = bank
-        for (index, tree) in roadsideTrees.enumerated() {
-            let depth = CGFloat(index / 6)
-            let speed = 0.12 + depth * 0.21
-            let raw = (CGFloat(index % 6) * gap + depth * gap / 3 - roadDistance * speed).truncatingRemainder(dividingBy: cycle)
-            let x = (raw + cycle).truncatingRemainder(dividingBy: cycle) - gap
-            let trunk = x + tree.size.width * 0.43
-            let base = min(bankEdge(trunk) - 4, roadY(trunk, size.height * (0.56 - depth * 0.02)))
-            tree.position = CGPoint(x: x, y: base - tree.size.height * 0.045)
-            treeShadows[index].position = CGPoint(x: trunk, y: base + 1)
-        }
-        for (lane, dashes) in roadDashes.enumerated() {
-            let stride = CGFloat(60 + lane * 22)
-            let shift = (roadDistance * (0.75 + CGFloat(lane) * 0.24)).truncatingRemainder(dividingBy: stride)
-            let level = (laneY(lane) + laneY(lane + 1)) / 2
-            for (index, dash) in dashes.enumerated() {
-                let x = CGFloat(index) * stride - shift
-                let end = x + stride * (0.48 - 0.14 * x / max(1, size.width))
-                dash.path = roadLine(from: x, to: end, level: level)
-            }
-        }
-        let phase = roadTime.truncatingRemainder(dividingBy: 56) / 56
-        let night = min(1, max(0, (0.5 - 0.5 * cos(2 * .pi * phase) - 0.20) / 0.60))
-        roadShade.alpha = CGFloat(night) * 0.76
-        headlight.isHidden = night <= 0
-        let beam = CGMutablePath()
-        beam.move(to: CGPoint(x: 29, y: 0))
-        beam.addLine(to: CGPoint(x: 140, y: -22))
-        beam.addLine(to: CGPoint(x: 140, y: 22))
-        beam.closeSubpath()
-        headlight.path = beam
-        headlight.alpha = CGFloat(night) * 0.20
-    }
-
     private func configureVehicle(_ tier: Int) {
         let texture = vehicleTextures[tier]
         vehicleSprite.texture = texture
-        vehicleSprite.setScale(flight ? 1 + CGFloat(parts) * 0.012 : 1)
+        vehicleSprite.setScale(1 + CGFloat(parts) * 0.012)
         vehicleSprite.isHidden = texture == nil
         player.fillColor = texture == nil ? .systemTeal : .clear
         player.strokeColor = texture == nil ? .white : .clear
         guard let texture else { return }
         let source = texture.size()
-        let scale = min((mode == .runner ? 82 : 72) / source.width,
-                        (mode == .runner ? min(48, size.height * 0.106) : 70) / source.height)
-        let w = source.width * scale, h = source.height * scale
-        vehicleSprite.size = CGSize(width: w, height: h)
+        let scale = min(72 / source.width, 70 / source.height)
+        vehicleSprite.size = CGSize(width: source.width * scale, height: source.height * scale)
         vehicleSprite.position = .zero
-        let positions: [(CGFloat, CGFloat, CGFloat)] = [(0.179, 0.831, 0.294), (0.194, 0.782, 0.328), (0.194, 0.782, 0.328)]
-        wheelRadius = max(1, w * (tier == 0 ? 0.145 : 0.095))
-        for (idx, wheel) in wheelMarks.enumerated() {
-            wheel.isHidden = mode == .shooter
-            let (left, right, y) = positions[tier]
-            wheel.position = CGPoint(x: ((idx == 0 ? left : right) - 0.5) * w, y: (y - 0.5) * h)
-            let spoke = CGMutablePath()
-            let radius = wheelRadius * 0.68
-            for index in 0..<5 {
-                let angle = Double(index) * .pi * 2 / 5
-                let dx = CGFloat(cos(angle)) * radius
-                let dy = CGFloat(sin(angle)) * radius
-                spoke.move(to: CGPoint(x: dx * 0.19, y: dy * 0.19))
-                spoke.addLine(to: CGPoint(x: dx, y: dy))
-            }
-            wheel.path = spoke
-            wheel.lineWidth = 1.4
-            wheel.lineCap = .round
-            wheel.strokeColor = .white.withAlphaComponent(0.75)
-        }
     }
 
     private func animateVehicle(_ time: TimeInterval) {
-        if !flight {
-            let rotation = -(roadDistance / wheelRadius).truncatingRemainder(dividingBy: 2 * .pi)
-            wheelMarks.forEach { $0.zRotation = rotation }
-            wheelMarks[1].xScale = 1 - min(0.19, abs(roadLean) * 0.02)
-            vehicleSprite.zRotation = roadLean * .pi / 180
-            headlight.zRotation = vehicleSprite.zRotation
-            let level = roadY(player.position.x, player.position.y, inverse: true)
-            let depth = (laneY(0) - level) / max(1, laneY(0) - laneY(2))
-            vehicleSprite.setScale(0.89 + 0.2 * depth)
-            vehicleSprite.position.y = CGFloat(sin(Double(roadDistance) / 15)) * 1.25
-        }
         for (index, puff) in exhaust.enumerated() {
-            let motion = mode == .runner ? Double(roadDistance) / 100 : time * 2.2
-            let life = (motion + Double(index) / 6).truncatingRemainder(dividingBy: 1)
+            let life = (time * 2.2 + Double(index) / 6).truncatingRemainder(dividingBy: 1)
             let p = CGFloat(life)
             puff.isHidden = false
-            puff.position = mode == .runner
-                ? CGPoint(x: player.position.x - 37 - p * 40, y: player.position.y - 8 + p * 14)
-                : CGPoint(x: player.position.x + CGFloat(index % 3 - 1) * p * 11,
-                          y: player.position.y - 32 - p * 32)
+            puff.position = CGPoint(x: player.position.x + CGFloat(index % 3 - 1) * p * 11,
+                                    y: player.position.y - 32 - p * 32)
             puff.setScale(0.65 + p * 1.45)
-            puff.fillColor = (mode == .runner ? SKColor.lightGray : SKColor.cyan)
-                .withAlphaComponent((1 - p) * 0.35)
+            puff.fillColor = SKColor.cyan.withAlphaComponent((1 - p) * 0.35)
         }
     }
 
@@ -919,11 +668,7 @@ private final class PrimeArcadeScene: SKScene {
         let t = start < 0 ? 1 : min(1, max(0, (time - start) / 0.85))
         let ease = CGFloat(t * t * (3 - 2 * t))
         if !result.crashed {
-            if mode == .runner {
-                player.position.x = exitOrigin.x + (size.width + 94 - exitOrigin.x) * ease
-            } else {
-                player.position.y = exitOrigin.y + (size.height + 120 - exitOrigin.y) * ease
-            }
+            player.position.y = exitOrigin.y + (size.height + 120 - exitOrigin.y) * ease
         }
         shieldRing.position = player.position
         if t < 1 {
@@ -978,25 +723,15 @@ private final class PrimeArcadeScene: SKScene {
     }
 
     private func shoot() {
-        if shotDelay <= 0 {
-            let offset = CGFloat(arcadeRules.shot_offset)
-            let velocity = flight ? CGVector(dx: 0, dy: CGFloat(arcadeRules.shot_speed)) : CGVector(dx: 490, dy: 0)
-            let startX = player.position.x + (flight ? 0 : 33)
-            let startY = flight ? player.position.y + offset
-                : roadY(startX, roadY(player.position.x, player.position.y, inverse: true))
-            let start = CGPoint(x: startX, y: startY)
-            launch(at: start, velocity: velocity, hostile: false)
-            pendingShot = false
-            shotDelay = flight ? Double(max(105, Int(arcadeRules.shot_cooldown_ms) - 6 * weapon)) / 1000 : 0.24
-        }
+        guard shotDelay <= 0 else { return }
+        let start = CGPoint(x: player.position.x, y: player.position.y + CGFloat(arcadeRules.shot_offset))
+        launch(at: start, velocity: CGVector(dx: 0, dy: CGFloat(arcadeRules.shot_speed)), hostile: false)
+        pendingShot = false
+        shotDelay = Double(max(105, Int(arcadeRules.shot_cooldown_ms) - 6 * weapon)) / 1000
     }
 
     private func launch(at center: CGPoint, velocity: CGVector, hostile: Bool, number: Int = 4) {
         let shot = PrimeArcadeBolt(at: center, velocity: velocity, hostile: hostile, number: number)
-        if !flight {
-            shot.zPosition = 3
-            shot.roadLevel = roadY(center.x, center.y, inverse: true)
-        }
         field.addChild(shot)
         shots.append(shot)
     }
@@ -1035,11 +770,7 @@ private final class PrimeArcadeScene: SKScene {
         charge = 0
         combatClock = 0
         visualTier = -1
-        roadTime = Double(index % 2) * 28
-        roadDistance = 0
-        roadSpeed = 0
-        roadLean = 0
-        children.filter { $0.name == "roadBurst" }.forEach { $0.removeFromParent() }
+        children.filter { $0.name == "particleBurst" }.forEach { $0.removeFromParent() }
         played = false
         sinceSave = 0
         shotDelay = 0
@@ -1073,10 +804,7 @@ private final class PrimeArcadeScene: SKScene {
 
     private func positionPlayer() {
         player.removeAllActions()
-        movePlayer(to: CGPoint(x: mode == .runner ? size.width * 0.30 : size.width / 2,
-                               y: mode == .runner ? roadY(size.width * 0.30, laneY(1)) : CGFloat(arcadeRules.ship_y)))
-        previousRoadPosition = player.position
-        if !flight { roadTarget = CGPoint(x: player.position.x, y: laneY(1)) }
+        movePlayer(to: CGPoint(x: size.width / 2, y: CGFloat(arcadeRules.ship_y)))
     }
 
     private func setPrompt() {
@@ -1099,12 +827,7 @@ private final class PrimeArcadeScene: SKScene {
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard running, let center = steeringCenter(), let previous = lastTouchCenter else { return }
         let dx = center.x - previous.x, dy = center.y - previous.y
-        if flight {
-            movePlayer(to: CGPoint(x: player.position.x + dx, y: player.position.y + dy))
-        } else {
-            roadTarget.x = min(size.width * 0.64, max(min(size.width * 0.30, 44), roadTarget.x + dx))
-            roadTarget.y = min(laneY(0), max(laneY(2), roadTarget.y + dy))
-        }
+        movePlayer(to: CGPoint(x: player.position.x + dx, y: player.position.y + dy))
         lastTouchCenter = center
     }
 
@@ -1135,27 +858,15 @@ private final class PrimeArcadeScene: SKScene {
     }
 
     private func movePlayer(to target: CGPoint) {
-        let minX: CGFloat
-        let maxX: CGFloat
-        let minY: CGFloat
-        let maxY: CGFloat
-        if mode == .runner {
-            minX = min(size.width * 0.30, 44)
-            maxX = size.width * 0.64
-            minY = laneY(2)
-            maxY = laneY(0)
-        } else {
-            minX = min(size.width / 2, CGFloat(arcadeRules.ship_margin))
-            maxX = size.width - minX
-            let top = min(size.height / 2, 92)
-            let bossLimit = bossHealth > 0 ? min(size.height * 0.58, size.height - bossNode.position.y + 55) : top
-            maxY = size.height - max(top, bossLimit)
-            minY = min(maxY, CGFloat(arcadeRules.control_height) + 36)
-        }
+        let minX = min(size.width / 2, CGFloat(arcadeRules.ship_margin))
+        let maxX = size.width - minX
+        let top = min(size.height / 2, 92)
+        let bossLimit = bossHealth > 0 ? min(size.height * 0.58, size.height - bossNode.position.y + 55) : top
+        let maxY = size.height - max(top, bossLimit)
+        let minY = min(maxY, CGFloat(arcadeRules.control_height) + 36)
         let x = min(maxX, max(minX, target.x))
-        let level = flight ? target.y : roadY(target.x, target.y, inverse: true)
-        let y = min(maxY, max(minY, level))
-        player.position = CGPoint(x: x, y: flight ? y : roadY(x, y))
+        let y = min(maxY, max(minY, target.y))
+        player.position = CGPoint(x: x, y: y)
         shieldRing.position = player.position
     }
 
@@ -1183,12 +894,8 @@ private final class PrimeArcadeScene: SKScene {
         shieldRing.glowWidth = shieldFlashing ? 10 : 5
         if firing || pendingShot { shoot() }
         if spawnIn <= 0 && (!flight || bossHealth < 0) { spawn() }
-        if mode == .runner {
-            updateRunner(delta)
-        } else {
-            updateFlight(delta)
-            if lives > 0 && bossHealth < 0 && phaseElapsed >= phaseDuration - 0.00001 { startBoss() }
-        }
+        updateFlight(delta)
+        if lives > 0 && bossHealth < 0 && phaseElapsed >= phaseDuration - 0.00001 { startBoss() }
         animateVehicle(currentTime)
         pieces.removeAll { $0.parent == nil }
         shots.removeAll { $0.parent == nil }
@@ -1201,87 +908,9 @@ private final class PrimeArcadeScene: SKScene {
         }
     }
 
-    private func updateRunner(_ delta: TimeInterval) {
-        roadTime += delta
-        let level = roadY(player.position.x, player.position.y, inverse: true)
-        let desiredLean = min(9, max(-9, (roadTarget.y - level) / 5))
-        roadLean += (desiredLean - roadLean) * min(1, CGFloat(delta) * 12)
-        let pull = CGFloat(1 - exp(-delta * 15))
-        let x = player.position.x + (roadTarget.x - player.position.x) * pull
-        movePlayer(to: CGPoint(x: x, y: roadY(x, level + (roadTarget.y - level) * pull)))
-        let left = min(size.width * 0.30, 44)
-        let throttle = (x - left) / max(1, size.width * 0.64 - left)
-        roadSpeed = ppf_arcade_road_drive_speed(pace, Double(throttle), roadSpeed, delta)
-        let distance = CGFloat(delta * roadSpeed)
-        roadDistance += distance
-        for shot in shots where shot.parent != nil {
-            if !advance(shot, delta: delta) { continue }
-            if shot.hostile {
-                if near(shot.position, player.position, x: 25, y: 12) {
-                    shot.removeFromParent()
-                    roadBurst(at: player.position, prime: false)
-                    showPulse("Impacto: projétil composto")
-                    playEffect("ppf_pm_composite")
-                    _ = completePhaseIfNeeded(crashed: true)
-                    return
-                }
-            } else if let hit = pieces.reversed().first(where: { $0.parent != nil && near(shot.position, $0.position, x: 25, y: 15) }) {
-                shot.removeFromParent()
-                hit.removeFromParent()
-                roadBurst(at: hit.position, prime: hit.isPrime)
-                if hit.isPrime {
-                    showPulse("Primo perdido")
-                } else {
-                    showPoints("Composto \(hit.number)", ppf_arcade_points(Int32(hit.number), false, false))
-                    playEffect("ppf_pm_combo")
-                }
-            }
-        }
-        for piece in pieces.reversed() where piece.parent != nil {
-            let armed = piece.role == Int32(PPF_ARCADE_ARMED)
-            let travel = distance * (armed ? 1.23 : 1)
-            piece.position.x -= travel
-            if armed {
-                let desired = roadY(player.position.x, player.position.y, inverse: true) + CGFloat(sin(combatClock / 0.46)) * 17
-                let step = CGFloat(delta) * 44
-                piece.roadLevel = min(laneY(0), max(laneY(2), piece.roadLevel + min(step, max(-step, desired - piece.roadLevel))))
-                if combatClock >= piece.nextAttack, piece.position.x < size.width - 8,
-                   piece.position.x > player.position.x + max(108, size.width * 0.27) {
-                    let x = piece.position.x - 23
-                    launch(at: CGPoint(x: x, y: roadY(x, piece.roadLevel)),
-                           velocity: CGVector(dx: -310, dy: 0), hostile: true, number: piece.number)
-                    piece.nextAttack = combatClock + 1.65
-                }
-            }
-            piece.position.y = roadY(piece.position.x, piece.roadLevel)
-            if ppf_arcade_road_hit(Double(previousRoadPosition.x - travel),
-                                   Double(roadY(previousRoadPosition.x, previousRoadPosition.y, inverse: true)),
-                                   Double(player.position.x), Double(roadY(player.position.x, player.position.y, inverse: true)),
-                                   Double(piece.position.x), Double(piece.roadLevel), Double(size.height)) {
-                roadBurst(at: piece.position, prime: piece.isPrime)
-                piece.removeFromParent()
-                if piece.isPrime {
-                    showPoints("Primo \(piece.number)", ppf_arcade_points(Int32(piece.number), true, true))
-                    playEffect("ppf_pm_prime")
-                } else {
-                    showPulse("Composto \(piece.number)")
-                    playEffect("ppf_pm_composite")
-                    _ = completePhaseIfNeeded(crashed: true)
-                    break
-                }
-            } else if piece.position.x < -34 {
-                if !piece.isPrime {
-                    showPoints("Desviou \(piece.number)", ppf_arcade_points(Int32(piece.number), false, false))
-                }
-                piece.removeFromParent()
-            }
-        }
-        previousRoadPosition = player.position
-    }
-
-    private func roadBurst(at center: CGPoint, prime: Bool, scale: CGFloat = 1) {
+    private func particleBurst(at center: CGPoint, prime: Bool, scale: CGFloat = 1) {
         let parent = SKNode()
-        parent.name = "roadBurst"
+        parent.name = "particleBurst"
         parent.position = center
         parent.setScale(scale)
         parent.zPosition = 4
@@ -1344,7 +973,7 @@ private final class PrimeArcadeScene: SKScene {
                 bossHealth = max(0, bossHealth - ppf_arcade_upgrade_damage(charge, Int32(weapon)))
                 dropBossLoot(afterHitFrom: previousHealth)
                 if bossHealth == 0 {
-                    roadBurst(at: bossNode.position, prime: true, scale: 2.1)
+                    particleBurst(at: bossNode.position, prime: true, scale: 2.1)
                     playEffect("ppf_pm_composite")
                     bossNode.isHidden = true
                     _ = completePhaseIfNeeded()
@@ -1420,7 +1049,7 @@ private final class PrimeArcadeScene: SKScene {
         if piece.isPrime { showPulse("Primo perdido"); return }
         showPoints("Composto \(piece.number)", ppf_arcade_points(Int32(piece.number), false, false))
         playEffect("ppf_pm_combo")
-        roadBurst(at: piece.position, prime: false)
+        particleBurst(at: piece.position, prime: false)
         destroyed += 1
         let kind = ppf_arcade_flight_loot(Int32(stage), Int32(clamping: destroyed))
         guard kind != 0 else { return }
@@ -1428,7 +1057,7 @@ private final class PrimeArcadeScene: SKScene {
     }
 
     private func spawnLoot(_ kind: Int32, at point: CGPoint, speed: CGFloat) {
-        let pickup = PrimeArcadePiece(number: 0, prime: false, flight: true, travelSpeed: speed, role: 0)
+        let pickup = PrimeArcadePiece(number: 0, prime: false, travelSpeed: speed, role: 0)
         pickup.markLoot(kind)
         pickup.position = point
         pieces.append(pickup)
@@ -1471,8 +1100,7 @@ private final class PrimeArcadeScene: SKScene {
 
     private func advance(_ shot: PrimeArcadeBolt, delta: TimeInterval) -> Bool {
         shot.position.x += CGFloat(delta) * shot.velocity.dx
-        if flight { shot.position.y += CGFloat(delta) * shot.velocity.dy }
-        else { shot.position.y = roadY(shot.position.x, shot.roadLevel) }
+        shot.position.y += CGFloat(delta) * shot.velocity.dy
         if shot.position.x < -36 || shot.position.x > size.width + 36 ||
             shot.position.y < -36 || shot.position.y > size.height + 36 {
             shot.removeFromParent()
@@ -1533,7 +1161,7 @@ private final class PrimeArcadeScene: SKScene {
             escortPrepared = true
             let count = Int(ppf_arcade_boss_escorts(Int32(stage)))
             for i in 0..<count {
-                let escort = PrimeArcadePiece(number: 4 + i * 2, prime: false, flight: true,
+                let escort = PrimeArcadePiece(number: 4 + i * 2, prime: false,
                                              travelSpeed: 0, role: Int32(PPF_ARCADE_ARMED))
                 escort.escortOffset = CGFloat(i) - CGFloat(count - 1) / 2
                 if let texture = vehicleTextures[2] {
@@ -1590,57 +1218,26 @@ private final class PrimeArcadeScene: SKScene {
     }
 
     private func spawn() {
-        let flight = mode == .shooter
-        let draw = ppf_arcade_spawn(flight, pace,
+        let draw = ppf_arcade_spawn(true, pace,
             UInt32.random(in: UInt32.min...UInt32.max), previousNumber)
         previousNumber = draw.number
-        let role = ppf_arcade_enemy_role(draw.prime, flight, Int32(stage), UInt32.random(in: UInt32.min...UInt32.max))
-        let piece = PrimeArcadePiece(number: Int(draw.number), prime: draw.prime,
-                                    flight: flight, travelSpeed: CGFloat(draw.speed), role: role)
-        piece.nextAttack = combatClock + (flight ? 1.2 : 0.3)
-        if flight {
-            let margin = min(size.width / 2, CGFloat(arcadeRules.ship_margin))
-            let x = margin + (size.width - 2 * margin) * CGFloat(draw.lane) / CGFloat(PPF_ARCADE_LANE_MAX)
-            piece.position = CGPoint(x: x, y: size.height + CGFloat(arcadeRules.spawn_margin))
-        } else {
-            piece.zPosition = 1
-            piece.roadLevel = laneY(Int(draw.lane))
-            piece.position = CGPoint(x: size.width + 34, y: roadY(size.width + 34, piece.roadLevel))
-            let radius = min(22, size.height * 0.049)
-            piece.path = CGPath(ellipseIn: CGRect(x: -radius, y: -radius, width: radius * 2, height: radius * 2), transform: nil)
-            piece.fillColor = draw.prime ? SKColor(red: 0.07, green: 0.36, blue: 0.31, alpha: 1)
-                : SKColor(red: 0.56, green: 0.20, blue: 0.16, alpha: 1)
-            piece.strokeColor = role == Int32(PPF_ARCADE_ARMED) ? .systemOrange : .white.withAlphaComponent(0.87)
-            piece.lineWidth = 2
-            if role == Int32(PPF_ARCADE_ARMED), let texture = vehicleTextures[2] {
-                let car = SKSpriteNode(texture: texture)
-                car.size = CGSize(width: 70, height: 34)
-                car.xScale = -1
-                car.zPosition = -1
-                car.color = .systemOrange
-                car.colorBlendFactor = 0.35
-                piece.addChild(car)
-            }
-        }
+        let role = ppf_arcade_enemy_role(draw.prime, true, Int32(stage), UInt32.random(in: UInt32.min...UInt32.max))
+        let piece = PrimeArcadePiece(number: Int(draw.number), prime: draw.prime, travelSpeed: CGFloat(draw.speed), role: role)
+        piece.nextAttack = combatClock + 1.2
+        let margin = min(size.width / 2, CGFloat(arcadeRules.ship_margin))
+        let x = margin + (size.width - 2 * margin) * CGFloat(draw.lane) / CGFloat(PPF_ARCADE_LANE_MAX)
+        piece.position = CGPoint(x: x, y: size.height + CGFloat(arcadeRules.spawn_margin))
         spawnIn = Double(draw.delay_ms) / 1000
         pieces.append(piece)
         field.addChild(piece)
     }
 
     private func refreshHUD() {
-        let points = Int(phasePoints)
-        let target = ppf_arcade_phase_target(Int32(stage), mode == .shooter)
-        let remaining = Int(ceil(max(0, phaseDuration - phaseElapsed - 0.00001)))
-        goalHUD.text = "\(remaining) s   •   Meta \(target.formatted())"
-        if mode == .runner {
-            hud.text = "Pontos \(points)   •   Fase \(stage + 1)"
-        } else {
-            let shield = shieldTime > 0 ? " · Escudo" : ""
-            hud.text = "Pontos \(points)   •   Vidas \(lives)   •   Setor \(stage + 1)"
-            let zone = Int(ppf_arcade_flight_zone(Int32(stage), zoneBlend >= 0.5))
-            let objective = bossHealth >= 0 ? bossName + (bossGuarded ? " · Blindado" : "") : Self.zoneNames[zone]
-            goalHUD.text = "\(objective) · Carga \(charge)% · Arma \(weapon)\(shield)"
-        }
+        let shield = shieldTime > 0 ? " · Escudo" : ""
+        hud.text = "Pontos \(phasePoints)   •   Vidas \(lives)   •   Setor \(stage + 1)"
+        let zone = Int(ppf_arcade_flight_zone(Int32(stage), zoneBlend >= 0.5))
+        let objective = bossHealth >= 0 ? bossName + (bossGuarded ? " · Blindado" : "") : Self.zoneNames[zone]
+        goalHUD.text = "\(objective) · Carga \(charge)% · Arma \(weapon)\(shield)"
     }
 
     private func saveProgress() {

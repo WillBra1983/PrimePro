@@ -259,7 +259,7 @@ public class MainActivity extends AppCompatActivity {
     private boolean primeMatchComboMultiplierArmed;
     private boolean primeMatchActive;
     private boolean primeMatchAutoShufflePending;
-    private PrimeRunnerView primeRunnerView;
+    private PrimeCockpitView primeCockpitView;
     private PrimeShooterView primeShooterView;
 
     private static class PrimeMatchGrupo {
@@ -409,13 +409,7 @@ public class MainActivity extends AppCompatActivity {
     private static native int arcadeVehicle(int stage);
     private static native int[] arcadeRulesNativo();
     private static native int[] arcadeSpawnNativo(boolean flight, int score, int seed, int previous);
-    private static native double arcadeRunnerSpeedNativo(int score);
-    private static native double arcadeRoadDriveSpeedNativo(int score, double throttle, double speed, double seconds);
-    private static native boolean arcadeRoadHitNativo(double previousX, double previousY, double x, double y,
-            double targetX, double targetY, double height);
-    private static native double arcadeJumpHeightNativo(double seconds);
     private static native boolean arcadeCollidesNativo(int first, double x1, double y1, int second, double x2, double y2);
-    private static native boolean arcadeRunnerPassedNativo(double x);
     private static native int arcadeFlightContactNativo(boolean prime, boolean shield, boolean invulnerable);
     private static native long[] matchGroupsNativo(int[] colors, long occupied);
     private static native long[] matchResolveNativo(int[] values, long black, long group, long matched, long credited, long sum);
@@ -831,70 +825,30 @@ public class MainActivity extends AppCompatActivity {
         throw new RuntimeException("Timeout na geração de primos RSA");
     }
 
-    /** Geração de chaves RSA (relatório com ou sem texto da mensagem). */
-    private void iniciarGeracaoRSAChaves(final int bits, final boolean incluirMensagemNoRelatorio, final String textoMensagem) {
-        Log.d(TAG, "Iniciando geração de chaves RSA de " + bits + " bits (incluir texto: " + incluirMensagemNoRelatorio + ")");
-        CronometroOperacaoHandle cronometroAtivo = iniciarCronometroOperacao(
-            resultadoView,
-            "Gerando Chaves RSA",
-            "Bits da chave: " + bits
-        );
+    private void iniciarGeracaoParDidatico(int bits, View origem, Runnable aoTerminar) {
+        CronometroOperacaoHandle cronometro = iniciarCronometroOperacao(
+            resultadoView, "Gerando par de primos", "Bits de referência: " + bits);
         new Thread(() -> {
             try {
-                BigInteger[] pq = gerarPrimosPqRSA(bits);
-                BigInteger p = pq[0];
-                BigInteger q = pq[1];
-
-                StringBuilder resultadoRSA = new StringBuilder();
-                resultadoRSA.append("🔐 CRIPTOGRAFIA RSA — GERAÇÃO DE CHAVES\n");
-                resultadoRSA.append("=====================================\n\n");
-
-                if (incluirMensagemNoRelatorio) {
-                    resultadoRSA.append("📝 TEXTO (contexto informado pelo usuário):\n");
-                    resultadoRSA.append("   ").append(textoMensagem.isEmpty() ? "(vazio)" : textoMensagem).append("\n\n");
-                } else {
-                    resultadoRSA.append("📝 Texto da mensagem omitido do relatório (apenas parâmetros e chaves).\n\n");
-                }
-
-                resultadoRSA.append("📊 PARÂMETROS DA CHAVE:\n");
-                resultadoRSA.append("   • Tamanho da chave: ").append(bits).append(" bits\n");
-                resultadoRSA.append("   • Nível de segurança: ").append(getNivelSeguranca(bits)).append("\n");
-                resultadoRSA.append("   • Tempo estimado para quebrar: ").append(getTempoQuebra(bits)).append("\n");
-
-                BigInteger n = p.multiply(q);
-                BigInteger phi = p.subtract(BigInteger.ONE).multiply(q.subtract(BigInteger.ONE));
-                BigInteger e = BigInteger.valueOf(65537);
-                BigInteger d = e.modInverse(phi);
-
-                resultadoRSA.append("🔑 CHAVES RSA GERADAS:\n");
-                resultadoRSA.append("   • Primo p: ").append(p).append(" (").append(p.toString().length()).append(" dígitos)\n");
-                resultadoRSA.append("   • Primo q: ").append(q).append(" (").append(q.toString().length()).append(" dígitos)\n");
-                resultadoRSA.append("   • n = p × q: ").append(n).append(" (").append(n.toString().length()).append(" dígitos)\n");
-                resultadoRSA.append("   • φ(n) = (p-1)(q-1): ").append(phi).append(" (").append(phi.toString().length()).append(" dígitos)\n");
-                resultadoRSA.append("   • Expoente público e: ").append(e).append("\n");
-                resultadoRSA.append("   • Expoente privado d: ").append(d).append(" (").append(d.toString().length()).append(" dígitos)\n\n");
-
-                resultadoRSA.append("🔐 CHAVES FINAIS:\n");
-                resultadoRSA.append("   • Chave pública: (n=").append(n).append(", e=").append(e).append(")\n");
-                resultadoRSA.append("   • Chave privada: (n=").append(n).append(", d=").append(d).append(")\n\n");
-
-                resultadoRSA.append("✅ VERIFICAÇÃO MATEMÁTICA:\n");
-                resultadoRSA.append("   • e × d mod φ(n) = ").append(e.multiply(d).mod(phi)).append(" ✓\n");
-                resultadoRSA.append("   • p × q = ").append(p.multiply(q)).append(" ✓\n");
-                resultadoRSA.append("   • n = ").append(n).append(" ✓\n\n");
-
-                long fimMs = System.currentTimeMillis();
-                resultadoRSA.append("⏱️ TEMPOS:\n");
-                resultadoRSA.append("   • Tempo total do processo: ").append(formatarSegundosTempoCronometro(cronometroAtivo.inicioMs, fimMs)).append(" s\n\n");
-
-                pararCronometroOperacao(cronometroAtivo);
-                salvarResultadoTemporario(resultadoRSA.toString(), "seguranca_digital_rsa");
+                BigInteger[] primos = gerarPrimosPqRSA(bits);
+                BigInteger modulo = primos[0].multiply(primos[1]);
+                String relatorio = "PAR DE PRIMOS | EXEMPLO PÚBLICO\n\n"
+                    + "p (" + primos[0].bitLength() + " bits):\n" + primos[0]
+                    + "\n\nq (" + primos[1].bitLength() + " bits):\n" + primos[1]
+                    + "\n\nn = p × q (" + modulo.bitLength() + " bits):\n" + modulo
+                    + "\n\nNenhuma chave real foi criada. Não use estes primos em uma chave privada.";
+                runOnUiThread(() -> {
+                    if (origem.isAttachedToWindow()) salvarResultadoTemporario(relatorio, "seguranca_primos_didaticos");
+                });
             } catch (Exception e) {
-                pararCronometroOperacao(cronometroAtivo);
-                Log.e(TAG, "Erro ao gerar chaves RSA", e);
-                runOnUiThread(() -> resultadoView.setText("Erro ao gerar chaves RSA: " + e.getMessage()));
+                runOnUiThread(() -> {
+                    if (origem.isAttachedToWindow()) resultadoView.setText("Erro ao gerar primos: " + e.getMessage());
+                });
+            } finally {
+                pararCronometroOperacao(cronometro);
+                runOnUiThread(aoTerminar);
             }
-        }).start();
+        }, "security-prime-demo").start();
     }
 
     /**
@@ -1072,7 +1026,7 @@ public class MainActivity extends AppCompatActivity {
         paradaUsuario = true;
         interromperBuscaImpar.set(true);
         if (arcadeHost != null && primeShooterView != null) primeShooterView.pausar();
-        if (arcadeHost != null && primeRunnerView != null) primeRunnerView.pausar();
+        if (arcadeHost != null && primeCockpitView != null) primeCockpitView.pausar();
         super.onPause();
     }
 
@@ -1081,7 +1035,7 @@ public class MainActivity extends AppCompatActivity {
         if (arcadeHost != null) {
             rootMainLayout.removeView(arcadeHost);
             arcadeHost = null;
-            primeRunnerView = null;
+            primeCockpitView = null;
             primeShooterView = null;
             appHeader.setVisibility(View.VISIBLE);
             menuScrollView.setAlpha(1f);
@@ -1381,7 +1335,7 @@ public class MainActivity extends AppCompatActivity {
         card10.setLayoutParams(layoutCardMenuParams());
         menuContainer.addView(card10);
 
-        View card11 = criarCard("Corrida Prima", "Desvie dos compostos e acerte os primos na estrada.", false);
+        View card11 = criarCard("Corrida Prima", "Dirija em primeira pessoa e dispute o melhor tempo.", false);
         card11.setLayoutParams(layoutCardMenuParams());
         menuContainer.addView(card11);
 
@@ -3551,22 +3505,11 @@ public class MainActivity extends AppCompatActivity {
                 });
             });
         } else {
-            PrimeRunnerView view = new PrimeRunnerView(this);
-            primeRunnerView = view;
+            PrimeCockpitView view = new PrimeCockpitView(this);
+            primeCockpitView = view;
             jogo = view;
-            view.phaseReady = () -> mostrarResultadoArcade(board, view, view.phase, view.pontuacao,
-                    -1, view::avancarFase, view::repetirFase);
-            reiniciar.setOnClickListener(v -> {
-                limparResultadoArcade(board, view);
-                view.repetirFase();
-            });
-            fases.setOnClickListener(v -> {
-                view.pausar();
-                mostrarFasesArcade(false, index -> {
-                    limparResultadoArcade(board, view);
-                    view.iniciarFaseEscolhida(index);
-                });
-            });
+            reiniciar.setOnClickListener(v -> view.repetirFase());
+            fases.setOnClickListener(v -> view.mostrarPistas());
         }
         board.addView(jogo, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         host.addView(board, new LinearLayout.LayoutParams(
@@ -6968,668 +6911,6 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    private static class PrimeRunnerNumero {
-        float x;
-        float y;
-        long nextAttack;
-        int role;
-        final int lane;
-        final int value;
-        final boolean prime;
-
-        PrimeRunnerNumero(float x, int lane, int value, boolean prime) {
-            this.x = x;
-            this.lane = lane;
-            this.value = value;
-            this.prime = prime;
-        }
-    }
-
-    private class PrimeRunnerView extends View {
-        private final ArcadePhase phase = new ArcadePhase(false);
-        private Runnable phaseReady;
-        private final android.graphics.Bitmap[] veiculos = carregarVeiculos("motorcycle", "car", "car");
-        private final android.graphics.Bitmap estrada = carregarImagemArcade("road.jpg");
-        private final android.graphics.Bitmap arvore = carregarImagemArcade("road-tree.png");
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-        private final RectF chipRect = new RectF();
-        private final ArrayList<PrimeRunnerNumero> numeros = new ArrayList<>();
-        private final ArrayList<PrimeShooterShot> disparos = new ArrayList<>();
-        private boolean roadFire;
-        private boolean roadPendingShot;
-        private long roadShotAt;
-        private long lastFrameMs, playTimeMs, nextSpawnMs, pulseUntilMs, burstAt;
-        private int previousNumber, pontuacao, bestScore;
-        private float carX, carY, touchX, touchY, burstX, burstY;
-        private float previousCarX, previousCarY;
-        private float targetCarX, targetCarY, lean;
-        private int pointer = -1;
-        private double travel, roadSpeed;
-        private boolean gameOver, running;
-        private String pulseText = "";
-        private int pulseColor = Color.WHITE;
-
-        PrimeRunnerView(android.content.Context context) {
-            super(context);
-            setFocusable(true);
-            setClickable(true);
-            setContentDescription("Corrida Prima");
-            bestScore = getSharedPreferences(PREFS_PRIME_RUNNER, MODE_PRIVATE).getInt(KEY_PR_BEST_SCORE, 0);
-            reiniciarPartida();
-        }
-
-        private float laneY(int lane) { return getHeight() * (0.59f + 0.12f * lane); }
-
-        @Override
-        protected void onSizeChanged(int w, int h, int oldw, int oldh) {
-            carX = w * 0.30f;
-            carY = laneY(1);
-            previousCarX = carX;
-            previousCarY = carY;
-            targetCarX = carX;
-            targetCarY = carY;
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                int center = (int) laneY(1);
-                setSystemGestureExclusionRects(java.util.Collections.singletonList(new android.graphics.Rect(
-                    0, Math.max(0, center - dpUi(100)), w, Math.min(h, center + dpUi(100)))));
-            }
-        }
-
-        void reiniciarPartida() {
-            numeros.clear();
-            disparos.clear();
-            roadFire = false;
-            roadPendingShot = false;
-            roadShotAt = 0;
-            lastFrameMs = 0;
-            playTimeMs = 0;
-            nextSpawnMs = ArcadeRules.START_MS;
-            previousNumber = 0;
-            pulseUntilMs = 0;
-            burstAt = -1000;
-            pontuacao = 0;
-            phase.reset(0, 0);
-            travel = 0;
-            roadSpeed = 0;
-            lean = 0;
-            pointer = -1;
-            carX = getWidth() * 0.30f;
-            carY = laneY(1);
-            previousCarX = carX;
-            previousCarY = carY;
-            targetCarX = carX;
-            targetCarY = carY;
-            gameOver = false;
-            running = false;
-            pulseText = "";
-            invalidate();
-        }
-
-        void pausar() {
-            running = false;
-            roadFire = false;
-            roadPendingShot = false;
-            pointer = -1;
-            lastFrameMs = 0;
-            salvarRecorde();
-            invalidate();
-        }
-
-        @Override
-        protected void onDetachedFromWindow() {
-            salvarRecorde();
-            super.onDetachedFromWindow();
-        }
-
-        @Override
-        public boolean onTouchEvent(MotionEvent event) {
-            if (phase.exitStart >= 0) return true;
-            int action = event.getActionMasked();
-            if (action != MotionEvent.ACTION_MOVE) roadFire = false;
-            if (action == MotionEvent.ACTION_POINTER_DOWN && event.getPointerCount() == 2) {
-                roadFire = true;
-                roadPendingShot = true;
-            }
-            if (action == MotionEvent.ACTION_DOWN) {
-                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
-                performClick();
-                pointer = event.getPointerId(0);
-                touchX = event.getX();
-                touchY = event.getY();
-            } else if (action == MotionEvent.ACTION_MOVE) {
-                int index = event.findPointerIndex(pointer);
-                if (index >= 0 && running && !gameOver) {
-                    float x = event.getX(index), y = event.getY(index);
-                    float left = Math.min(getWidth() * 0.30f, dpUi(44));
-                    targetCarX = Math.max(left, Math.min(getWidth() * 0.64f, targetCarX + x - touchX));
-                    targetCarY = Math.max(laneY(0), Math.min(laneY(2), targetCarY + y - touchY));
-                    touchX = x;
-                    touchY = y;
-                    invalidate();
-                }
-            } else if (action == MotionEvent.ACTION_POINTER_UP
-                    && event.getPointerId(event.getActionIndex()) == pointer) {
-                int next = event.getActionIndex() == 0 ? 1 : 0;
-                pointer = event.getPointerId(next);
-                touchX = event.getX(next);
-                touchY = event.getY(next);
-            } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-                if (action == MotionEvent.ACTION_CANCEL) roadPendingShot = false;
-                pointer = -1;
-                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
-            }
-            return true;
-        }
-
-        @Override
-        public boolean performClick() {
-            if (phase.exitStart >= 0) return false;
-            super.performClick();
-            if (gameOver) reiniciarPartida();
-            if (!running) {
-                running = true;
-                lastFrameMs = 0;
-            }
-            invalidate();
-            return true;
-        }
-
-        @Override
-        protected void onDraw(Canvas canvas) {
-            super.onDraw(canvas);
-            int w = getWidth(), h = getHeight();
-            if (w <= 0 || h <= 0) return;
-            long now = android.os.SystemClock.uptimeMillis();
-            if (lastFrameMs == 0) lastFrameMs = now;
-            long delta = Math.min(ArcadeRules.MAX_FRAME_MS, Math.max(0, now - lastFrameMs));
-            lastFrameMs = now;
-            if (running && !gameOver) {
-                delta = Math.min(delta, phase.duration - phase.elapsed);
-                phase.elapsed += (int) delta;
-                playTimeMs += delta;
-                atualizar(delta / 1000f, now, w);
-                completarFase(now, false);
-            }
-
-            desenharPista(canvas, w, h);
-            desenharNumeros(canvas);
-            for (PrimeShooterShot shot : disparos) {
-                float sy = roadY(shot.x, shot.y);
-                paint.setColor(shot.hostile ? 0xFFFF806F : 0xFFFFE49A);
-                if (shot.hostile) {
-                    paint.setStrokeWidth(dpUi(5));
-                    canvas.drawLine(shot.x, sy, shot.x + dpUi(34), roadY(shot.x + dpUi(34), shot.y), paint);
-                    canvas.drawCircle(shot.x, sy, dpUi(13), paint);
-                    paint.setStyle(Paint.Style.STROKE);
-                    paint.setStrokeWidth(dpUi(2));
-                    paint.setColor(0xFFFFD198);
-                    canvas.drawCircle(shot.x, sy, dpUi(13), paint);
-                    paint.setStyle(Paint.Style.FILL);
-                    paint.setTextAlign(Paint.Align.CENTER);
-                    paint.setTextSize(dpUi(11));
-                    paint.setColor(0xFF230914);
-                    canvas.drawText(String.valueOf(shot.number), shot.x, sy + dpUi(4), paint);
-                } else {
-                    canvas.drawRoundRect(shot.x - dpUi(14), sy - dpUi(4), shot.x + dpUi(14), sy + dpUi(4), dpUi(4), dpUi(4), paint);
-                    paint.setColor(Color.WHITE);
-                    canvas.drawRoundRect(shot.x - dpUi(10), sy - dpUi(2), shot.x + dpUi(12), sy + dpUi(2), dpUi(2), dpUi(2), paint);
-                }
-            }
-            float departure = phase.exitProgress(now);
-            if (departure < 1 || phase.outcome == ArcadePhase.CRASHED) {
-                canvas.save();
-                canvas.translate(0, roadY(carX, carY) - carY);
-                if (phase.outcome != ArcadePhase.CRASHED) canvas.translate((w - carX + dpUi(94)) * departure, 0);
-                desenharCorredor(canvas);
-                canvas.restore();
-            }
-            desenharExplosao(canvas, now);
-            desenharPlacar(canvas);
-            desenharPulso(canvas, w, now);
-            if (phase.exitStart >= 0) {
-                if (departure < 1) postInvalidateOnAnimation();
-                else if (!phase.shown && phaseReady != null) {
-                    phase.shown = true;
-                    post(() -> { if (phase.shown) phaseReady.run(); });
-                }
-            } else if (gameOver && now - burstAt >= 420) desenharFim(canvas, w, h);
-            else if (gameOver) postInvalidateOnAnimation();
-            else if (running) postInvalidateOnAnimation();
-            else desenharPausaArcade(canvas, w, h, playTimeMs > 0, paint);
-        }
-
-        private void atualizar(float dt, long now, int w) {
-            float density = getResources().getDisplayMetrics().density;
-            float desiredLean = Math.max(-9f, Math.min(9f, (targetCarY - carY) / dpUi(5)));
-            lean += (desiredLean - lean) * Math.min(1f, dt * 12);
-            float pull = 1f - (float) Math.exp(-dt * 15);
-            carX += (targetCarX - carX) * pull;
-            carY += (targetCarY - carY) * pull;
-            float left = Math.min(w * .30f, dpUi(44));
-            double throttle = (carX - left) / Math.max(1, w * .64f - left);
-            roadSpeed = arcadeRoadDriveSpeedNativo(phase.pace(), throttle, roadSpeed, dt);
-            float distance = (float) roadSpeed * density * dt;
-            travel += distance;
-            if ((roadFire || roadPendingShot) && playTimeMs >= roadShotAt) {
-                disparos.add(new PrimeShooterShot(carX + dpUi(33), carY, 490 * density, 0, false));
-                roadPendingShot = false;
-                roadShotAt = playTimeMs + 240;
-            }
-            if (playTimeMs >= nextSpawnMs) {
-                int[] spawn = arcadeSpawnNativo(false, phase.pace(), primeMatchRandom.nextInt(), previousNumber);
-                previousNumber = spawn[0];
-                PrimeRunnerNumero item = new PrimeRunnerNumero(w + dpUi(34), spawn[4], previousNumber, spawn[1] != 0);
-                item.y = laneY(item.lane);
-                item.role = arcadeEnemyRoleNativo(item.prime, false, phase.index, primeMatchRandom.nextInt());
-                item.nextAttack = playTimeMs + 300;
-                numeros.add(item);
-                nextSpawnMs = playTimeMs + spawn[3];
-            }
-            for (int i = disparos.size() - 1; i >= 0; i--) {
-                PrimeShooterShot shot = disparos.get(i);
-                shot.x += shot.vx * dt;
-                if (shot.x < -dpUi(22) || shot.x > w + dpUi(22)) { disparos.remove(i); continue; }
-                if (shot.hostile) {
-                    if (Math.abs(shot.x - carX) < dpUi(25) && Math.abs(shot.y - carY) < dpUi(12)) {
-                        disparos.remove(i);
-                        gameOver = true;
-                        burstAt = now; burstX = carX; burstY = carY;
-                        mostrarPulso("Impacto: projétil composto", 0xFFFBA890, now);
-                        tocarPrimeMatchSom(primeMatchSoundComposite);
-                        completarFase(now, true);
-                        return;
-                    }
-                    continue;
-                }
-                for (int j = numeros.size() - 1; j >= 0; j--) {
-                    PrimeRunnerNumero item = numeros.get(j);
-                    if (Math.abs(shot.x - item.x) >= dpUi(25) || Math.abs(shot.y - item.y) >= dpUi(15)) continue;
-                    disparos.remove(i);
-                    numeros.remove(j);
-                    if (!item.prime) {
-                        int points = arcadePoints(item.value, false, false);
-                        pontuacao = arcadeAddScoreNativo(pontuacao, points);
-                        mostrarPulso("Composto " + item.value + "  +" + points, 0xFF93C5FD, now);
-                        tocarPrimeMatchSom(primeMatchSoundCombo);
-                    } else {
-                        mostrarPulso("Primo perdido", 0xFFFCA5A5, now);
-                    }
-                    burstAt = now; burstX = item.x; burstY = item.y;
-                    break;
-                }
-            }
-
-            for (int i = numeros.size() - 1; i >= 0; i--) {
-                PrimeRunnerNumero numero = numeros.get(i);
-                float enemyTravel = distance * (numero.role == ARCADE_ARMED ? 1.23f : 1f);
-                numero.x -= enemyTravel;
-                if (numero.role == ARCADE_ARMED) {
-                    float wanted = carY + (float) Math.sin(playTimeMs / 460.0) * dpUi(17);
-                    float shift = Math.max(-dpUi(44) * dt, Math.min(dpUi(44) * dt, wanted - numero.y));
-                    numero.y = Math.max(laneY(0), Math.min(laneY(2), numero.y + shift));
-                    if (playTimeMs >= numero.nextAttack && numero.x < w - dpUi(8)
-                            && numero.x > carX + Math.max(dpUi(108), w * .27f)) {
-                        disparos.add(new PrimeShooterShot(numero.x - dpUi(23), numero.y, -310 * density, 0, true, numero.value));
-                        numero.nextAttack = playTimeMs + 1650;
-                    }
-                }
-                if (arcadeRoadHitNativo((previousCarX - enemyTravel) / density, previousCarY / density,
-                        carX / density, carY / density, numero.x / density, numero.y / density,
-                        getHeight() / density)) {
-                    numeros.remove(i);
-                    burstAt = now;
-                    burstX = numero.x;
-                    burstY = numero.y;
-                    if (!numero.prime) {
-                        gameOver = true;
-                        mostrarPulso("Composto " + numero.value, 0xFFFFB4A2, now);
-                        tocarPrimeMatchSom(primeMatchSoundComposite);
-                        completarFase(now, true);
-                        return;
-                    }
-                    int pontos = arcadePoints(numero.value, true, true);
-                    pontuacao = arcadeAddScoreNativo(pontuacao, pontos);
-                    mostrarPulso("Primo " + numero.value + "  +" + pontos, 0xFFFFE08A, now);
-                    tocarPrimeMatchSom(primeMatchSoundPrime);
-                } else if (numero.x < -dpUi(34)) {
-                    numeros.remove(i);
-                    if (!numero.prime) {
-                        int pontos = arcadePoints(numero.value, false, false);
-                        pontuacao = arcadeAddScoreNativo(pontuacao, pontos);
-                        mostrarPulso("Desviou " + numero.value + "  +" + pontos, 0xFFA7F3D0, now);
-                    }
-                }
-            }
-            previousCarX = carX;
-            previousCarY = carY;
-        }
-
-        private void completarFase(long now, boolean crashed) {
-            if (!phase.conclude(now, pontuacao, crashed, arcadePrefs(false))) return;
-            running = false;
-            pointer = -1;
-            if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
-            salvarRecorde();
-            if (phase.outcome == ArcadePhase.PASSED) tocarPrimeMatchSom(primeMatchSoundVictory);
-        }
-
-        private void avancarFase() {
-            if (phase.outcome != ArcadePhase.PASSED) return;
-            iniciarFase(phase.index + 1, pontuacao);
-        }
-
-        private void repetirFase() {
-            iniciarFase(phase.index, phase.startingScore);
-        }
-
-        private void iniciarFaseEscolhida(int stage) {
-            iniciarFase(stage, 0);
-            running = false;
-        }
-
-        private void iniciarFase(int stage, int baseScore) {
-            reiniciarPartida();
-            phase.reset(stage, baseScore);
-            pontuacao = baseScore;
-            playTimeMs = (stage % 2) * 28000L;
-            nextSpawnMs = playTimeMs + ArcadeRules.START_MS;
-            running = true;
-            invalidate();
-        }
-
-        private void salvarRecorde() {
-            if (pontuacao > bestScore) {
-                bestScore = pontuacao;
-                getSharedPreferences(PREFS_PRIME_RUNNER, MODE_PRIVATE).edit().putInt(KEY_PR_BEST_SCORE, bestScore).apply();
-            }
-        }
-
-        private void mostrarPulso(String texto, int cor, long now) {
-            pulseText = texto;
-            pulseColor = cor;
-            pulseUntilMs = now + 850;
-        }
-
-        private float noite() {
-            double phase = (playTimeMs % 56000L) / 56000.0;
-            return (float) Math.max(0, Math.min(1, (0.5 - 0.5 * Math.cos(2 * Math.PI * phase) - 0.20) / 0.60));
-        }
-
-        private float roadY(float x, float y) {
-            float along = Math.max(-.5f, Math.min(.5f, x / Math.max(1f, getWidth()) - .5f));
-            float center = getHeight() * .70f;
-            return center + (y - center) * (1 - .38f * along) - getHeight() * .028f * along;
-        }
-
-        private float bankEdge(float x, int h) {
-            return roadY(x, h * .424f) - (float) Math.sin((x + travel * .12) / dpUi(88)) * h * .012f;
-        }
-
-        private void desenharPista(Canvas c, int w, int h) {
-            c.drawColor(0xFF55717E);
-            paint.setAlpha(255);
-            if (estrada != null) {
-                int end = (int) (estrada.getHeight() * 0.79f);
-                float sceneHeight = h * .68f;
-                float scale = Math.max(w / (float) estrada.getWidth(), sceneHeight / end);
-                float sw = estrada.getWidth() * scale;
-                float shift = (float) (0.5 + 0.42 * Math.sin(travel / 10500));
-                float left = -(sw - w) * shift;
-                c.save();
-                c.clipRect(0, 0, w, sceneHeight);
-                c.drawBitmap(estrada, new android.graphics.Rect(0, 0, estrada.getWidth(), end),
-                    new RectF(left, sceneHeight - end * scale, left + sw, sceneHeight), paint);
-                c.restore();
-            }
-
-            paint.setColor(0xFF566345);
-            Path ground = new Path();
-            ground.moveTo(0, bankEdge(0, h));
-            for (int i = 1; i <= 12; i++) {
-                float section = w * i / 12f;
-                ground.lineTo(section, bankEdge(section, h));
-            }
-            ground.lineTo(w, h);
-            ground.lineTo(0, h);
-            ground.close();
-            c.drawPath(ground, paint);
-            if (arvore != null) {
-                float gap = Math.max(dpUi(138), w / 3f);
-                float cycle = gap * 6;
-                for (int depth = 0; depth < 3; depth++) {
-                    for (int i = 0; i < 6; i++) {
-                        float x = (float) (((i * gap + depth * gap / 3 - travel * (.12 + depth * .21))
-                            % cycle + cycle) % cycle) - gap;
-                        float size = dpUi(36 + depth * 33 + (i * 31) % 30);
-                        float trunk = x + size * .43f;
-                        float base = Math.max(bankEdge(trunk, h) + dpUi(4), roadY(trunk, h * (.44f + depth * .02f)));
-                        paint.setColor(0x42000000);
-                        c.drawOval(trunk - size * .09f, base - size * .024f,
-                            trunk + size * .09f, base + size * .024f, paint);
-                        paint.setAlpha(155 + 50 * depth);
-                        float bottom = base + size * .045f;
-                        c.drawBitmap(arvore, null, new RectF(x, bottom - size, x + size, bottom), paint);
-                    }
-                }
-                paint.setAlpha(255);
-            }
-            float far = h * .515f, near = h * .965f;
-            Path asphalt = roadPolygon(w, far, near);
-            paint.setShader(new LinearGradient(0, far, 0, h, 0xFF484D48, 0xFF222827, Shader.TileMode.CLAMP));
-            c.drawPath(asphalt, paint);
-            paint.setShader(null);
-            if (estrada != null) {
-                c.save();
-                c.clipPath(asphalt);
-                paint.setAlpha(65);
-                c.drawBitmap(estrada, new android.graphics.Rect(0, (int) (estrada.getHeight() * 0.84f),
-                    estrada.getWidth(), estrada.getHeight()), new RectF(0, h * .46f, w, h * 1.02f), paint);
-                paint.setAlpha(255);
-                c.restore();
-            }
-            paint.setColor(0xFFE4D3A3);
-            paint.setStrokeWidth(dpUi(2));
-            c.drawLine(0, roadY(0, far), w, roadY(w, far), paint);
-            c.drawLine(0, roadY(0, near), w, roadY(w, near), paint);
-            paint.setColor(0xB8E9E7DB);
-            for (int lane = 0; lane < 2; lane++) {
-                float y = (laneY(lane) + laneY(lane + 1)) * 0.5f;
-                float stride = dpUi(60 + lane * 22);
-                float phase = (float) (travel * (.75 + lane * .24) % stride);
-                for (float x = -phase; x < w; x += stride) {
-                    float end = x + stride * (.48f - .14f * x / w);
-                    c.drawLine(x, roadY(x, y), end, roadY(end, y), paint);
-                }
-            }
-            paint.setColor(withAlpha(0xFF071229, (int) (194 * noite())));
-            c.drawRect(0, 0, w, h, paint);
-        }
-
-        private Path roadPolygon(int width, float far, float near) {
-            Path path = new Path();
-            path.moveTo(0, roadY(0, far));
-            path.lineTo(width, roadY(width, far));
-            path.lineTo(width, roadY(width, near));
-            path.lineTo(0, roadY(0, near));
-            path.close();
-            return path;
-        }
-
-        private void desenharNumeros(Canvas c) {
-            float radius = Math.min(dpUi(22), getHeight() * 0.049f);
-            for (PrimeRunnerNumero n : numeros) {
-                float y = roadY(n.x, n.y);
-                if (n.role == ARCADE_ARMED) {
-                    c.save();
-                    c.scale(-1, 1, n.x, y);
-                    paint.setColor(Color.WHITE);
-                    desenharVeiculo(c, veiculos[2], new RectF(n.x - dpUi(39), y - dpUi(21), n.x + dpUi(39), y + dpUi(21)), paint);
-                    c.restore();
-                    paint.setColor(0xFFEC784F);
-                    paint.setStyle(Paint.Style.STROKE);
-                    paint.setStrokeWidth(dpUi(2));
-                    c.drawRoundRect(n.x - radius - dpUi(8), y - radius - dpUi(4), n.x + radius + dpUi(8), y + radius + dpUi(4),
-                        dpUi(8), dpUi(8), paint);
-                    paint.setStyle(Paint.Style.FILL);
-                }
-                paint.setColor(0x94030A0C);
-                c.drawCircle(n.x, y + dpUi(2), radius + dpUi(2), paint);
-                paint.setColor(n.prime ? 0xFF125D50 : 0xFF8F3429);
-                c.drawCircle(n.x, y, radius, paint);
-                paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth(dpUi(2));
-                paint.setColor(n.prime ? 0xFF9EEAD7 : 0xFFFFCFB3);
-                c.drawCircle(n.x, y, radius - dpUi(1), paint);
-                paint.setStyle(Paint.Style.FILL);
-                paint.setColor(Color.WHITE);
-                paint.setTextAlign(Paint.Align.CENTER);
-                paint.setTypeface(Typeface.DEFAULT_BOLD);
-                paint.setTextSize(dpUi(16));
-                c.drawText(String.valueOf(n.value), n.x, y - (paint.ascent() + paint.descent()) / 2, paint);
-            }
-            paint.setTypeface(Typeface.DEFAULT);
-        }
-
-        private void desenharCorredor(Canvas c) {
-            int tier = arcadeVehicle(phase.index);
-            float body = Math.min(dpUi(24), getHeight() * 0.053f);
-            if (noite() > 0.01f) {
-                Path luz = new Path();
-                luz.moveTo(carX + dpUi(30), carY);
-                luz.lineTo(carX + dpUi(155), carY - body);
-                luz.lineTo(carX + dpUi(155), carY + body);
-                luz.close();
-                paint.setShader(new LinearGradient(carX + dpUi(30), carY, carX + dpUi(155), carY,
-                    withAlpha(0xFFFFEBAC, (int) (128 * noite())), 0x00FFEBAC, Shader.TileMode.CLAMP));
-                c.drawPath(luz, paint);
-                paint.setShader(null);
-            }
-            paint.setColor(0x80000000);
-            c.drawOval(carX - dpUi(33), carY + body - dpUi(7), carX + dpUi(33), carY + body + dpUi(3), paint);
-            if (travel > 0) {
-                long exhaustTime = (long) (travel / dpUi(1) * 4.5);
-                desenharEscapeArcade(c, carX - dpUi(37), carY + body * 0.45f, exhaustTime, false, paint);
-            }
-            float depth = (carY - laneY(0)) / Math.max(1, laneY(2) - laneY(0));
-            float perspective = .89f + depth * .20f;
-            c.save();
-            c.translate(0, (float) Math.sin(travel / dpUi(15)) * dpUi(1) * 1.25f);
-            c.rotate(lean, carX, carY);
-            c.scale(perspective, perspective, carX, carY);
-            paint.setColor(Color.WHITE);
-            RectF area = new RectF(carX - dpUi(41), carY - body, carX + dpUi(41), carY + body);
-            if (desenharVeiculo(c, veiculos[tier], area, paint)) {
-                desenharRodas(c, veiculos[tier], area, tier);
-            } else {
-                paint.setColor(0xFF578DBC);
-                c.drawRoundRect(area, dpUi(8), dpUi(8), paint);
-            }
-            c.restore();
-        }
-
-        private void desenharExplosao(Canvas c, long now) {
-            float t = (now - burstAt) / 420f;
-            if (t < 0 || t >= 1) return;
-            c.save();
-            c.translate(0, roadY(burstX, burstY) - burstY);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(dpUi(3) * (1 - t) + 1);
-            paint.setColor(withAlpha(gameOver ? 0xFFFF8066 : 0xFFFFDA81, (int) (230 * (1 - t))));
-            c.drawCircle(burstX, burstY, dpUi(8) + dpUi(53) * t, paint);
-            for (int i = 0; i < 14; i++) {
-                double a = i * Math.PI / 7;
-                float distance = dpUi(16 + (i * 29) % 53) * t;
-                float dx = (float) Math.cos(a), dy = (float) Math.sin(a);
-                c.drawLine(burstX + distance * dx, burstY + distance * dy,
-                    burstX + (distance + dpUi(10) * (1 - t)) * dx,
-                    burstY + (distance + dpUi(10) * (1 - t)) * dy, paint);
-            }
-            paint.setStyle(Paint.Style.FILL);
-            c.restore();
-        }
-
-        private void desenharRodas(Canvas canvas, android.graphics.Bitmap sprite, RectF area, int tier) {
-            float scale = Math.min(area.width() / sprite.getWidth(), area.height() / sprite.getHeight());
-            float width = sprite.getWidth() * scale;
-            float height = sprite.getHeight() * scale;
-            float left = area.centerX() - width / 2f;
-            float y = area.centerY() + height * (tier == 0 ? 0.206f : 0.172f);
-            float outer = Math.max(1, width * (tier == 0 ? .145f : .095f));
-            float radius = outer * .68f;
-            for (int i = 0; i < 2; i++) {
-                float hub = i == 0 ? (tier == 0 ? 0.179f : 0.194f) : (tier == 0 ? 0.831f : 0.782f);
-                float x = left + width * hub;
-                canvas.save();
-                if (i == 1) canvas.scale(1 - Math.min(.19f, Math.abs(lean) * .02f), 1, x, y);
-                paint.setColor(0x700E151A);
-                canvas.drawCircle(x, y, radius, paint);
-                canvas.rotate((float) (Math.toDegrees(travel / outer) % 360), x, y);
-                paint.setColor(0xC7E8EEF0);
-                paint.setStrokeWidth(dpUi(1) * 1.4f);
-                paint.setStrokeCap(Paint.Cap.ROUND);
-                for (int spoke = 0; spoke < 5; spoke++) {
-                    double angle = spoke * Math.PI * 2 / 5;
-                    float dx = (float) Math.cos(angle) * radius, dy = (float) Math.sin(angle) * radius;
-                    canvas.drawLine(x + dx * .19f, y + dy * .19f, x + dx, y + dy, paint);
-                }
-                paint.setStrokeCap(Paint.Cap.BUTT);
-                canvas.drawCircle(x, y, Math.max(1, radius * .19f), paint);
-                canvas.restore();
-            }
-        }
-
-        private void desenharPlacar(Canvas canvas) {
-            desenharChip(canvas, "Pontos " + formatarPontuacaoArcade(phase.points(pontuacao)), dpUi(12), dpUi(12), Color.parseColor("#0F766E"));
-            desenharChip(canvas, "Tempo " + phase.remainingSeconds() + " s", dpUi(12), dpUi(54), Color.parseColor("#1D4ED8"));
-            int target = arcadePhaseTarget(phase.index, false);
-            String label = "Fase " + (phase.index + 1) + (target > 0 ? "  •  Meta " + formatarPontuacaoArcade(target) : "");
-            desenharChip(canvas, label, dpUi(12), dpUi(96), 0xFF293D49);
-        }
-
-        private void desenharChip(Canvas canvas, String texto, float left, float top, int cor) {
-            paint.setShader(null);
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(withAlpha(cor, 218));
-            chipRect.set(left, top, left + dpUi(156), top + dpUi(34));
-            canvas.drawRoundRect(chipRect, dpUi(10), dpUi(10), paint);
-            paint.setColor(Color.WHITE);
-            paint.setTextSize(dpUi(13));
-            paint.setTypeface(Typeface.DEFAULT_BOLD);
-            paint.setTextAlign(Paint.Align.CENTER);
-            Paint.FontMetrics fm = paint.getFontMetrics();
-            canvas.drawText(texto, chipRect.centerX(), chipRect.centerY() - (fm.ascent + fm.descent) / 2f, paint);
-            paint.setTypeface(Typeface.DEFAULT);
-        }
-
-        private void desenharPulso(Canvas canvas, int w, long now) {
-            if (pulseText == null || pulseText.isEmpty() || now > pulseUntilMs) {
-                return;
-            }
-            float alpha = Math.max(0f, (pulseUntilMs - now) / 850f);
-            paint.setColor(withAlpha(pulseColor, (int) (210 * alpha)));
-            paint.setTextSize(dpUi(24));
-            paint.setTypeface(Typeface.DEFAULT_BOLD);
-            paint.setTextAlign(Paint.Align.CENTER);
-            paint.setShadowLayer(dpUi(8), 0, dpUi(2), withAlpha(Color.BLACK, 120));
-            canvas.drawText(pulseText, w / 2f, dpUi(166) - dpUi(20) * (1f - alpha), paint);
-            paint.clearShadowLayer();
-            paint.setTypeface(Typeface.DEFAULT);
-        }
-
-        private void desenharFim(Canvas canvas, int w, int h) {
-            paint.setColor(withAlpha(Color.BLACK, 150));
-            canvas.drawRoundRect(new RectF(dpUi(24), h / 2f - dpUi(58), w - dpUi(24), h / 2f + dpUi(58)), dpUi(14), dpUi(14), paint);
-            paint.setColor(Color.WHITE);
-            paint.setTextAlign(Paint.Align.CENTER);
-            paint.setTypeface(Typeface.DEFAULT_BOLD);
-            paint.setTextSize(dpUi(21));
-            canvas.drawText("Fim da corrida", w / 2f, h / 2f - dpUi(12), paint);
-            paint.setTextSize(dpUi(13));
-            canvas.drawText("Toque para tentar de novo", w / 2f, h / 2f + dpUi(20), paint);
-            paint.setTypeface(Typeface.DEFAULT);
-        }
-    }
-
     private static class PrimeShooterItem {
         float x;
         float y;
@@ -9833,506 +9114,97 @@ public class MainActivity extends AppCompatActivity {
         descricao.setPadding(0, 0, 0, 16);
         container.addView(descricao);
 
-        // Aviso sobre natureza aleatória da geração de chaves RSA
-        TextView avisoRSA = new TextView(this);
-        avisoRSA.setText(
-            "ℹ️ A geração de chaves RSA envolve buscas aleatórias por grandes números primos, " +
-            "por isso o tempo pode variar bastante de uma execução para outra. " +
-            "Se a geração demorar muito, é recomendável cancelar e tentar novamente com os mesmos parâmetros ou com um tamanho de chave diferente."
-        );
-        avisoRSA.setTextSize(12);
-        avisoRSA.setTextColor(Color.parseColor("#555555"));
-        avisoRSA.setPadding(0, 0, 0, 20);
-        container.addView(avisoRSA);
-
-        // Rótulo local para o tamanho da chave (usa o container interno deste card)
         TextView rotuloBits = new TextView(this);
-        rotuloBits.setText("Tamanho da chave RSA (bits)");
-        rotuloBits.setTextSize(14);
-        rotuloBits.setTypeface(null, Typeface.BOLD);
-        rotuloBits.setTextColor(temaEscuro ? Color.parseColor("#ECEFF4") : Color.parseColor("#37474F"));
-        rotuloBits.setPadding(dpUi(4), dpUi(12), dpUi(4), dpUi(4));
+        rotuloBits.setText("Tamanho da chave RSA");
         container.addView(rotuloBits);
 
-        EditText inputBitsRSA = new EditText(this);
-        inputBitsRSA.setHint("Ex.: 1024, 2048, 4096… (512 a 33000)");
-        inputBitsRSA.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        inputBitsRSA.setText("1024");
-        estilizarCampoEntrada(inputBitsRSA);
-        container.addView(inputBitsRSA);
-
-        // Rótulo local para a mensagem de exemplo
-        TextView rotuloMsg = new TextView(this);
-        rotuloMsg.setText("Mensagem de exemplo (demonstrações de cifra / hash / assinatura)");
-        rotuloMsg.setTextSize(14);
-        rotuloMsg.setTypeface(null, Typeface.BOLD);
-        rotuloMsg.setTextColor(temaEscuro ? Color.parseColor("#ECEFF4") : Color.parseColor("#37474F"));
-        rotuloMsg.setPadding(dpUi(4), dpUi(12), dpUi(4), dpUi(4));
-        container.addView(rotuloMsg);
+        Spinner tamanhoRSA = new Spinner(this);
+        int[] tamanhos = {2048, 3072, 4096};
+        ArrayAdapter<String> tamanhosAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item,
+            new String[]{"2048 bits", "3072 bits", "4096 bits"});
+        tamanhosAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        tamanhoRSA.setAdapter(tamanhosAdapter);
+        container.addView(tamanhoRSA);
 
         EditText inputMensagem = new EditText(this);
-        inputMensagem.setHint("Digite aqui o texto para os demonstrativos abaixo");
+        inputMensagem.setHint("Mensagem de exemplo (não use dados sensíveis)");
         inputMensagem.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         inputMensagem.setMinLines(2);
-        inputMensagem.setText("Hello World!");
         estilizarCampoEntrada(inputMensagem);
         container.addView(inputMensagem);
 
-        // Botão para gerar chaves RSA
-        Button btnGerarChavesRSA = new Button(this);
-        btnGerarChavesRSA.setText("🔑 Gerar Chaves RSA");
-        btnGerarChavesRSA.setBackgroundColor(0xFF2196F3); // Azul
-        btnGerarChavesRSA.setTextColor(0xFFFFFFFF);
-        btnGerarChavesRSA.setOnClickListener(v -> {
-            try {
-                int bits = Integer.parseInt(inputBitsRSA.getText().toString().trim());
-
-                if (bits < 512) {
-                    Toast.makeText(this, "Use pelo menos 512 bits para segurança", Toast.LENGTH_SHORT).show();
-                    return;
-                }
-
-                if (bits > 33000) {
-                    Toast.makeText(this, "Use no máximo 33000 bits", Toast.LENGTH_SHORT).show();
-                    return;
-                }
-
-                final String msg = inputMensagem.getText() != null ? inputMensagem.getText().toString() : "";
-                final int bitsFinal = bits;
-
-                Runnable abrirDialogoRelatorioRsa = () -> new AlertDialog.Builder(this)
-                        .setTitle("Relatório de chaves RSA")
-                        .setMessage("Incluir o texto da mensagem no relatório ou calcular e listar apenas os números (parâmetros e chaves)?")
-                        .setPositiveButton("Incluir mensagem", (d, w) -> iniciarGeracaoRSAChaves(bitsFinal, true, msg))
-                        .setNegativeButton("Apenas números", (d, w) -> iniciarGeracaoRSAChaves(bitsFinal, false, msg))
-                        .setNeutralButton(android.R.string.cancel, null)
-                        .show();
-
-                if (rsaChaveImplicaPrimos8192BitsOuMais(bitsFinal)) {
-                    mostrarDialogoEscolhaRsaUltra(bitsFinal, abrirDialogoRelatorioRsa);
-                } else {
-                    abrirDialogoRelatorioRsa.run();
-                }
-
-            } catch (NumberFormatException e) {
-                Toast.makeText(this, "Digite números válidos", Toast.LENGTH_SHORT).show();
-            }
-        });
-        container.addView(btnGerarChavesRSA);
-
-        // Botão para demonstração de criptografia
-        Button btnDemonstrarCriptografia = new Button(this);
-        btnDemonstrarCriptografia.setText("🔒 Demonstrar Criptografia/Descriptografia");
-        btnDemonstrarCriptografia.setBackgroundColor(0xFF4CAF50); // Verde
-        btnDemonstrarCriptografia.setTextColor(0xFFFFFFFF);
-        btnDemonstrarCriptografia.setOnClickListener(v -> {
-            try {
+        SecurityDemo demo = new SecurityDemo(bytes -> android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP));
+        List<Button> botoes = new ArrayList<>();
+        for (SecurityDemo.Action action : SecurityDemo.Action.values()) {
+            Button botao = new Button(this);
+            botao.setText(action.title);
+            botoes.add(botao);
+            container.addView(botao);
+            botao.setOnClickListener(v -> {
+                int bits = tamanhos[tamanhoRSA.getSelectedItemPosition()];
                 String mensagem = inputMensagem.getText().toString();
-                if (mensagem.isEmpty()) {
-                    Toast.makeText(this, "Digite uma mensagem para criptografar", Toast.LENGTH_SHORT).show();
+                if (action != SecurityDemo.Action.KEYS && mensagem.isEmpty()) {
+                    inputMensagem.setError("Informe uma mensagem de exemplo.");
                     return;
                 }
 
-                CronometroOperacaoHandle cronometroAtivo = iniciarCronometroOperacao(
-                    resultadoView,
-                    "Demonstração de Criptografia",
-                    "Caracteres: " + mensagem.length()
-                );
-                // Iniciando demonstração de criptografia RSA (sem mostrar na tela do app)
-
+                for (Button item : botoes) item.setEnabled(false);
+                tamanhoRSA.setEnabled(false);
+                inputMensagem.setEnabled(false);
+                CronometroOperacaoHandle cronometro = iniciarCronometroOperacao(resultadoView, action.title);
                 new Thread(() -> {
                     try {
-                        // Iniciar cronômetro
-                        long startTime = System.currentTimeMillis();
-
-                        StringBuilder resultado = new StringBuilder();
-                        resultado.append("🔒 DEMONSTRAÇÃO DE CRIPTOGRAFIA RSA\n");
-                        resultado.append("====================================\n\n");
-
-                        resultado.append("📝 MENSAGEM ORIGINAL:\n");
-                        resultado.append("   ").append(mensagem).append("\n\n");
-
-                        resultado.append("🔢 CONVERSÃO PARA NÚMEROS:\n");
-                        String mensagemNumerica = converterParaNumeros(mensagem);
-                        resultado.append("   ").append(mensagemNumerica).append("\n\n");
-
-                        resultado.append("🔑 PROCESSO DE CRIPTOGRAFIA:\n");
-                        resultado.append("   • C = M^e mod n\n");
-                        resultado.append("   • M = mensagem em números\n");
-                        resultado.append("   • e = expoente público (geralmente 65537)\n");
-                        resultado.append("   • n = produto de dois primos grandes\n\n");
-
-                        resultado.append("🔓 PROCESSO DE DESCRIPTOGRAFIA:\n");
-                        resultado.append("   • M = C^d mod n\n");
-                        resultado.append("   • C = mensagem criptografada\n");
-                        resultado.append("   • d = expoente privado (calculado com p e q)\n");
-                        resultado.append("   • n = mesmo produto de primos\n\n");
-
-                        resultado.append("🎯 DEMONSTRAÇÃO REAL COM SUA MENSAGEM:\n");
-                        resultado.append("   • Mensagem: '").append(mensagem).append("'\n");
-                        resultado.append("   • Conversão para números: ").append(mensagemNumerica).append("\n");
-                        resultado.append("   • Tamanho da mensagem: ").append(mensagem.length()).append(" caracteres\n");
-                        resultado.append("   • Valores numéricos: ");
-
-                        // Mostrar valores numéricos reais
-                        String[] numeros = mensagemNumerica.split(" ");
-                        for (int i = 0; i < numeros.length; i++) {
-                            if (i > 0) resultado.append(", ");
-                            resultado.append(numeros[i]);
-                        }
-                        resultado.append("\n\n");
-
-                        int bitsChave = 1024;
-                        try {
-                            bitsChave = Integer.parseInt(inputBitsRSA.getText().toString().trim());
-                        } catch (NumberFormatException ignored) {
-                            bitsChave = 1024;
-                        }
-                        if (bitsChave < 512) {
-                            bitsChave = 512;
-                        }
-                        if (bitsChave > 33000) {
-                            bitsChave = 33000;
-                        }
-                        resultado.append("🚀 CHAVES RSA (mesmo tamanho informado acima: ").append(bitsChave).append(" bits)\n");
-                        resultado.append("   • Gerando primos p e q com o mesmo motor de \"Gerar Chaves RSA\"…\n");
-
-                        BigInteger[] pq = gerarPrimosPqRSA(bitsChave);
-                        BigInteger p = pq[0];
-                        BigInteger q = pq[1];
-                        BigInteger n = p.multiply(q);
-                        BigInteger phi = p.subtract(BigInteger.ONE).multiply(q.subtract(BigInteger.ONE));
-                        BigInteger e = BigInteger.valueOf(65537);
-                        BigInteger d = e.modInverse(phi);
-
-                        resultado.append("   • Primo p: ").append(p).append(" (").append(p.bitLength()).append(" bits)\n");
-                        resultado.append("   • Primo q: ").append(q).append(" (").append(q.bitLength()).append(" bits)\n");
-                        resultado.append("   • n = p × q: ").append(n).append(" (").append(n.bitLength()).append(" bits)\n");
-                        resultado.append("   • e = ").append(e).append("\n");
-                        resultado.append("   • d = ").append(d).append(" (").append(d.bitLength()).append(" bits)\n\n");
-
-                        resultado.append("🔐 CRIPTOGRAFIA REAL PASSO A PASSO:\n");
-                        StringBuilder mensagemCriptografada = new StringBuilder();
-                        StringBuilder mensagemDescriptografada = new StringBuilder();
-
-                        for (int i = 0; i < numeros.length; i++) {
-                            BigInteger M = new BigInteger(numeros[i]);
-                            BigInteger C = M.modPow(e, n);
-                            BigInteger M_decifrado = C.modPow(d, n);
-
-                            resultado.append("   • M").append(i+1).append(" = ").append(M).append("\n");
-                            resultado.append("     C").append(i+1).append(" = ").append(M).append("^").append(e).append(" mod ").append(n).append(" = ").append(C).append("\n");
-                            resultado.append("     M").append(i+1).append("' = ").append(C).append("^").append(d).append(" mod ").append(n).append(" = ").append(M_decifrado).append(" ✓\n\n");
-
-                            // Armazenar códigos ASCII para descriptografia
-                            if (i > 0) {
-                                mensagemCriptografada.append(" ");
-                                mensagemDescriptografada.append(" ");
-                            }
-                            mensagemCriptografada.append(C);
-                            mensagemDescriptografada.append(M_decifrado);
-                        }
-
-                        resultado.append("🔒 MENSAGEM CRIPTOGRAFADA COMPLETA:\n");
-                        resultado.append("   ").append(mensagemCriptografada.toString()).append("\n\n");
-
-                        resultado.append("🔓 VERIFICAÇÃO DE DESCRIPTOGRAFIA:\n");
-                        resultado.append("   • Mensagem original: '").append(mensagem).append("'\n");
-                        resultado.append("   • Mensagem descriptografada: '").append(converterDeNumeros(mensagemDescriptografada.toString())).append("'\n");
-                        resultado.append("   • Verificação: ").append(mensagem.equals(converterDeNumeros(mensagemDescriptografada.toString())) ? "✅ CORRETO" : "❌ ERRO").append("\n\n");
-
-                        resultado.append("🔐 SEGURANÇA DA CRIPTOGRAFIA:\n");
-                        resultado.append("   • Sem a chave privada, é computacionalmente impossível\n");
-                        resultado.append("   • Mesmo com n e e, não é possível calcular d\n");
-                        resultado.append("   • A segurança depende da dificuldade de fatorar n\n");
-                        resultado.append("   • Chaves maiores = mais tempo para quebrar\n\n");
-
-                        resultado.append("⚡ LIMITAÇÕES DO RSA:\n");
-                        resultado.append("   • Lento para mensagens grandes\n");
-                        resultado.append("   • Usado principalmente para chaves simétricas\n");
-                        resultado.append("   • Vulnerável a ataques de timing\n");
-                        resultado.append("   • Requer padding seguro (PKCS#1, OAEP)\n\n");
-
-                        resultado.append("🚀 ALTERNATIVAS MODERNAS:\n");
-                        resultado.append("   • Criptografia híbrida (RSA + AES)\n");
-                        resultado.append("   • Curvas elípticas (ECC)\n");
-                        resultado.append("   • Criptografia pós-quântica\n");
-                        resultado.append("   • Lattices e reticulados\n\n");
-
-                        // Calcular tempo de execução
-                        long endTime = System.currentTimeMillis();
-                        long tempoExecucao = endTime - startTime;
-                        resultado.append("⏱️ TEMPO DE EXECUÇÃO: ").append(String.format("%.3f", tempoExecucao / 1000.0)).append(" s\n");
-                        resultado.append("⏰ TIMESTAMP: ").append(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(new Date())).append("\n");
-                        resultado.append("💡 Demonstração educacional para compreensão da criptografia RSA\n");
-
-                        pararCronometroOperacao(cronometroAtivo);
-
-                        // Usar o método padronizado salvarResultadoTemporario
-                        salvarResultadoTemporario(resultado.toString(), "demonstracao_criptografia");
-
-                    } catch (Exception e) {
-                        pararCronometroOperacao(cronometroAtivo);
-                        Log.e(TAG, "Erro na demonstração de criptografia", e);
+                        String relatorio = demo.report(action, bits, mensagem);
                         runOnUiThread(() -> {
-                            resultadoView.setText("Erro na demonstração: " + e.getMessage());
+                            if (container.isAttachedToWindow()) salvarResultadoTemporario(relatorio, action.prefix);
+                        });
+                    } catch (Exception e) {
+                        runOnUiThread(() -> {
+                            if (container.isAttachedToWindow()) resultadoView.setText("Erro: " + e.getMessage());
+                        });
+                    } finally {
+                        pararCronometroOperacao(cronometro);
+                        runOnUiThread(() -> {
+                            for (Button item : botoes) item.setEnabled(true);
+                            tamanhoRSA.setEnabled(true);
+                            inputMensagem.setEnabled(true);
                         });
                     }
-                }).start();
+                }, "security-demo").start();
+            });
+        }
 
-            } catch (Exception e) {
-                Toast.makeText(this, "Erro: " + e.getMessage(), Toast.LENGTH_SHORT).show();
-            }
-        });
-        container.addView(btnDemonstrarCriptografia);
-
-        // Botão para hash criptográfico
-        Button btnHashCriptografico = new Button(this);
-        btnHashCriptografico.setText("🔍 Demonstrar Hash Criptográfico");
-        btnHashCriptografico.setBackgroundColor(0xFFFF9800); // Laranja
-        btnHashCriptografico.setTextColor(0xFFFFFFFF);
-        btnHashCriptografico.setOnClickListener(v -> {
+        EditText tamanhoPrimos = new EditText(this);
+        tamanhoPrimos.setHint("Tamanho de referência para o par de primos");
+        tamanhoPrimos.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        tamanhoPrimos.setText("2048");
+        estilizarCampoEntrada(tamanhoPrimos);
+        container.addView(tamanhoPrimos);
+        Button primos = new Button(this);
+        primos.setText("Gerar par de primos (didático)");
+        botoes.add(primos);
+        container.addView(primos);
+        primos.setOnClickListener(v -> {
+            int bits;
             try {
-                String mensagem = inputMensagem.getText().toString();
-                if (mensagem.isEmpty()) {
-                    Toast.makeText(this, "Digite uma mensagem para gerar hash", Toast.LENGTH_SHORT).show();
-                    return;
-                }
-
-                CronometroOperacaoHandle cronometroAtivo = iniciarCronometroOperacao(
-                    resultadoView,
-                    "Hashes Criptográficos",
-                    "Caracteres: " + mensagem.length()
-                );
-                // Iniciando geração de hashes criptográficos (sem mostrar na tela do app)
-
-                new Thread(() -> {
-                    try {
-                        // Iniciar cronômetro
-                        long startTime = System.currentTimeMillis();
-
-                        StringBuilder resultado = new StringBuilder();
-                        resultado.append("🔍 HASHES CRIPTOGRÁFICOS - DEMONSTRAÇÃO EDUCACIONAL\n");
-                        resultado.append("==================================================\n\n");
-
-                        resultado.append("📝 MENSAGEM ORIGINAL:\n");
-                        resultado.append("   ").append(mensagem).append("\n\n");
-                        byte[] utf8Msg = mensagem.getBytes(StandardCharsets.UTF_8);
-                        resultado.append("📏 ENTRADA REAL PARA OS HASHES (UTF-8):\n");
-                        resultado.append("   • Caracteres (String.length): ").append(mensagem.length()).append("\n");
-                        resultado.append("   • Bytes UTF-8: ").append(utf8Msg.length).append("\n");
-                        resultado.append("   • Bits processados (8 × bytes): ").append(utf8Msg.length * 8).append("\n\n");
-
-                        resultado.append("🔢 HASHES GERADOS (sobre os bytes UTF-8 acima):\n");
-                        resultado.append("   • MD5 (128 bits): ").append(gerarMD5(mensagem)).append("\n");
-                        resultado.append("   • SHA-1 (160 bits): ").append(gerarSHA1(mensagem)).append("\n");
-                        resultado.append("   • SHA-256 (256 bits): ").append(gerarSHA256(mensagem)).append("\n");
-                        resultado.append("   • SHA-512 (512 bits): ").append(gerarSHA512(mensagem)).append("\n\n");
-
-                        resultado.append("📚 O QUE SÃO HASHES:\n");
-                        resultado.append("   • Funções matemáticas unidirecionais\n");
-                        resultado.append("   • Convertem qualquer entrada em saída de tamanho fixo\n");
-                        resultado.append("   • Impossível reverter hash para mensagem original\n");
-                        resultado.append("   • Pequena mudança na entrada = hash completamente diferente\n\n");
-
-                        resultado.append("🎯 PROPRIEDADES DOS HASHES:\n");
-                        resultado.append("   • Determinístico: mesma entrada = mesmo hash\n");
-                        resultado.append("   • Resistente a colisões: difícil encontrar duas entradas com mesmo hash\n");
-                        resultado.append("   • Resistente a pré-imagem: difícil encontrar entrada para um hash\n");
-                        resultado.append("   • Efeito avalanche: pequena mudança = hash muito diferente\n\n");
-
-                        resultado.append("🚀 APLICAÇÕES PRÁTICAS:\n");
-                        resultado.append("   • Verificação de integridade de arquivos\n");
-                        resultado.append("   • Armazenamento seguro de senhas\n");
-                        resultado.append("   • Assinatura digital de documentos\n");
-                        resultado.append("   • Blockchain e criptomoedas\n");
-                        resultado.append("   • VPNs e comunicações seguras\n\n");
-
-                        resultado.append("⚡ COMPARAÇÃO DE ALGORITMOS:\n");
-                        resultado.append("   • MD5: 128 bits - DESCONTINUADO (colisões encontradas)\n");
-                        resultado.append("   • SHA-1: 160 bits - DESCONTINUADO (ataques práticos)\n");
-                        resultado.append("   • SHA-256: 256 bits - RECOMENDADO (padrão atual)\n");
-                        resultado.append("   • SHA-512: 512 bits - ALTO NÍVEL (segurança máxima)\n\n");
-
-                        resultado.append("🔬 DEMONSTRAÇÃO DE AVALANCHE:\n");
-                        String mensagemModificada = mensagem + "!";
-                        resultado.append("   • Mensagem original: ").append(mensagem).append("\n");
-                        resultado.append("   • Hash original: ").append(gerarSHA256(mensagem)).append("\n");
-                        resultado.append("   • Mensagem modificada: ").append(mensagemModificada).append("\n");
-                        resultado.append("   • Hash modificado: ").append(gerarSHA256(mensagemModificada)).append("\n");
-                        resultado.append("   • Diferença nos caracteres hexadecimais: ").append(calcularDiferencaHash(gerarSHA256(mensagem), gerarSHA256(mensagemModificada))).append("%\n\n");
-
-                        // Calcular tempo de execução
-                        long endTime = System.currentTimeMillis();
-                        long tempoExecucao = endTime - startTime;
-                        resultado.append("⏱️ TEMPO DE EXECUÇÃO: ").append(String.format("%.3f", tempoExecucao / 1000.0)).append(" s\n");
-                        resultado.append("⏰ TIMESTAMP: ").append(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(new Date())).append("\n");
-                        resultado.append("💡 Os hashes abaixo são calculados sobre a mensagem real (UTF-8).\n");
-
-                        resultado.append("🔍 VERIFICAÇÃO DE DETERMINISMO (mesma entrada → mesmo digest):\n");
-                        resultado.append("   • MD5 (1ª/2ª/3ª): ").append(gerarMD5(mensagem)).append(" | ").append(gerarMD5(mensagem)).append(" | ").append(gerarMD5(mensagem)).append("\n");
-                        resultado.append("   • SHA-256 (1ª/2ª/3ª): ").append(gerarSHA256(mensagem)).append(" | ").append(gerarSHA256(mensagem)).append(" | ").append(gerarSHA256(mensagem)).append("\n");
-                        resultado.append("   • ✅ Determinísticos para a mesma string de entrada\n\n");
-
-                        pararCronometroOperacao(cronometroAtivo);
-                        salvarResultadoTemporario(resultado.toString(), "hashes_criptograficos");
-                    } catch (Exception e) {
-                        pararCronometroOperacao(cronometroAtivo);
-                        Log.e(TAG, "Erro na geração de hashes", e);
-                        runOnUiThread(() -> {
-                            resultadoView.setText("Erro na geração de hashes: " + e.getMessage());
-                        });
-                    }
-                }).start();
-
-            } catch (Exception e) {
-                Toast.makeText(this, "Erro: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                bits = Integer.parseInt(tamanhoPrimos.getText().toString().trim());
+            } catch (NumberFormatException ignored) {
+                tamanhoPrimos.setError("Informe um tamanho válido.");
+                return;
             }
-        });
-        container.addView(btnHashCriptografico);
-
-        // Botão para assinatura digital
-        Button btnAssinaturaDigital = new Button(this);
-        btnAssinaturaDigital.setText("✍️ Demonstrar Assinatura Digital");
-        btnAssinaturaDigital.setBackgroundColor(0xFFE91E63); // Rosa
-        btnAssinaturaDigital.setTextColor(0xFFFFFFFF);
-        btnAssinaturaDigital.setOnClickListener(v -> {
-            try {
-                String mensagem = inputMensagem.getText().toString();
-                if (mensagem.isEmpty()) {
-                    Toast.makeText(this, "Digite uma mensagem para assinar", Toast.LENGTH_SHORT).show();
-                    return;
-                }
-
-                CronometroOperacaoHandle cronometroAtivo = iniciarCronometroOperacao(
-                    resultadoView,
-                    "Assinatura Digital",
-                    "Caracteres: " + mensagem.length()
-                );
-                // Iniciando assinatura digital (sem mostrar na tela do app)
-
-                new Thread(() -> {
-                    try {
-                        // Iniciar cronômetro
-                        long startTime = System.currentTimeMillis();
-
-                        StringBuilder resultado = new StringBuilder();
-                        resultado.append("✍️ ASSINATURA DIGITAL - DEMONSTRAÇÃO REAL\n");
-                        resultado.append("=========================================\n\n");
-
-                        resultado.append("📝 MENSAGEM PARA ASSINAR:\n");
-                        resultado.append("   ").append(mensagem).append("\n\n");
-
-                        // PASSO 1: Gerar chaves RSA para assinatura (tamanho = campo "bits" acima)
-                        int bitsAss = 1024;
-                        try {
-                            bitsAss = Integer.parseInt(inputBitsRSA.getText().toString().trim());
-                        } catch (NumberFormatException ignored) {
-                            bitsAss = 1024;
-                        }
-                        if (bitsAss < 512) {
-                            bitsAss = 512;
-                        }
-                        if (bitsAss > 33000) {
-                            bitsAss = 33000;
-                        }
-                        resultado.append("🔑 PASSO 1: GERANDO CHAVES RSA PARA ASSINATURA (").append(bitsAss).append(" bits)\n");
-                        BigInteger[] pqAss = gerarPrimosPqRSA(bitsAss);
-                        BigInteger p = pqAss[0];
-                        BigInteger q = pqAss[1];
-                        BigInteger n = p.multiply(q);
-                        BigInteger phi = p.subtract(BigInteger.ONE).multiply(q.subtract(BigInteger.ONE));
-                        BigInteger e = BigInteger.valueOf(65537);
-                        BigInteger d = e.modInverse(phi);
-
-                        resultado.append("   • Chave pública: (n=").append(n).append(", e=").append(e).append(")\n");
-                        resultado.append("   • Chave privada: (n=").append(n).append(", d=").append(d).append(")\n\n");
-
-                        // PASSO 2: Calcular hash da mensagem
-                        resultado.append("🔍 PASSO 2: CALCULANDO HASH DA MENSAGEM\n");
-                        String hashMensagem = gerarSHA256(mensagem);
-                        resultado.append("   • Hash SHA-256: ").append(hashMensagem).append("\n");
-                        resultado.append("   • Tamanho do hash: ").append(hashMensagem.length()).append(" caracteres (256 bits)\n\n");
-
-                        // PASSO 3: Assinar o hash (criptografar com chave privada)
-                        resultado.append("✍️ PASSO 3: CRIANDO ASSINATURA DIGITAL\n");
-                        BigInteger hashBigInt = new BigInteger(hashMensagem, 16); // Converter hex para BigInteger
-                        BigInteger assinatura = hashBigInt.modPow(d, n); // Assinar = Criptografar com chave privada
-
-                        resultado.append("   • Hash como número: ").append(hashBigInt).append("\n");
-                        resultado.append("   • Assinatura digital: ").append(assinatura).append("\n");
-                        resultado.append("   • Tamanho da assinatura: ").append(assinatura.toString().length()).append(" dígitos\n\n");
-
-                        // PASSO 4: Verificar assinatura (descriptografar com chave pública)
-                        resultado.append("✅ PASSO 4: VERIFICANDO ASSINATURA DIGITAL\n");
-                        BigInteger hashVerificado = assinatura.modPow(e, n); // Verificar = Descriptografar com chave pública
-                        String hashVerificadoHex = hashVerificado.toString(16);
-
-                        resultado.append("   • Hash verificado: ").append(hashVerificadoHex).append("\n");
-                        resultado.append("   • Hash original: ").append(hashMensagem).append("\n");
-                        resultado.append("   • Assinatura válida: ").append(hashMensagem.equals(hashVerificadoHex) ? "✅ SIM" : "❌ NÃO").append("\n\n");
-
-                        // DEMONSTRAÇÃO: Diferentes pessoas, mesma mensagem
-                        resultado.append("👥 DEMONSTRAÇÃO: DIFERENTES PESSOAS, MESMA MENSAGEM\n");
-                        resultado.append("   • João diz: \"").append(mensagem).append("\"\n");
-                        resultado.append("   • Hash do João: ").append(gerarSHA256(mensagem)).append("\n");
-                        resultado.append("   • Maria diz: \"").append(mensagem).append("\"\n");
-                        resultado.append("   • Hash da Maria: ").append(gerarSHA256(mensagem)).append("\n");
-                        resultado.append("   • Pedro diz: \"").append(mensagem).append("\"\n");
-                        resultado.append("   • Hash do Pedro: ").append(gerarSHA256(mensagem)).append("\n");
-                        resultado.append("   • ✅ Todos os hashes são IGUAIS (correto!)\n\n");
-
-                        // DEMONSTRAÇÃO: Como a assinatura garante autenticidade
-                        resultado.append("🔐 COMO A ASSINATURA GARANTE AUTENTICIDADE:\n");
-                        resultado.append("   • Hash é público (qualquer um pode calcular)\n");
-                        resultado.append("   • MAS só quem tem a chave privada pode ASSINAR o hash\n");
-                        resultado.append("   • Verificação usa chave pública (todos podem verificar)\n");
-                        resultado.append("   • Se alguém alterar a mensagem, o hash muda\n");
-                        resultado.append("   • Se o hash muda, a assinatura fica inválida\n\n");
-
-                        // DEMONSTRAÇÃO: Tentativa de falsificação
-                        resultado.append("🚨 DEMONSTRAÇÃO: TENTATIVA DE FALSIFICAÇÃO\n");
-                        String mensagemFalsa = mensagem + " ALTERADA";
-                        String hashFalso = gerarSHA256(mensagemFalsa);
-                        resultado.append("   • Mensagem alterada: \"").append(mensagemFalsa).append("\"\n");
-                        resultado.append("   • Hash da mensagem alterada: ").append(hashFalso).append("\n");
-                        resultado.append("   • Hash original: ").append(hashMensagem).append("\n");
-                        resultado.append("   • Hashes são iguais: ").append(hashMensagem.equals(hashFalso) ? "SIM" : "❌ NÃO").append("\n");
-                        resultado.append("   • Resultado: ").append(hashMensagem.equals(hashFalso) ? "Falsificação bem-sucedida" : "✅ Falsificação DETECTADA!").append("\n\n");
-
-                        resultado.append("📚 CONCLUSÃO EDUCACIONAL:\n");
-                        resultado.append("   • Hash SEMPRE igual para mesma mensagem = ✅ CORRETO\n");
-                        resultado.append("   • Bits RSA NÃO afetam o hash = ✅ CORRETO\n");
-                        resultado.append("   • Privacidade vem da CHAVE PRIVADA, não do hash\n");
-                        resultado.append("   • Assinatura digital = Hash + Criptografia RSA\n");
-                        resultado.append("   • Integridade + Autenticidade + Não-repúdio\n\n");
-
-                        // Calcular tempo de execução
-                        long endTime = System.currentTimeMillis();
-                        long tempoExecucao = endTime - startTime;
-                        resultado.append("⏱️ TEMPO DE EXECUÇÃO: ").append(String.format("%.3f", tempoExecucao / 1000.0)).append(" s\n");
-                        resultado.append("⏰ TIMESTAMP: ").append(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(new Date())).append("\n");
-                        resultado.append("💡 Demonstração educacional de assinatura digital\n");
-
-                        pararCronometroOperacao(cronometroAtivo);
-
-                        // Usar o método padronizado salvarResultadoTemporario
-                        salvarResultadoTemporario(resultado.toString(), "assinatura_digital");
-
-                    } catch (Exception e) {
-                        pararCronometroOperacao(cronometroAtivo);
-                        Log.e(TAG, "Erro na assinatura digital", e);
-                        runOnUiThread(() -> {
-                            resultadoView.setText("Erro na assinatura digital: " + e.getMessage());
-                        });
-                    }
-                }).start();
-
-            } catch (Exception e) {
-                Toast.makeText(this, "Erro: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+            if (bits < 512 || bits > 33000) {
+                tamanhoPrimos.setError("Use de 512 a 33000 bits.");
+                return;
             }
+            Runnable gerar = () -> {
+                for (Button item : botoes) item.setEnabled(false);
+                iniciarGeracaoParDidatico(bits, container, () -> {
+                    for (Button item : botoes) item.setEnabled(true);
+                });
+            };
+            if (rsaChaveImplicaPrimos8192BitsOuMais(bits)) mostrarDialogoEscolhaRsaUltra(bits, gerar);
+            else gerar.run();
         });
-        container.addView(btnAssinaturaDigital);
 
         // Status em tempo real (cronômetro, bits, etc.) — mesmo fluxo de rolagem, tela inteira
         if (resultadoView != null) {
@@ -13769,122 +12641,4 @@ public class MainActivity extends AppCompatActivity {
         return buscaSequencialAtiva;
     }
 
-    // Métodos auxiliares para Segurança Digital
-
-    private String getNivelSeguranca(int bits) {
-        if (bits < 512) return "Muito baixo (inseguro)";
-        if (bits < 1024) return "Baixo (descontinuado)";
-        if (bits < 2048) return "Médio (mínimo recomendado)";
-        if (bits < 3072) return "Alto (recomendado)";
-        if (bits < 4096) return "Muito alto (segurança máxima)";
-        return "Extremo (longo prazo)";
-    }
-
-    private String getTempoQuebra(int bits) {
-        if (bits < 512) return "Minutos (inseguro)";
-        if (bits < 1024) return "Dias a semanas";
-        if (bits < 2048) return "Anos a décadas";
-        if (bits < 3072) return "Séculos";
-        if (bits < 4096) return "Milênios";
-        return "Tempo geológico";
-    }
-
-    private String converterParaNumeros(String mensagem) {
-        StringBuilder resultado = new StringBuilder();
-        for (char c : mensagem.toCharArray()) {
-            resultado.append((int) c).append(" ");
-        }
-        return resultado.toString().trim();
-    }
-
-    private String gerarMD5(String input) {
-        try {
-            java.security.MessageDigest md = java.security.MessageDigest.getInstance("MD5");
-            byte[] hashBytes = md.digest(input.getBytes("UTF-8"));
-            StringBuilder hexString = new StringBuilder();
-            for (byte b : hashBytes) {
-                String hex = Integer.toHexString(0xff & b);
-                if (hex.length() == 1) hexString.append('0');
-                hexString.append(hex);
-            }
-            return hexString.toString();
-        } catch (Exception e) {
-            return "Erro: " + e.getMessage();
-        }
-    }
-
-    private String gerarSHA1(String input) {
-        try {
-            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-1");
-            byte[] hashBytes = md.digest(input.getBytes("UTF-8"));
-            StringBuilder hexString = new StringBuilder();
-            for (byte b : hashBytes) {
-                String hex = Integer.toHexString(0xff & b);
-                if (hex.length() == 1) hexString.append('0');
-                hexString.append(hex);
-            }
-            return hexString.toString();
-        } catch (Exception e) {
-            return "Erro: " + e.getMessage();
-        }
-    }
-
-    private String gerarSHA256(String input) {
-        try {
-            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
-            byte[] hashBytes = md.digest(input.getBytes("UTF-8"));
-            StringBuilder hexString = new StringBuilder();
-            for (byte b : hashBytes) {
-                String hex = Integer.toHexString(0xff & b);
-                if (hex.length() == 1) hexString.append('0');
-                hexString.append(hex);
-            }
-            return hexString.toString();
-        } catch (Exception e) {
-            return "Erro: " + e.getMessage();
-        }
-    }
-
-    private String gerarSHA512(String input) {
-        try {
-            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-512");
-            byte[] hashBytes = md.digest(input.getBytes("UTF-8"));
-            StringBuilder hexString = new StringBuilder();
-            for (byte b : hashBytes) {
-                String hex = Integer.toHexString(0xff & b);
-                if (hex.length() == 1) hexString.append('0');
-                hexString.append(hex);
-            }
-            return hexString.toString();
-        } catch (Exception e) {
-            return "Erro: " + e.getMessage();
-        }
-    }
-
-    private int calcularDiferencaHash(String hash1, String hash2) {
-        if (hash1.length() != hash2.length()) return 100;
-
-        int diferencas = 0;
-        for (int i = 0; i < hash1.length(); i++) {
-            if (hash1.charAt(i) != hash2.charAt(i)) {
-                diferencas++;
-            }
-        }
-
-        return (diferencas * 100) / hash1.length();
-    }
-
-    private String converterDeNumeros(String numeros) {
-        StringBuilder resultado = new StringBuilder();
-        String[] valores = numeros.split(" ");
-        for (String valor : valores) {
-            try {
-                int codigo = Integer.parseInt(valor.trim());
-                resultado.append((char) codigo);
-            } catch (NumberFormatException e) {
-                resultado.append("?");
-            }
-        }
-        return resultado.toString();
-    }
 }

@@ -30,9 +30,10 @@
     ["Contexto breve","<p>Todos os perfeitos <strong>pares</strong> conhecidos seguem a forma ligada a <strong>primos de Mersenne</strong>; não se conhece hoje um perfeito <strong>ímpar</strong> — problema ainda em aberto. O card ajuda a sentir o tamanho e a raridade desses objetos.</p>"]
   ],
   "Segurança Digital": [
-    ["O que este card representa","<p>É a área do app dedicada a <strong>ideias de criptografia</strong> usando números grandes: chaves públicas/privadas no estilo <strong>RSA</strong>, <strong>funções de resumo (hash)</strong> e <strong>assinatura digital</strong> em linguagem de exemplo — para <strong>aprender o fluxo</strong>, não para substituir um produto bancário.</p>"],
-    ["Como usar com bom senso","<p>Gerar chaves e ver mensagens “de exemplo” ajuda a ver <strong>por que primos grandes entram na história</strong>. Trate sempre como <strong>demonstração didática</strong>; chaves reais exigem software e normas específicas fora do escopo de um app educativo.</p>"],
-    ["O que você leva daqui","<p>Intuição sobre <strong>por que multiplicar dois primos é fácil</strong> e <strong>fatorar o produto é difícil</strong> quando os números são enormes — ideia central por trás de muita segurança na internet.</p>"]
+    ["Gerar chaves RSA","<p>O exemplo público mostra p, q, n, φ(n), e e d. O par real, temporário, é criado separadamente: só a parte pública aparece no relatório da chave de cifra. A assinatura usa outro par.</p>"],
+    ["Cifrar e decifrar texto","<p>Compare o texto original, a cifra em Base64 e o texto recuperado. Textos curtos usam RSA-OAEP com SHA-256. Para textos que passam do limite, AES-256-GCM protege a mensagem e RSA-OAEP protege a chave AES. Use textos de exemplo: os relatórios mostram as mensagens digitadas.</p>"],
+    ["Gerar hashes","<p>Um hash é um resumo, não uma cifra reversível. O exemplo acrescenta ! ao texto e conta quantos dos 256 bits mudaram no SHA-256. MD5 e SHA-1 aparecem apenas para comparação histórica.</p>"],
+    ["Assinar e verificar","<p>RSA-PSS com SHA-256 assina com a chave privada. A mesma assinatura é verificada com a chave pública, primeiro com o texto original e depois com o texto alterado. Assinar não esconde a mensagem.</p>"]
   ],
   "Teste de Primalidade": [
     ["O que este card faz","<p>Você digita um <strong>número inteiro</strong> ou uma <strong>expressão</strong> (por exemplo, somas, produtos, potências com ^) e o app <strong>calcula o valor</strong> e responde se é <strong>primo ou composto</strong>, com fatoração quando isso é viável para o tamanho do número.</p><div class='exemplo'><strong>Primo:</strong> só divide por 1 e por si. <strong>Composto:</strong> tem outros divisores. O 1 é tratado como caso especial na matemática escolar.</div>"],
@@ -51,9 +52,9 @@
     ["O que treina","<p>Além de diversão, o jogo cria intuição sobre paridade, divisibilidade, compostos óbvios e primos pequenos, sem transformar a experiência em uma aula formal.</p>"]
   ],
   "Corrida Prima": [
-    ["Ideia do jogo","<p>Desvie dos compostos ou destrua-os com um disparo. Bata nos primos para pontuar: se você atirar neles, eles se perdem. Os carros compostos com marca laranja vêm na contramão, mudam de faixa e podem disparar. Bater num composto ou receber um tiro encerra a corrida. A distância não pontua.</p>"],
-    ["Como jogar","<p>Você começa de moto. Arraste com <strong>um dedo</strong> para manobrar e use <strong>dois dedos</strong> para atirar. Complete os <strong>40 segundos</strong> e alcance a meta da fase para avançar. Mesmo após atingir a meta, você pode continuar jogando para melhorar o recorde. Use <strong>Fases</strong> para rejogar.</p>"],
-    ["O que treina","<p>Reconhecer números primos rapidamente ajuda a planejar a próxima troca de faixa.</p>"]
+    ["Ideia do jogo","<p>Dirija do ponto de vista do motorista e dispute a chegada com outros três carros. Primos grandes são pintados no asfalto. As esferas flutuantes contêm primos pequenos e dão um turbo curto ao serem recolhidas.</p>"],
+    ["Como jogar","<p>Arraste na horizontal para virar. Use os pedais de <strong>freio</strong> e <strong>aceleração</strong> para controlar a velocidade e evitar sair da pista. A linha de chegada encerra a corrida, registra o tempo e libera a pista seguinte. Volte às pistas anteriores para bater seu recorde.</p>"],
+    ["O que treina","<p>Os números na pista mostram primos de vários tamanhos. Não é preciso resolver cálculos para correr.</p>"]
   ],
   "Resgate Espacial": [
     ["Missão: Defesa da Terra","<p>Uma frota tomou as estações que protegem as comunicações da Terra. Você começa na estação M1 e abre, uma por uma, as rotas até a defesa final em M51. Os chefes representam primos de Mersenne, números da forma <strong>2<sup>p</sup> − 1</strong>. Nos maiores, ∞ indica que só mostramos os três primeiros algarismos, não que o número seja infinito.</p><p>Fora do jogo, primos grandes ajudam a proteger comunicações em sistemas como o RSA. Os primos de Mersenne são uma classe especial, não as chaves que o RSA usa por padrão. Nem toda criptografia depende do mesmo tipo de problema matemático.</p>"],

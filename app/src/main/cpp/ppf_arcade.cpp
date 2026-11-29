@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <limits>
 #include <random>
 
@@ -156,6 +157,115 @@ int ppf_arcade_flight_zone(int stage, bool approach) {
     return approach ? (base + 1 + stage % 3) % 4 : base;
 }
 
+namespace {
+double drive_clamp(double v, double low, double high) {
+    return std::min(high, std::max(low, v));
+}
+}
+
+PPFDriveRace ppf_drive_start(int stage) {
+    PPFDriveRace race{};
+    race.stage = std::min(PPF_DRIVE_STAGES - 1, std::max(0, stage));
+    return race;
+}
+
+double ppf_drive_length(int stage) {
+    return 1850 + ppf_drive_start(stage).stage * 340;
+}
+
+double ppf_drive_curve(int stage, double distance) {
+    const double shift = ppf_drive_start(stage).stage * 0.71;
+    return 0.53 * std::sin(distance / 205 + shift) + 0.31 * std::sin(distance / 94 - shift);
+}
+
+PPFDriveMarker ppf_drive_marker(int stage, int index, bool bonus) {
+    if (index < 0 || index > 100) return {};
+    stage = ppf_drive_start(stage).stage;
+    const int small[] = {2, 3, 5, 7, 11, 13, 17, 19, 23, 29};
+    const int large[] = {101, 997, 7919, 104729, 1299709, 15485863, 32452843, 49979687};
+    const double lanes[] = {-0.62, 0, 0.62};
+    const double distance = bonus ? 135 + index * 126 : 92 + index * 194;
+    if (distance >= ppf_drive_length(stage) - 32) return {};
+    return {distance, bonus ? lanes[(index * 7 + stage) % 3] : 0,
+            bonus ? small[(index * 3 + stage) % 10] : large[(index + stage * 2) % 8]};
+}
+
+PPFDriveMarker ppf_drive_rival(const PPFDriveRace* race, int index) {
+    if (!race || index < 0 || index >= PPF_DRIVE_RIVALS) return {};
+    const double t = race->elapsed;
+    const double pace = 36 + index * 2.4 + race->stage * 1.7;
+    const double distance = 19 + index * 12 + pace * (t - 2.25 * (1 - std::exp(-t / 2.25)))
+        + 11 * std::sin(t / 4.3 + index) - 11 * std::sin(index);
+    const double lateral = -0.58 + index * 0.58 + 0.12 * std::sin(t / 2.8 + index * 2);
+    return {distance, lateral, 0};
+}
+
+int ppf_drive_place(const PPFDriveRace* race) {
+    if (!race) return 0;
+    int place = 1;
+    for (int i = 0; i < PPF_DRIVE_RIVALS; i++)
+        if (ppf_drive_rival(race, i).distance > race->distance) place++;
+    return place;
+}
+
+PPFDriveProjection ppf_drive_project(const PPFDriveRace* race, double ahead, double lateral) {
+    if (!race) return {};
+    const double z = std::max(0.0, ahead);
+    const double scale = 12 / (z + 12);
+    const double bend = ppf_drive_curve(race->stage, race->distance + z)
+        - ppf_drive_curve(race->stage, race->distance);
+    return {0.5 + bend * (1 - scale) * 0.42 + (lateral - race->lateral) * 0.70 * scale,
+            0.34 + 0.64 * scale, scale};
+}
+void ppf_drive_step(PPFDriveRace* race, double steer, double pedal, double seconds) {
+    if (!race || race->finished) return;
+    const double dt = drive_clamp(seconds, 0, 0.05);
+    if (dt <= 0) return;
+    const double oldDistance = race->distance;
+    const double oldElapsed = race->elapsed;
+    race->turn += (drive_clamp(steer, -1, 1) - race->turn) * (1 - std::exp(-dt * 8));
+    race->boost = std::max(0.0, race->boost - dt);
+    race->impact = std::max(0.0, race->impact - dt);
+    const bool offRoad = std::abs(race->lateral) > 1.02;
+    const double target = offRoad ? 24 : pedal < -0.5 ? 11 : race->boost > 0 ? 72 : pedal > 0.5 ? 58 : 46;
+    const double rate = target > race->speed ? (race->boost > 0 ? 17 : 10) : (offRoad || pedal < -0.5 ? 25 : 7);
+    race->speed += drive_clamp(target - race->speed, -rate * dt, rate * dt);
+    const double turnGrip = race->speed / (race->speed + 19);
+    const double bend = ppf_drive_curve(race->stage, oldDistance + 24) - ppf_drive_curve(race->stage, oldDistance);
+    race->lateral = drive_clamp(race->lateral + (race->turn * 2.05 - bend * 1.6) * turnGrip * dt, -1.43, 1.43);
+    race->distance = std::min(ppf_drive_length(race->stage), oldDistance + race->speed * dt);
+    race->elapsed += dt;
+
+    auto marker = ppf_drive_marker(race->stage, race->nextPickup, true);
+    if (marker.prime && oldDistance <= marker.distance && race->distance >= marker.distance - 3
+        && std::abs(race->lateral - marker.lateral) <= 0.27) {
+        race->collected++;
+        race->lastPrime = marker.prime;
+        race->boost = 2.0 + marker.prime * 0.025;
+        race->nextPickup++;
+    } else if (marker.prime && race->distance > marker.distance) {
+        race->nextPickup++;
+    }
+    if (race->impact == 0) {
+        PPFDriveRace prior = *race;
+        prior.elapsed = oldElapsed;
+        for (int i = 0; i < PPF_DRIVE_RIVALS; i++) {
+            const auto rival = ppf_drive_rival(race, i);
+            const double previousGap = ppf_drive_rival(&prior, i).distance - oldDistance;
+            const double gap = rival.distance - race->distance;
+            if ((std::abs(gap) < 4.2 || previousGap * gap < 0)
+                && std::abs(rival.lateral - race->lateral) < 0.26) {
+                race->speed *= 0.56;
+                race->boost = 0;
+                race->impact = 0.9;
+                race->lateral = drive_clamp(race->lateral + (race->lateral <= rival.lateral ? -0.18 : 0.18), -1.43, 1.43);
+                break;
+            }
+        }
+    }
+    race->finished = race->distance >= ppf_drive_length(race->stage);
+}
+
 int ppf_arcade_add_score(int score, int points) {
     score = std::max(0, score);
     if (points <= 0) return score;
@@ -195,41 +305,6 @@ PPFArcadeSpawn ppf_arcade_spawn(bool flight, int score, uint32_t seed, int previ
     return {number, prime, 0, delay, draw(0, 2)};
 }
 
-double ppf_arcade_runner_speed(int score) {
-    return 220 + std::min(135.0, std::max(0, score) * 0.46);
-}
-
-double ppf_arcade_road_drive_speed(int score, double throttle, double speed, double seconds) {
-    const double cruise = ppf_arcade_runner_speed(score);
-    const double target = cruise * (0.74 + std::min(1.0, std::max(0.0, throttle)) * 0.49);
-    const double dt = std::min(0.1, std::max(0.0, seconds));
-    const double current = speed > 0 ? speed : cruise * 0.58;
-    return current + std::min(dt * 180, std::max(-dt * 245, target - current));
-}
-
-bool ppf_arcade_road_hit(double previous_x, double previous_y, double x, double y,
-                         double target_x, double target_y, double height) {
-    if (height <= 0) return false;
-    double enter = 0, leave = 1;
-    // Intersect the relative movement during this frame with the obstacle box.
-    const auto clip = [&](double start, double end, double radius) {
-        const double delta = end - start;
-        if (delta == 0) return start > -radius && start < radius;
-        const double a = (-radius - start) / delta;
-        const double b = (radius - start) / delta;
-        enter = std::max(enter, std::min(a, b));
-        leave = std::min(leave, std::max(a, b));
-        return enter < leave;
-    };
-    return clip(previous_x - target_x, x - target_x, 38)
-        && clip(previous_y - target_y, y - target_y, std::min(26.0, height * 0.05));
-}
-
-double ppf_arcade_jump_height(double seconds) {
-    if (!(seconds >= 0 && seconds < 2.0 * 850.0 / 1850.0)) return 0;
-    return seconds * (850.0 - 925.0 * seconds);
-}
-
 bool ppf_arcade_collides(int first, double x1, double y1, int second, double x2, double y2) {
     if (first < PPF_ARCADE_RUNNER || first > PPF_ARCADE_SHOT ||
         second < PPF_ARCADE_RUNNER || second > PPF_ARCADE_SHOT) return false;
@@ -237,11 +312,6 @@ bool ppf_arcade_collides(int first, double x1, double y1, int second, double x2,
     const auto b = collision_boxes[second];
     return x1 + a.left < x2 + b.right && x2 + b.left < x1 + a.right
         && y1 + a.bottom < y2 + b.top && y2 + b.bottom < y1 + a.top;
-}
-
-bool ppf_arcade_runner_passed(double obstacle_x) {
-    return obstacle_x + collision_boxes[PPF_ARCADE_RUNNER_NUMBER].right
-        <= rules.runner_x + collision_boxes[PPF_ARCADE_RUNNER].left;
 }
 
 int ppf_arcade_flight_contact(bool prime, bool shield, bool invulnerable) {
