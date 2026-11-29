@@ -208,6 +208,14 @@ double ppf_drive_length(int stage) {
     return 1850 + drive_stage(stage) * 340;
 }
 
+double ppf_drive_sign_ahead(int stage, double distance, double metres) {
+    const double lap = ppf_drive_length(stage);
+    if (!(metres > 4 && metres < lap)) return 0;
+    const double delta = metres - std::fmod(std::max(0.0, distance), lap);
+    const double ahead = delta >= 4 ? delta : delta + lap;
+    return ahead <= 245 ? ahead : 0;
+}
+
 double ppf_drive_curve(int stage, double distance) {
     stage = drive_stage(stage);
     const double shift = stage * 0.71;

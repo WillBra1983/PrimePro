@@ -126,6 +126,7 @@ double ppf_drive_tilt(double horizontal_gravity, double neutral_gravity);
 double ppf_drive_length(int stage);
 double ppf_drive_curve(int stage, double distance);
 double ppf_drive_shore(int stage, double distance);
+double ppf_drive_sign_ahead(int stage, double distance, double metres);
 PPFDriveMarker ppf_drive_marker(int stage, int index, bool bonus);
 int ppf_drive_bonus_part(int stage, int index);
 PPFDriveGlyph ppf_drive_glyph(PPFDriveMarker road_number, int index);

@@ -69,6 +69,9 @@ jobs:
             shared/arcade/rival-{0,1,2,3}.png \
             shared/arcade/{flight-cockpit,flight-commander,flight-enemy,race-driver}.png \
             shared/arcade/garage.json \
+            shared/arcade/sponsors.json \
+            shared/arcade/big-master-{logo,fachada}.jpg \
+            shared/arcade/venue-{0,1,2,3,4,5}.jpg \
             shared/arcade/track-{0,1,2,3}.jpg \
             shared/arcade/road-tree.png \
             shared/arcade/earth.png \

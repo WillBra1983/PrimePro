@@ -2,6 +2,8 @@ package com.primeprofast.app;
 
 import android.app.AlertDialog;
 import android.content.Context;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -18,6 +20,7 @@ import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
 import android.os.Build;
 import android.os.SystemClock;
+import android.net.Uri;
 import android.view.MotionEvent;
 import android.view.ContextThemeWrapper;
 import android.view.Gravity;
@@ -36,6 +39,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Spinner;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.core.graphics.Insets;
 import androidx.core.view.WindowInsetsCompat;
@@ -62,6 +66,7 @@ final class PrimeCockpitView extends View implements SensorEventListener {
     private static native int gateGear(double[] handle);
     static native double tilt(double horizontal, double neutral);
     private static native int project(double[] race, float[] road, double[] actors);
+    private static native boolean projectFeature(double[] race, double metres, double lateral, float[] point);
 
     private static final String[] TRACKS = {"Costa Azul", "Curva da Serra", "Vale do Cedro",
         "Mirante do Sol", "Travessia da Costa", "Circuito da Montanha"};
@@ -75,18 +80,22 @@ final class PrimeCockpitView extends View implements SensorEventListener {
     private final Path path = new Path();
     private final float[] road = new float[ROWS * 4];
     private final double[] actors = new double[32 * 5];
+    private final float[] signPoint = new float[3];
+    private final RectF signPlate = new RectF();
     private final RectF powerBox = new RectF(), modeBox = new RectF(), centerBox = new RectF();
     private final RectF clutchBox = new RectF(), gateBox = new RectF();
     private final double[] gate = new double[2];
     private FrameLayout sceneHost;
     private Button menuButton;
     private ScrollView menu;
+    private FrameLayout flyover;
     private Runnable exitRace;
     private Runnable closeGarage;
     private Insets safe = Insets.NONE;
     private final SensorManager sensors;
     private final Sensor motion;
     private final SharedPreferences records;
+    private final RaceSponsors sponsors;
     private final Bitmap[] scenery;
     private final Bitmap[] rivalArt = new Bitmap[4];
     private final JSONArray cars, catalog;
@@ -107,6 +116,7 @@ final class PrimeCockpitView extends View implements SensorEventListener {
         motion = preferred != null || sensors == null ? preferred : sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
         useTilt = motion != null;
         records = context.getSharedPreferences("prime_cockpit", Context.MODE_PRIVATE);
+        sponsors = new RaceSponsors(context);
         JSONObject garage = garageCatalog();
         cars = garage.optJSONArray("cars");
         catalog = garage.optJSONArray("parts");
@@ -168,6 +178,11 @@ final class PrimeCockpitView extends View implements SensorEventListener {
     boolean menuAberto() { return menu != null; }
 
     boolean voltarDaGaragem() {
+        if (flyover != null) {
+            finishFlyover();
+            mostrarPistas();
+            return true;
+        }
         if (closeGarage == null) return false;
         closeGarage.run();
         return true;
@@ -239,12 +254,22 @@ final class PrimeCockpitView extends View implements SensorEventListener {
             official = mode.getSelectedItemPosition() == 1;
             reset(track.getSelectedItemPosition());
             fecharMenu();
+            showFlyover();
         });
         if (cars != null && cars.length() == 3 && catalog != null && catalog.length() == 8)
             menuAction(actions, "Garagem", () -> mostrarGaragem(refresh));
         menuAction(actions, "Retomar", this::fecharMenu);
         menuAction(actions, "Sair", exitRace);
         form.addView(actions, 1);
+        if (!sponsors.sponsors().isEmpty()) {
+            LinearLayout sponsorActions = new LinearLayout(theme);
+            Button directory = new Button(theme);
+            directory.setAllCaps(false);
+            directory.setText("Patrocinadores");
+            directory.setOnClickListener(v -> showSponsors());
+            sponsorActions.addView(directory);
+            form.addView(sponsorActions, 2);
+        }
         menuButton.setVisibility(GONE);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         attachMenu(menuPage(form));
@@ -257,6 +282,105 @@ final class PrimeCockpitView extends View implements SensorEventListener {
         page.setClickable(true);
         page.addView(form);
         return page;
+    }
+
+    private void showFlyover() {
+        RaceSponsors.Track info = sponsors.track(stage);
+        if (info == null || sceneHost == null) return;
+        Bitmap photo = load(info.asset);
+        if (photo == null) return;
+        FrameLayout intro = new FrameLayout(getContext());
+        intro.setClickable(true);
+        RaceFlyoverView view = new RaceFlyoverView(getContext(), photo, TRACKS[stage], info);
+        intro.addView(view, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        Button skip = new Button(new ContextThemeWrapper(getContext(), android.R.style.Theme_Material));
+        skip.setAllCaps(false);
+        skip.setText("Pular");
+        skip.setOnClickListener(v -> finishFlyover());
+        FrameLayout.LayoutParams corner = new FrameLayout.LayoutParams((int) dp(88), (int) dp(48), Gravity.BOTTOM | Gravity.RIGHT);
+        corner.rightMargin = safe.right + (int) dp(14);
+        corner.bottomMargin = safe.bottom + (int) dp(10);
+        intro.addView(skip, corner);
+        flyover = intro;
+        menuButton.setVisibility(GONE);
+        setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        sceneHost.addView(intro, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        intro.postDelayed(() -> { if (flyover == intro) finishFlyover(); }, view.duration());
+    }
+
+    private void finishFlyover() {
+        if (flyover == null) return;
+        sceneHost.removeView(flyover);
+        flyover = null;
+        menuButton.setVisibility(VISIBLE);
+        setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+    }
+
+    private void showSponsors() {
+        ScrollView setup = menu;
+        if (setup == null) return;
+        sceneHost.removeView(setup);
+        Context theme = setup.getContext();
+        LinearLayout page = new LinearLayout(theme);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setPadding((int) dp(24), (int) dp(16), (int) dp(24), (int) dp(20));
+        TextView heading = new TextView(theme);
+        heading.setText("Patrocinadores");
+        heading.setTextSize(24);
+        heading.setTypeface(Typeface.DEFAULT_BOLD);
+        page.addView(heading);
+        Button back = new Button(theme);
+        back.setAllCaps(false);
+        back.setText("Voltar");
+        back.setOnClickListener(v -> voltarDaGaragem());
+        page.addView(back, new LinearLayout.LayoutParams((int) dp(96), (int) dp(48)));
+        for (RaceSponsors.Sponsor sponsor : sponsors.sponsors()) {
+            TextView entry = new TextView(theme);
+            entry.setText(sponsor.name + (sponsor.demo ? "\nDemonstração" : ""));
+            entry.setTextSize(17);
+            entry.setPadding(0, (int) dp(14), 0, 0);
+            page.addView(entry);
+            LinearLayout actions = new LinearLayout(theme);
+            if (sponsor.site != null) addSponsorLink(actions, "Abrir site", sponsor.site);
+            if (sponsor.contact != null) addSponsorLink(actions, "Contato", sponsor.contact);
+            page.addView(actions);
+            addSponsorImage(page, sponsor.logo, 220, null);
+            addSponsorImage(page, sponsor.facade(getContext()), 520, "Fachada da " + sponsor.name);
+        }
+        closeGarage = () -> {
+            sceneHost.removeView(menu);
+            closeGarage = null;
+            attachMenu(setup);
+        };
+        attachMenu(menuPage(page));
+    }
+
+    private void addSponsorLink(LinearLayout parent, String label, Uri link) {
+        Button button = new Button(parent.getContext());
+        button.setAllCaps(false);
+        button.setText(label);
+        button.setOnClickListener(v -> {
+            try { getContext().startActivity(new Intent(Intent.ACTION_VIEW, link)); }
+            catch (ActivityNotFoundException unavailable) {
+                Toast.makeText(getContext(), "Nenhum navegador disponível", Toast.LENGTH_SHORT).show();
+            }
+        });
+        parent.addView(button, new LinearLayout.LayoutParams((int) dp(132), (int) dp(48)));
+    }
+
+    private void addSponsorImage(LinearLayout parent, Bitmap image, int maxWidth, String description) {
+        if (image == null) return;
+        int available = getWidth() - safe.left - safe.right - (int) dp(48);
+        int width = Math.max(1, Math.min((int) dp(maxWidth), available > 0 ? available : (int) dp(maxWidth)));
+        int height = Math.max(1, Math.round(width * image.getHeight() / (float) image.getWidth()));
+        ImageView preview = new ImageView(parent.getContext());
+        preview.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        preview.setImageBitmap(image);
+        if (description == null) preview.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        else preview.setContentDescription(description);
+        LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(width, height);
+        layout.topMargin = (int) dp(10);
+        parent.addView(preview, layout);
     }
 
     private void attachMenu(ScrollView page) {
@@ -584,6 +708,7 @@ final class PrimeCockpitView extends View implements SensorEventListener {
         lastFrame = now;
         int count = project(race, road, actors);
         drawCourse(canvas, w, h);
+        drawSponsorSigns(canvas, w, h);
         for (int i = 0; i < count; i++) drawActor(canvas, i * 5, w, h, now);
         drawDashboard(canvas, w, h, now);
         if (racing) postInvalidateOnAnimation();
@@ -656,6 +781,28 @@ final class PrimeCockpitView extends View implements SensorEventListener {
                 paint.setColor(Color.WHITE);
                 c.drawBitmap(tree, null, new RectF(x - size * .43f, y2 - size * .95f, x + size * .57f, y2 + size * .05f), paint);
             }
+        }
+    }
+
+    private void drawSponsorSigns(Canvas c, int w, int h) {
+        RaceSponsors.Track track = sponsors.track(stage);
+        if (track == null) return;
+        float span = Math.min(w, h * 1.65f);
+        for (RaceSponsors.Placement placement : track.placements) {
+            if (!projectFeature(race, placement.metres, placement.lateral(), signPoint)) continue;
+            float x = w / 2f + (signPoint[0] - .5f) * span, y = signPoint[1] * h;
+            float size = signPoint[2] * span;
+            if (size < 17) continue;
+            float half = size * (placement.gantry() ? .79f : .33f);
+            float top = y - size * (placement.gantry() ? .60f : .32f);
+            float bottom = top + size * (placement.gantry() ? .17f : .19f);
+            paint.setColor(0xFF8C9591);
+            float support = Math.max(1, size * .017f);
+            float left = x - half * .94f, right = x + half * .94f;
+            c.drawRect(left - support, bottom, left + support, y, paint);
+            c.drawRect(right - support, bottom, right + support, y, paint);
+            signPlate.set(x - half, top, x + half, bottom);
+            RaceFlyoverView.plate(c, paint, signPlate, placement.sponsor);
         }
     }
 

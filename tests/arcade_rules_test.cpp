@@ -113,6 +113,21 @@ static void test_road_rewards() {
     }
 }
 
+static void test_sponsor_projection() {
+    auto race = ppf_drive_start(0, 1, false);
+    assert(ppf_drive_sign_ahead(0, 0, 164) == 164);
+    assert(ppf_drive_sign_ahead(0, 100, 164) == 64);
+    assert(ppf_drive_sign_ahead(0, 162, 164) == 0);
+    assert(ppf_drive_sign_ahead(0, 280, 164) == 0);
+    const double cycle = ppf_drive_length(0);
+    assert(ppf_drive_sign_ahead(0, cycle + 100, 164) == 64);
+    assert(ppf_drive_sign_ahead(0, 0, cycle) == 0);
+    const auto centre = ppf_drive_project(&race, 100, 0);
+    const auto left = ppf_drive_project(&race, 100, -1.36);
+    const auto right = ppf_drive_project(&race, 100, 1.36);
+    assert(left.x < centre.x && right.x > centre.x);
+}
+
 static void test_coastal_scenery() {
     for (int stage = 0; stage < PPF_DRIVE_STAGES; ++stage) {
         const double length = ppf_drive_length(stage);
@@ -310,6 +325,7 @@ static void test_grid_and_garage() {
 int main() {
     test_cockpit();
     test_road_rewards();
+    test_sponsor_projection();
     test_coastal_scenery();
     test_race_controls();
     test_timed_racing();

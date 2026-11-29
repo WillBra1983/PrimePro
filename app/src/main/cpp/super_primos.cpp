@@ -161,6 +161,18 @@ Java_com_primeprofast_app_PrimeCockpitView_project(JNIEnv* env, jclass, jdoubleA
     return count;
 }
 
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_primeprofast_app_PrimeCockpitView_projectFeature(JNIEnv* env, jclass, jdoubleArray values,
+                                                          jdouble metres, jdouble lateral, jfloatArray point) {
+    const auto race = load_drive(env, values);
+    const auto ahead = ppf_drive_sign_ahead(race.stage, race.distance, metres);
+    if (ahead == 0) return JNI_FALSE;
+    const auto p = ppf_drive_project(&race, ahead, lateral);
+    const jfloat result[] = {static_cast<jfloat>(p.x), static_cast<jfloat>(p.y), static_cast<jfloat>(p.scale)};
+    env->SetFloatArrayRegion(point, 0, 3, result);
+    return JNI_TRUE;
+}
+
 #include <string>
 
 extern "C" JNIEXPORT jint JNICALL

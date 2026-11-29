@@ -7,6 +7,166 @@ private let cockpitTracks = ["Costa Azul", "Curva da Serra", "Vale do Cedro", "M
 private let cockpitTerrain = ["Litoral · Leve", "Serra · Difícil", "Vale · Leve",
                               "Mirante · Média", "Enseadas · Média", "Montanha · Difícil"]
 
+private struct RaceSponsorCatalog: Decodable {
+    struct LogoCrop: Decodable {
+        let x, y, width, height: Double
+    }
+
+    struct Sponsor: Decodable, Identifiable {
+        let id: String
+        let name, mark: String
+        let tagline: String?
+        let demo: Bool
+        let site, contact: String?
+        let logo, facade: String?
+        let logoCrop: LogoCrop?
+
+        var siteLink: URL? { https(site) }
+        var contactLink: URL? { https(contact) }
+        var logoImage: UIImage? { RaceSponsorCatalog.logos[id] }
+        var facadeImage: UIImage? { RaceSponsorCatalog.image(facade) }
+
+        private func https(_ value: String?) -> URL? {
+            guard let value, let url = URL(string: value), url.scheme == "https", url.host != nil else { return nil }
+            return url
+        }
+    }
+
+    struct Placement: Decodable {
+        let sponsor, kind: String
+        let metres: Double
+        var gantry: Bool { kind == "gantry" }
+        var lateral: Double { gantry ? 0 : kind == "left" ? -1.36 : 1.36 }
+    }
+
+    struct FlyoverSign: Decodable {
+        let sponsor: String
+        let x, y, width, height: Double
+    }
+
+    struct Track: Decodable {
+        let stage: Int
+        let district, asset: String
+        let placements: [Placement]
+        let flyoverSigns: [FlyoverSign]?
+
+        var photo: UIImage? {
+            guard let url = Bundle.main.url(forResource: asset, withExtension: nil, subdirectory: "arcade") else { return nil }
+            return UIImage(contentsOfFile: url.path)
+        }
+    }
+
+    let sponsors: [Sponsor]
+    let tracks: [Track]
+    var activeSponsors: [Sponsor] {
+        let placed = Set(tracks.flatMap { $0.placements.map(\.sponsor) })
+        return sponsors.filter { placed.contains($0.id) }
+    }
+
+    func track(_ stage: Int) -> Track? { tracks.first { $0.stage == stage } }
+    func sponsor(_ id: String) -> Sponsor? { sponsors.first { $0.id == id } }
+
+    static let shared: RaceSponsorCatalog? = {
+        guard let url = Bundle.main.url(forResource: "sponsors", withExtension: "json", subdirectory: "arcade"),
+              let data = try? Data(contentsOf: url) else { return nil }
+        return try? JSONDecoder().decode(RaceSponsorCatalog.self, from: data)
+    }()
+
+    private static let logos: [String: UIImage] = {
+        var images: [String: UIImage] = [:]
+        for sponsor in shared?.sponsors ?? [] {
+            guard let original = image(sponsor.logo) else { continue }
+            if let crop = sponsor.logoCrop, let pixels = original.cgImage {
+                let width = Double(pixels.width), height = Double(pixels.height)
+                let region = CGRect(x: crop.x * width, y: crop.y * height,
+                                    width: crop.width * width, height: crop.height * height).integral
+                if let cropped = pixels.cropping(to: region) {
+                    images[sponsor.id] = UIImage(cgImage: cropped)
+                    continue
+                }
+            }
+            images[sponsor.id] = original
+        }
+        return images
+    }()
+
+    private static func image(_ asset: String?) -> UIImage? {
+        guard let asset, let url = Bundle.main.url(forResource: asset, withExtension: nil,
+                                                  subdirectory: "arcade") else { return nil }
+        return UIImage(contentsOfFile: url.path)
+    }
+
+    static func fittedLogo(_ image: UIImage, in box: CGRect) -> CGRect {
+        let scale = min(box.width / image.size.width, box.height / image.size.height)
+        let width = image.size.width * scale, height = image.size.height * scale
+        return CGRect(x: box.midX - width / 2, y: box.midY - height / 2, width: width, height: height)
+    }
+}
+
+private struct RaceFlyover: View {
+    let photo: UIImage
+    let track: RaceSponsorCatalog.Track
+    let catalog: RaceSponsorCatalog
+    let done: () -> Void
+    @State private var started = Date()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1 / 30)) { timeline in
+            Canvas { context, size in
+                let progress = min(1, timeline.date.timeIntervalSince(started) / 6.6)
+                let t = reduceMotion ? 0.72 : max(0, progress)
+                let ease = t * t * (3 - 2 * t)
+                let scale = max(size.width / photo.size.width, size.height / photo.size.height) * CGFloat(1.10 + 0.38 * ease)
+                let w = photo.size.width * scale, h = photo.size.height * scale
+                let left = (size.width - w) * CGFloat(0.10 + 0.82 * ease)
+                let top = (size.height - h) * CGFloat(0.34 + 0.52 * ease)
+                context.draw(Image(uiImage: photo), in: CGRect(x: left, y: top, width: w, height: h))
+                if t >= 0.42 {
+                    for sign in track.flyoverSigns ?? [] {
+                        guard track.placements.contains(where: { $0.sponsor == sign.sponsor }),
+                              let sponsor = catalog.sponsor(sign.sponsor) else { continue }
+                        let centre = CGPoint(x: left + w * CGFloat(sign.x), y: top + h * CGFloat(sign.y))
+                        let width = w * CGFloat(sign.width), height = h * CGFloat(sign.height)
+                        let box = CGRect(x: centre.x - width / 2, y: centre.y - height / 2, width: width, height: height)
+                        context.fill(Path(box), with: .color(.orange))
+                        let edge = max(1, height * 0.07)
+                        let inner = box.insetBy(dx: edge, dy: edge)
+                        if let logo = sponsor.logoImage {
+                            context.fill(Path(inner), with: .color(.black))
+                            context.draw(Image(uiImage: logo), in: RaceSponsorCatalog.fittedLogo(logo, in: inner))
+                        } else {
+                            context.fill(Path(inner), with: .color(Color(red: 0.10, green: 0.16, blue: 0.17)))
+                            let typeSize = min(box.height * 0.55, box.width / CGFloat(max(1, sponsor.mark.count)) * 1.45)
+                            context.draw(Text(sponsor.mark).font(.system(size: typeSize, weight: .bold)).foregroundColor(.white), at: centre)
+                        }
+                    }
+                }
+                let shadeTop = size.height * 0.53
+                let shade = CGRect(x: 0, y: shadeTop, width: size.width, height: size.height - shadeTop)
+                context.fill(Path(shade), with: .linearGradient(Gradient(colors: [.clear, .black.opacity(0.84)]),
+                    startPoint: CGPoint(x: 0, y: shadeTop), endPoint: CGPoint(x: 0, y: size.height)))
+                let title = t < 0.42 ? track.district : cockpitTracks[track.stage]
+                context.draw(Text(title).font(.system(size: size.width < 540 ? 24 : 32, weight: .bold)).foregroundColor(.white),
+                             at: CGPoint(x: size.width / 2, y: size.height * 0.83))
+                context.draw(Text(t < 0.42 ? "Vista da cidade" : "Circuito e arquibancadas").font(.system(size: 15)).foregroundColor(.white),
+                             at: CGPoint(x: size.width / 2, y: size.height * 0.91))
+            }
+            .ignoresSafeArea()
+            .accessibilityLabel(track.district + " · " + cockpitTracks[track.stage])
+        }
+        .overlay(alignment: .bottomTrailing) {
+            Button("Pular", action: done).buttonStyle(.borderedProminent).tint(.black.opacity(0.72)).padding(16)
+        }
+        .task {
+            do {
+                try await Task.sleep(nanoseconds: reduceMotion ? 2_800_000_000 : 6_600_000_000)
+                done()
+            } catch {}
+        }
+    }
+}
+
 private struct CockpitCatalog: Decodable {
     struct Car: Decodable { let name: String; let detail: String; let sprite: Int }
     struct Part: Decodable { let name: String; let detail: String }
@@ -43,6 +203,9 @@ struct PrimeCockpitView: View {
     @State private var showTracks = false
     @State private var draft = CockpitConfig()
     @State private var showGarage = false
+    @State private var showSponsors = false
+    @State private var flyover: RaceSponsorCatalog.Track?
+    @State private var flyoverPhoto: UIImage?
     @State private var garageCar = 0
     @State private var garageParts: UInt32 = 0
     @Environment(\.dismiss) private var dismiss
@@ -52,9 +215,13 @@ struct PrimeCockpitView: View {
         ZStack(alignment: .topLeading) {
             CockpitSurface(session: session)
                 .ignoresSafeArea()
-                .accessibilityHidden(showTracks)
-            if showTracks {
-                if showGarage, let catalog = CockpitCatalog.shared {
+                .accessibilityHidden(showTracks || flyover != nil)
+            if let flyover, let flyoverPhoto, let catalog = RaceSponsorCatalog.shared {
+                RaceFlyover(photo: flyoverPhoto, track: flyover, catalog: catalog) { finishFlyover() }
+            } else if showTracks {
+                if showSponsors, let catalog = RaceSponsorCatalog.shared {
+                    sponsorsMenu(catalog)
+                } else if showGarage, let catalog = CockpitCatalog.shared {
                     garageMenu(catalog)
                 } else {
                     raceMenu
@@ -91,6 +258,10 @@ struct PrimeCockpitView: View {
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 16) { menuActions }
                     VStack(alignment: .leading, spacing: 8) { menuActions }
+                }
+                if let catalog = RaceSponsorCatalog.shared, !catalog.activeSponsors.isEmpty {
+                    Button("Patrocinadores") { showSponsors = true }
+                        .buttonStyle(.bordered)
                 }
                 Divider()
                 VStack(alignment: .leading, spacing: 8) {
@@ -143,6 +314,10 @@ struct PrimeCockpitView: View {
         Button("Preparar largada") {
             session.reset(draft)
             showTracks = false
+            if let track = RaceSponsorCatalog.shared?.track(draft.stage), let photo = track.photo {
+                flyoverPhoto = photo
+                flyover = track
+            }
         }
         .buttonStyle(.borderedProminent)
         if CockpitCatalog.shared != nil {
@@ -157,6 +332,44 @@ struct PrimeCockpitView: View {
             .buttonStyle(.bordered)
         Button("Sair") { dismiss() }
             .buttonStyle(.bordered)
+    }
+
+    private func finishFlyover() {
+        flyover = nil
+        flyoverPhoto = nil
+    }
+
+    private func sponsorsMenu(_ catalog: RaceSponsorCatalog) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Patrocinadores").font(.title2.bold())
+                Button("Voltar") { showSponsors = false }.buttonStyle(.bordered)
+                ForEach(catalog.activeSponsors) { sponsor in
+                    Divider()
+                    Text(sponsor.name).font(.headline)
+                    if sponsor.demo { Text("Demonstração").foregroundStyle(.secondary) }
+                    HStack {
+                        if let site = sponsor.siteLink { Link("Abrir site", destination: site).buttonStyle(.bordered) }
+                        if let contact = sponsor.contactLink { Link("Contato", destination: contact).buttonStyle(.bordered) }
+                    }
+                    if let logo = sponsor.logoImage {
+                        Image(uiImage: logo).resizable().scaledToFit().frame(maxWidth: 220).accessibilityHidden(true)
+                    }
+                    if let facade = sponsor.facadeImage {
+                        Image(uiImage: facade).resizable().scaledToFit().frame(maxWidth: 520)
+                            .accessibilityLabel("Fachada da " + sponsor.name)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 24)
+            .padding(.vertical, 16)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(red: 0.086, green: 0.137, blue: 0.137).ignoresSafeArea())
+        .foregroundStyle(.white)
+        .environment(\.colorScheme, .dark)
+        .tint(Color(red: 0.48, green: 0.90, blue: 0.74))
     }
 
     private func garageMenu(_ catalog: CockpitCatalog) -> some View {
@@ -227,6 +440,7 @@ struct PrimeCockpitView: View {
         session.pause()
         draft = session.config
         showGarage = false
+        showSponsors = false
         showTracks = true
     }
 }
@@ -327,7 +541,7 @@ private final class CockpitTick: NSObject {
 
 private final class CockpitTrackView: UIView {
     private let session: CockpitSession
-    private let driver = CockpitTick()
+    private let displayTick = CockpitTick()
     private var link: CADisplayLink?
     private var lastFrame: CFTimeInterval = 0
     private var steeringTouch: UITouch?
@@ -347,7 +561,7 @@ private final class CockpitTrackView: UIView {
     private let scenery = CockpitTrackView.backdrops()
     private let tree = CockpitTrackView.asset("road-tree", "png")
     private let dashboard = CockpitTrackView.asset("cockpit", "png")
-    private let driver = CockpitTrackView.asset("race-driver", "png")
+    private let driverPortrait = CockpitTrackView.asset("race-driver", "png")
     private static let terrain = [0x615D42, 0x4D5D43, 0x576646, 0x74694D, 0x666047, 0x53574D].map { color($0) }
     private static let sand = color(0xAB9777)
     private static let shallows = color(0x69898B)
@@ -362,7 +576,7 @@ private final class CockpitTrackView: UIView {
         self.session = session
         super.init(frame: .zero)
         session.surface = self
-        driver.view = self
+        displayTick.view = self
         isMultipleTouchEnabled = true
         useTilt = motion.isDeviceMotionAvailable
         clipsToBounds = true
@@ -403,7 +617,7 @@ private final class CockpitTrackView: UIView {
                 motion.deviceMotionUpdateInterval = 1.0 / 60
                 motion.startDeviceMotionUpdates()
             }
-            let displayLink = CADisplayLink(target: driver, selector: #selector(CockpitTick.tick(_:)))
+            let displayLink = CADisplayLink(target: displayTick, selector: #selector(CockpitTick.tick(_:)))
             displayLink.add(to: .main, forMode: .common)
             link = displayLink
         } else if window == nil {
@@ -652,6 +866,7 @@ private final class CockpitTrackView: UIView {
                 tree.draw(in: CGRect(x: x - scale * 0.43, y: by - scale * 0.95, width: scale, height: scale))
             }
         }
+        drawSponsorSigns(c, race: &race, width: w, height: h, span: viewSpan)
         var actors: [Actor] = []
         for index in 0..<Int(PPF_DRIVE_RIVALS) {
             actors.append(Actor(marker: ppf_drive_rival(&race, Int32(index)), kind: 3, value: index))
@@ -685,6 +900,43 @@ private final class CockpitTrackView: UIView {
         drawDashboard(c, &race, w, h)
     }
 
+    private func drawSponsorSigns(_ c: CGContext, race: inout PPFDriveRace, width: CGFloat, height: CGFloat, span: CGFloat) {
+        guard let catalog = RaceSponsorCatalog.shared, let track = catalog.track(Int(race.stage)) else { return }
+        for placement in track.placements {
+            let ahead = ppf_drive_sign_ahead(race.stage, race.distance, placement.metres)
+            guard ahead > 0, let sponsor = catalog.sponsor(placement.sponsor) else { continue }
+            let p = ppf_drive_project(&race, ahead, placement.lateral)
+            let size = CGFloat(p.scale) * span
+            guard size >= 17 else { continue }
+            let x = width / 2 + (CGFloat(p.x) - 0.5) * span, y = CGFloat(p.y) * height
+            let half = size * (placement.gantry ? 0.79 : 0.33)
+            let top = y - size * (placement.gantry ? 0.60 : 0.32)
+            let plateHeight = size * (placement.gantry ? 0.17 : 0.19)
+            let bottom = top + plateHeight
+            let support = max(1, size * 0.017)
+            for sign in [CGFloat(-1), CGFloat(1)] {
+                let post = x + sign * half * 0.94
+                fill(c, CGRect(x: post - support, y: bottom, width: support * 2, height: y - bottom), Self.color(0x8C9591))
+            }
+            let box = CGRect(x: x - half, y: top, width: half * 2, height: plateHeight)
+            fill(c, box, Self.color(0xED9B41))
+            let edge = max(0.55, plateHeight * 0.07)
+            let inner = box.insetBy(dx: edge, dy: edge)
+            if let logo = sponsor.logoImage {
+                fill(c, inner, .black)
+                logo.draw(in: RaceSponsorCatalog.fittedLogo(logo, in: inner))
+                continue
+            }
+            fill(c, inner, Self.color(0x192729))
+            let tagline = sponsor.tagline ?? ""
+            let showTag = !tagline.isEmpty && plateHeight >= 28
+            let cap = box.width / CGFloat(max(1, sponsor.mark.count)) * 1.45
+            label(sponsor.mark, x, top + plateHeight * (showTag ? 0.44 : 0.50),
+                  min(plateHeight * (showTag ? 0.43 : 0.56), cap), Self.color(0xFFF3DF))
+            if showTag { label(tagline, x, top + plateHeight * 0.78, plateHeight * 0.23, Self.color(0xFFBC75)) }
+        }
+    }
+
     private func drawActor(_ c: CGContext, _ actor: Actor, _ x: CGFloat, _ y: CGFloat, _ span: CGFloat) {
         switch actor.kind {
         case 1:
@@ -708,11 +960,11 @@ private final class CockpitTrackView: UIView {
             if let sprite = CockpitCatalog.sprites[actor.value % CockpitCatalog.sprites.count] {
                 let carHeight = min(r * 1.2, r * 2 * sprite.size.height / sprite.size.width)
                 sprite.draw(in: CGRect(x: x-r, y: y-carHeight, width: r*2, height: carHeight))
-                if let driver, r > 9 {
+                if let driverPortrait, r > 9 {
                     let lean = CGFloat(sin(session.race.elapsed * 2 + Double(actor.value)))
                     let headX = x - r * 0.32 + r * 0.04 * lean
                     let top = y - carHeight * (actor.value % 4 == 2 ? 0.76 : 0.86)
-                    driver.draw(in: CGRect(x: headX-r*0.14, y: top, width: r*0.28, height: carHeight*0.22),
+                    driverPortrait.draw(in: CGRect(x: headX-r*0.14, y: top, width: r*0.28, height: carHeight*0.22),
                                 blendMode: .normal, alpha: 0.67)
                 }
                 return
