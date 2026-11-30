@@ -357,14 +357,16 @@ PPFDriveProjection ppf_flight_star(int index, double yaw, double pitch) {
     return ppf_flight_projection(r * std::cos(theta), y, r * std::sin(theta), yaw, pitch);
 }
 
-PPFFlightAim ppf_flight_aim(double screenX, double screenY, double muzzleGap, double speed) {
+PPFFlightAim ppf_flight_aim(double screenX, double screenY, double muzzleGap, double travel, double speed) {
     const double origin = 0.85 + std::max(0.0, muzzleGap) * 3.2;
-    const double y = drive_clamp(screenY, 0.035, 0.23 / (origin + 0.50));
+    const double far = origin + std::max(0.32, travel) * 3.2;
+    const double y = drive_clamp(screenY, 0.23 / far, 0.23 / (origin + 0.72));
     const double z = 0.23 / y;
     const double forward = (z - origin) / 3.2;
-    const double dx = drive_clamp(screenX * z / 0.85, -0.94 * forward, 0.94 * forward);
+    const double x = drive_clamp(screenX, -1.20, 1.20);
+    const double dx = x * z / 0.85;
     const double scale = std::max(0.0, speed) / std::hypot(dx, forward);
-    return {dx * 0.85 / z, y, dx * scale, forward * scale};
+    return {x, y, dx * scale, forward * scale};
 }
 
 PPFFlightPlan ppf_flight_plan(int sector, int seed, bool commander, double time, double enemy,

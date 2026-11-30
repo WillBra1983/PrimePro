@@ -293,17 +293,18 @@ static void test_circuit_and_space_camera() {
 }
 
 static void test_flight_aim_and_tactics() {
-    constexpr double gap = 0.06, speed = 450;
-    for (const double x : {-0.45, -0.10, 0.0, 0.18, 0.45}) {
+    constexpr double gap = 0.06, travel = 0.55, speed = 450;
+    for (const double x : {-0.92, -0.45, -0.10, 0.0, 0.18, 0.45, 0.92}) {
         for (const double y : {0.01, 0.095, 0.22}) {
-            const auto aim = ppf_flight_aim(x, y, gap, speed);
+            const auto aim = ppf_flight_aim(x, y, gap, travel, speed);
             const double z = 0.23 / aim.y;
             assert(aim.forward > 0);
             const double time = (z - (0.85 + gap * 3.2)) / (3.2 * aim.forward);
             const auto hit = ppf_flight_projection(aim.vx * time * 0.85, 0.23, z, 0, 0);
             assert(std::abs(hit.x - aim.x) < 1e-9 && std::abs(hit.y - aim.y) < 1e-9);
             assert(std::abs(std::hypot(aim.vx, aim.forward) - speed) < 1e-9);
-            assert(std::abs(aim.vx) <= aim.forward * 0.94 + 1e-9);
+            assert(std::abs(aim.x - x) < 1e-9);
+            assert(time * aim.forward <= travel + 1e-9);
             if (x != 0) assert(aim.x * x > 0);
         }
     }

@@ -201,8 +201,8 @@ Java_com_primeprofast_app_MainActivity_flightStarsNativo(JNIEnv* env, jclass, jd
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_primeprofast_app_MainActivity_flightAimNativo(JNIEnv* env, jclass, jdouble x, jdouble y,
-                                                        jdouble muzzle, jdouble speed, jfloatArray point) {
-    const auto a = ppf_flight_aim(x, y, muzzle, speed);
+                                                        jdouble muzzle, jdouble travel, jdouble speed, jfloatArray point) {
+    const auto a = ppf_flight_aim(x, y, muzzle, travel, speed);
     const jfloat value[] = {static_cast<jfloat>(a.x), static_cast<jfloat>(a.y),
                            static_cast<jfloat>(a.vx), static_cast<jfloat>(a.forward)};
     env->SetFloatArrayRegion(point, 0, 4, value);

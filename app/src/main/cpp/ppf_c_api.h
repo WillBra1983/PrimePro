@@ -141,7 +141,7 @@ PPFDriveProjection ppf_flight_projection(double x, double y, double z, double ya
 PPFDriveProjection ppf_flight_star(int index, double yaw, double pitch);
 typedef struct { double x, y, vx, forward; } PPFFlightAim;
 typedef struct { double lateral, lead, interval; } PPFFlightPlan;
-PPFFlightAim ppf_flight_aim(double screenX, double screenY, double muzzleGap, double speed);
+PPFFlightAim ppf_flight_aim(double screenX, double screenY, double muzzleGap, double travel, double speed);
 PPFFlightPlan ppf_flight_plan(int sector, int seed, bool commander, double time, double enemy,
                               double player, double playerVelocity, double travel, double threat);
 int ppf_arcade_vehicle(int stage);

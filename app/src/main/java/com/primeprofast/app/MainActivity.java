@@ -409,7 +409,7 @@ public class MainActivity extends AppCompatActivity {
     private static native int arcadeFlightOutcomeNativo(int lives, int bossHealth);
     private static native void flightProjectionNativo(double x, double y, double z, double yaw, double pitch, float[] point);
     private static native void flightStarsNativo(double yaw, double pitch, float[] points);
-    private static native void flightAimNativo(double x, double y, double muzzle, double speed, float[] point);
+    private static native void flightAimNativo(double x, double y, double muzzle, double travel, double speed, float[] point);
     private static native void flightPlanNativo(int sector, int seed, boolean commander, double time, double enemy,
             double player, double velocity, double travel, double threat, float[] point);
     private static final int ARCADE_ARMED = 1, ARCADE_REPAIR = 2;
@@ -7062,7 +7062,7 @@ public class MainActivity extends AppCompatActivity {
         private int lookPointer = -1;
         private boolean looking;
         private final android.hardware.SensorManager sensors;
-        private final android.hardware.Sensor attitude;
+        private android.hardware.Sensor attitude;
         private androidx.core.graphics.Insets safe = androidx.core.graphics.Insets.NONE;
         private boolean useTilt, listening, calibrated, sampled;
         private double gravityX, gravityY, neutralX, neutralY;
@@ -7252,7 +7252,17 @@ public class MainActivity extends AppCompatActivity {
 
         private void ouvirInclinacao(boolean enable) {
             if (attitude == null || listening == enable) return;
-            if (enable) listening = sensors.registerListener(this, attitude, android.hardware.SensorManager.SENSOR_DELAY_GAME);
+            if (enable) {
+                listening = sensors.registerListener(this, attitude, android.hardware.SensorManager.SENSOR_DELAY_GAME);
+                if (!listening && attitude.getType() == android.hardware.Sensor.TYPE_GRAVITY) {
+                    attitude = sensors.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER);
+                    listening = attitude != null && sensors.registerListener(this, attitude, android.hardware.SensorManager.SENSOR_DELAY_GAME);
+                }
+                if (!listening) {
+                    attitude = null;
+                    useTilt = false;
+                }
+            }
             else {
                 sensors.unregisterListener(this);
                 listening = sampled = calibrated = false;
@@ -7284,10 +7294,11 @@ public class MainActivity extends AppCompatActivity {
             }
             double x = event.values[0] / android.hardware.SensorManager.GRAVITY_EARTH;
             double y = event.values[1] / android.hardware.SensorManager.GRAVITY_EARTH;
-            double horizontal = -x, vertical = y;
-            if (rotation == android.view.Surface.ROTATION_90) { horizontal = y; vertical = x; }
-            else if (rotation == android.view.Surface.ROTATION_270) { horizontal = -y; vertical = -x; }
-            else if (rotation == android.view.Surface.ROTATION_180) { horizontal = x; vertical = -y; }
+            double horizontal = -x;
+            if (rotation == android.view.Surface.ROTATION_90) horizontal = y;
+            else if (rotation == android.view.Surface.ROTATION_270) horizontal = -y;
+            else if (rotation == android.view.Surface.ROTATION_180) horizontal = x;
+            double vertical = event.values[2] / android.hardware.SensorManager.GRAVITY_EARTH;
             gravityX = sampled ? gravityX + (horizontal - gravityX) * .24 : horizontal;
             gravityY = sampled ? gravityY + (vertical - gravityY) * .24 : vertical;
             sampled = true;
@@ -7323,16 +7334,13 @@ public class MainActivity extends AppCompatActivity {
                     useTilt = !useTilt;
                     pilotPointer = -1;
                     centrarVoo();
+                    if (useTilt) iniciarControlesVoo();
                 } else if (useTilt && centerControl.contains(x, y)) {
+                    iniciarControlesVoo();
                     centrarVoo();
+                    mostrarPulso(sampled ? "Inclinação recalibrada" : "Mantenha o celular firme", 0xFFBAE6FD, android.os.SystemClock.uptimeMillis());
                 } else {
-                    if (gameOver) repetirFase();
-                    if (!running) {
-                        running = true;
-                        lastFrameMs = 0;
-                        centrarVoo();
-                        if (phase.elapsed == 0) narrarInicioVoo();
-                    }
+                    iniciarControlesVoo();
                     if (fireControl.contains(x, y) && firePointer < 0) {
                         resetFlightView();
                         firePointer = id;
@@ -7342,7 +7350,7 @@ public class MainActivity extends AppCompatActivity {
                         lookPointer = id;
                         lookX = x;
                         lookY = y;
-                    } else if (aiming && !looking && aimPointer < 0 && canGrabAim(x, y)) {
+                    } else if (aiming && !looking && aimPointer < 0 && (useTilt || y < getHeight() * .73f)) {
                         aimPointer = id;
                         setAimPoint(x, y);
                     } else if (!useTilt && pilotPointer < 0) {
@@ -7415,7 +7423,7 @@ public class MainActivity extends AppCompatActivity {
                     phase.elapsed += (int) deltaMs;
                 }
                 playTimeMs += deltaMs;
-                if (!looking && useTilt && calibrated && sampled) {
+                if (useTilt && calibrated && sampled) {
                     float speed = dpUi(315) * deltaMs / 1000f;
                     moverNave(shipX + speed * (float) PrimeCockpitView.tilt(gravityX, neutralX),
                         shipY + speed * .65f * (float) PrimeCockpitView.tilt(gravityY, neutralY));
@@ -7471,25 +7479,25 @@ public class MainActivity extends AppCompatActivity {
             yaw = pitch = 0;
         }
 
-        private void readAim() {
-            float h = Math.max(1, getHeight());
-            flightAimNativo(aimX, aimY, dpUi(ArcadeRules.SHOT_OFFSET) / h, dpUi(ArcadeRules.SHOT_SPEED), aim);
+        private void iniciarControlesVoo() {
+            if (gameOver) repetirFase();
+            if (running) return;
+            running = true;
+            lastFrameMs = 0;
+            if (getWindowVisibility() == VISIBLE) ouvirInclinacao(true);
+            if (phase.elapsed == 0) narrarInicioVoo();
         }
 
-        private boolean canGrabAim(float x, float y) {
-            if (useTilt) return true;
-            readAim();
-            float h = getHeight();
-            return Math.hypot(x - (getWidth() / 2f + aim[0] * h), y - h * (.44f + aim[1])) <= dpUi(58);
+        private void readAim() {
+            float h = Math.max(1, getHeight());
+            float muzzle = dpUi(ArcadeRules.SHOT_OFFSET);
+            flightAimNativo(aimX, aimY, muzzle / h, (shipY - muzzle) / h, dpUi(ArcadeRules.SHOT_SPEED), aim);
         }
 
         private void setAimPoint(float x, float y) {
             float h = Math.max(1, getHeight());
             aimX = (x - getWidth() / 2f) / h;
             aimY = y / h - .44;
-            readAim();
-            aimX = aim[0];
-            aimY = aim[1];
         }
 
         private boolean projectFlightObject(Canvas canvas, float x, float y) {
@@ -7969,14 +7977,16 @@ public class MainActivity extends AppCompatActivity {
         private void desenharEspaco(Canvas canvas, int w, int h) {
             canvas.drawColor(0xFF090F18);
             float blend = zoneBlend();
-            float visibility = (float) Math.max(0, 1 - Math.abs(yaw) * .84 - Math.abs(pitch) * .66);
+            double skyYaw = yaw + (shipX / w - .5) * .55;
+            double skyPitch = pitch - (shipY / h - .58) * .35;
+            float visibility = (float) Math.max(0, 1 - Math.abs(skyYaw) * .56 - Math.abs(skyPitch) * .52);
             if (visibility > 0) {
                 desenharZona(canvas, w, h, phase.flightStage[5], (int) (255 * visibility));
                 if (phase.flightStage[6] != phase.flightStage[5] && blend > 0) {
                     desenharZona(canvas, w, h, phase.flightStage[6], (int) (255 * blend * visibility));
                 }
             }
-            flightStarsNativo(yaw, pitch, skyPoints);
+            flightStarsNativo(skyYaw, skyPitch, skyPoints);
             for (int i = 0; i < 160; ++i) {
                 int p = i * 3;
                 if (skyPoints[p + 2] <= 0) continue;
@@ -7985,7 +7995,7 @@ public class MainActivity extends AppCompatActivity {
                     dpUi(1) * (i % 6 == 0 ? 1.4f : .65f), paint);
             }
             if (terra != null) {
-                flightProjectionNativo(phase.index == EARTH_STAGE ? .72 : 1.30, -.18, 1.65, yaw, pitch, viewPoint);
+                flightProjectionNativo(phase.index == EARTH_STAGE ? .72 : 1.30, -.18, 1.65, skyYaw, skyPitch, viewPoint);
                 if (viewPoint[2] > 0) {
                     float r = Math.min(h * .37f, h * .49f * viewPoint[2]);
                     float x = w / 2f + viewPoint[0] * h, y = h * .44f + viewPoint[1] * h;
@@ -8005,8 +8015,9 @@ public class MainActivity extends AppCompatActivity {
             float anchor = zoneAnchors[zone];
             float drift = .42f * Math.min(anchor, 1 - anchor);
             float x = (w - width) * anchor + (float) Math.sin(playTimeMs / 18000.0) * (width - w) * drift;
-            x = Math.max(w - width, Math.min(0, x + (w / 2f - shipX) * .12f));
             float y = (h - height) * .5f + (float) Math.sin(playTimeMs / 23000.0) * (height - h) * .24f;
+            x -= (float) (Math.tan(Math.max(-1.15, Math.min(1.15, yaw))) * h * .78) + (shipX - w / 2f) * .33f;
+            y -= (float) (Math.tan(Math.max(-.9, Math.min(.9, pitch))) * h * .66) - (shipY - h * .58f) * .23f;
             paint.setColor(Color.WHITE);
             paint.setAlpha(alpha);
             canvas.drawBitmap(image, null, new RectF(x, y, x + width, y + height), paint);
@@ -8030,6 +8041,15 @@ public class MainActivity extends AppCompatActivity {
                     paint.setColor(0xFFFDE68A);
                     canvas.restore();
                     continue;
+                }
+                float screenX = viewPoint[0], screenY = viewPoint[1];
+                double height = Math.max(1, getHeight());
+                double x = tiro.x + tiro.vx * .05, y = tiro.y + tiro.vy * .05;
+                flightProjectionNativo((x - shipX) * .85 / height, .23,
+                        .85 + (shipY - y) * 3.2 / height, yaw, pitch, viewPoint);
+                if (viewPoint[2] > 0) {
+                    canvas.rotate((float) Math.toDegrees(Math.atan2(viewPoint[0] - screenX, screenY - viewPoint[1])),
+                            tiro.x, tiro.y);
                 }
                 canvas.drawRoundRect(new RectF(tiro.x - dpUi(6), tiro.y - dpUi(30), tiro.x + dpUi(6), tiro.y + dpUi(10)), dpUi(6), dpUi(6), paint);
                 paint.setColor(Color.WHITE);
@@ -8090,7 +8110,10 @@ public class MainActivity extends AppCompatActivity {
             if (flightCockpit != null) {
                 paint.setColor(Color.WHITE);
                 paint.setFilterBitmap(true);
-                canvas.drawBitmap(flightCockpit, null, new RectF(0, panelTop, w, h), paint);
+                canvas.save();
+                canvas.rotate((w / 2f - shipX) * 11f / w, w / 2f, h);
+                canvas.drawBitmap(flightCockpit, null, new RectF(-w * .025f, panelTop, w * 1.025f, h + h * .09f), paint);
+                canvas.restore();
             } else {
                 paint.setColor(0xE5122430);
                 canvas.drawRect(0, h * .80f, w, h, paint);
@@ -8125,7 +8148,7 @@ public class MainActivity extends AppCompatActivity {
             flightButton(canvas, aimControl, "Mira", aiming, false);
             if (attitude != null) {
                 flightButton(canvas, attitudeControl, useTilt ? "Inclinar" : "Toque", useTilt, false);
-                if (useTilt) flightButton(canvas, centerControl, "Centrar", false, false);
+                if (useTilt) flightButton(canvas, centerControl, "Recalibrar", false, false);
             }
         }
 
