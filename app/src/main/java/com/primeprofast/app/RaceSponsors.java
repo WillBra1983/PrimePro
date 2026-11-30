@@ -25,7 +25,7 @@ final class RaceSponsors {
         final boolean demo;
         final Uri site, contact;
         final Bitmap logo;
-        private final String facade;
+        private final Bitmap facade;
 
         Sponsor(Context context, JSONObject row) throws JSONException {
             name = row.getString("name");
@@ -35,10 +35,10 @@ final class RaceSponsors {
             site = https(row.optString("site"));
             contact = https(row.optString("contact"));
             logo = crop(image(context, row.optString("logo")), row.optJSONObject("logoCrop"));
-            facade = row.optString("facade");
+            facade = image(context, row.optString("facade"));
         }
 
-        Bitmap facade(Context context) { return image(context, facade); }
+        Bitmap facade() { return facade; }
     }
 
     static final class Placement {
@@ -53,7 +53,8 @@ final class RaceSponsors {
         }
 
         boolean gantry() { return kind.equals("gantry"); }
-        double lateral() { return gantry() ? 0 : kind.equals("left") ? -1.36 : 1.36; }
+        boolean storefront() { return kind.equals("storefront"); }
+        double lateral() { return storefront() ? -1.90 : gantry() ? 0 : kind.equals("left") ? -1.36 : 1.36; }
     }
 
     static final class FlyoverSign {
@@ -104,7 +105,8 @@ final class RaceSponsors {
                     JSONObject sign = signs.getJSONObject(j);
                     Sponsor sponsor = sponsors.get(sign.getString("sponsor"));
                     String kind = sign.getString("kind");
-                    if (sponsor == null || !(kind.equals("gantry") || kind.equals("left") || kind.equals("right"))) continue;
+                    if (sponsor == null || !(kind.equals("gantry") || kind.equals("left") || kind.equals("right")
+                            || kind.equals("storefront"))) continue;
                     track.placements.add(new Placement(kind, sign.getDouble("metres"), sponsor));
                     if (!track.sponsors.contains(sponsor)) track.sponsors.add(sponsor);
                 }

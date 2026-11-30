@@ -24,7 +24,7 @@ private struct RaceSponsorCatalog: Decodable {
         var siteLink: URL? { https(site) }
         var contactLink: URL? { https(contact) }
         var logoImage: UIImage? { RaceSponsorCatalog.logos[id] }
-        var facadeImage: UIImage? { RaceSponsorCatalog.image(facade) }
+        var facadeImage: UIImage? { RaceSponsorCatalog.facades[id] }
 
         private func https(_ value: String?) -> URL? {
             guard let value, let url = URL(string: value), url.scheme == "https", url.host != nil else { return nil }
@@ -36,7 +36,8 @@ private struct RaceSponsorCatalog: Decodable {
         let sponsor, kind: String
         let metres: Double
         var gantry: Bool { kind == "gantry" }
-        var lateral: Double { gantry ? 0 : kind == "left" ? -1.36 : 1.36 }
+        var storefront: Bool { kind == "storefront" }
+        var lateral: Double { storefront ? -1.90 : gantry ? 0 : kind == "left" ? -1.36 : 1.36 }
     }
 
     struct FlyoverSign: Decodable {
@@ -87,6 +88,12 @@ private struct RaceSponsorCatalog: Decodable {
             }
             images[sponsor.id] = original
         }
+        return images
+    }()
+
+    private static let facades: [String: UIImage] = {
+        var images: [String: UIImage] = [:]
+        for sponsor in shared?.sponsors ?? [] { images[sponsor.id] = image(sponsor.facade) }
         return images
     }()
 
@@ -189,13 +196,13 @@ private struct CockpitCatalog: Decodable {
 
 private struct CockpitConfig {
     var stage = 0
-    var minutes = 2
+    var laps = 2
     var manual = false
     var official = false
     var car = 0
     var parts: UInt32 = 0
 
-    var rankingKey: String { "prime_cockpit_ranking_v2_\(stage)_\(minutes)_\(manual ? "manual" : "auto")_\(car)_\(parts)" }
+    var rankingKey: String { "prime_cockpit_ranking_laps_v1_\(stage)_\(laps)_\(manual ? "manual" : "auto")_\(car)_\(parts)" }
 }
 
 struct PrimeCockpitView: View {
@@ -270,9 +277,9 @@ struct PrimeCockpitView: View {
                             Text(cockpitTracks[stage] + " · " + cockpitTerrain[stage]).tag(stage)
                         }
                     }
-                    Picker("Duração", selection: $draft.minutes) {
-                        ForEach(1...5, id: \.self) { minutes in
-                            Text(minutes == 1 ? "1 minuto" : "\(minutes) minutos").tag(minutes)
+                    Picker("Voltas", selection: $draft.laps) {
+                        ForEach(1...5, id: \.self) { laps in
+                            Text(laps == 1 ? "1 volta" : "\(laps) voltas").tag(laps)
                         }
                     }
                     Picker("Câmbio", selection: $draft.manual) {
@@ -295,7 +302,7 @@ struct PrimeCockpitView: View {
                     let ranking = session.ranking(for: draft)
                     if ranking.isEmpty { Text("Nenhuma corrida registrada").foregroundStyle(.secondary) }
                     ForEach(ranking.indices, id: \.self) { index in
-                        LabeledContent("\(index + 1).", value: "\(ranking[index]) m")
+                        LabeledContent("\(index + 1).", value: CockpitSession.time(Double(ranking[index]) / 1000))
                     }
                 }
             }
@@ -478,13 +485,13 @@ private final class CockpitSession: ObservableObject {
     }
 
     static func time(_ seconds: Double) -> String {
-        let tenths = Int(max(0, seconds) * 10)
-        return String(format: "%d:%02d.%d", tenths / 600, (tenths / 10) % 60, tenths % 10)
+        let ms = Int((max(0, seconds) * 1000).rounded())
+        return String(format: "%d:%02d.%03d", ms / 60_000, (ms / 1000) % 60, ms % 1000)
     }
 
     func reset(_ next: CockpitConfig? = nil) {
         if let next { config = next }
-        race = ppf_drive_start(Int32(config.stage), Int32(config.minutes), config.manual)
+        race = ppf_drive_start(Int32(config.stage), Int32(config.laps), config.manual)
         ppf_drive_equip(&race, Int32(config.car), config.parts)
         giftUntil = 0
         finishPresented = false
@@ -510,16 +517,16 @@ private final class CockpitSession: ObservableObject {
             }
         }
         guard race.finished != 0 else { return }
-        let metres = Int(race.distance.rounded())
-        finishText = "Distância: \(metres) m\nTempo: \(Self.time(race.elapsed))\nPrimos coletados: \(race.collected)"
+        let time = Int((race.elapsed * 1000).rounded())
+        finishText = "Voltas: \(config.laps)\nTempo total: \(Self.time(race.elapsed))\nMelhor volta: \(Self.time(race.bestLap))\nPrimos coletados: \(race.collected)"
         if config.official {
             var top = ranking(for: config)
-            if metres > 0 {
-                top = Array((top + [metres]).sorted(by: >).prefix(5))
+            if time > 0 {
+                top = Array((top + [time]).sorted().prefix(5))
                 defaults.set(top, forKey: config.rankingKey)
             }
             finishText += "\nPosição na prova: \(ppf_drive_place(&race)) de \(Int(PPF_DRIVE_RIVALS) + 1)\n\nRanking local"
-            for (index, distance) in top.enumerated() { finishText += "\n\(index + 1). \(distance) m" }
+            for (index, time) in top.enumerated() { finishText += "\n\(index + 1). \(Self.time(Double(time) / 1000))" }
         } else {
             finishText += "\nVelocidade média: \(Int((race.distance * 3.6 / max(1, race.elapsed)).rounded())) km/h\nTeste não registrado"
         }
@@ -866,13 +873,16 @@ private final class CockpitTrackView: UIView {
                 tree.draw(in: CGRect(x: x - scale * 0.43, y: by - scale * 0.95, width: scale, height: scale))
             }
         }
+        drawStartLine(c, race: &race, width: w, height: h, span: viewSpan)
         drawSponsorSigns(c, race: &race, width: w, height: h, span: viewSpan)
         var actors: [Actor] = []
         for index in 0..<Int(PPF_DRIVE_RIVALS) {
-            actors.append(Actor(marker: ppf_drive_rival(&race, Int32(index)), kind: 3, value: index))
+            var marker = ppf_drive_rival(&race, Int32(index))
+            marker.distance = race.distance + ppf_drive_ahead(race.stage, race.distance, marker.distance)
+            actors.append(Actor(marker: marker, kind: 3, value: index))
         }
         for bonus in [false, true] {
-            let first = bonus ? Int(race.nextPickup) : max(0, Int((race.distance - 162) / 194))
+            let first = bonus ? Int(race.nextPickup) : Int(ppf_drive_first_road_marker(race.stage, race.distance))
             for index in first..<(first + 5) {
                 let marker = ppf_drive_marker(race.stage, Int32(index), bonus)
                 guard marker.prime != 0 else { continue }
@@ -909,6 +919,10 @@ private final class CockpitTrackView: UIView {
             let size = CGFloat(p.scale) * span
             guard size >= 17 else { continue }
             let x = width / 2 + (CGFloat(p.x) - 0.5) * span, y = CGFloat(p.y) * height
+            if placement.storefront {
+                if let facade = sponsor.facadeImage { drawStorefront(c, x: x, y: y, size: size, facade: facade) }
+                continue
+            }
             let half = size * (placement.gantry ? 0.79 : 0.33)
             let top = y - size * (placement.gantry ? 0.60 : 0.32)
             let plateHeight = size * (placement.gantry ? 0.17 : 0.19)
@@ -935,6 +949,35 @@ private final class CockpitTrackView: UIView {
                   min(plateHeight * (showTag ? 0.43 : 0.56), cap), Self.color(0xFFF3DF))
             if showTag { label(tagline, x, top + plateHeight * 0.78, plateHeight * 0.23, Self.color(0xFFBC75)) }
         }
+    }
+
+    private func drawStartLine(_ c: CGContext, race: inout PPFDriveRace, width: CGFloat, height: CGFloat, span: CGFloat) {
+        let ahead = ppf_drive_sign_ahead(race.stage, race.distance, 0)
+        guard ahead > 0 else { return }
+        let p = ppf_drive_project(&race, ahead, 0)
+        let size = CGFloat(p.scale) * span
+        let x = width / 2 + (CGFloat(p.x) - 0.5) * span - size * 0.67
+        let y = CGFloat(p.y) * height
+        let cell = size * 1.34 / 14, depth = max(1, size * 0.034)
+        for row in 0..<2 { for column in 0..<14 {
+            let box = CGRect(x: x + CGFloat(column) * cell, y: y - CGFloat(row + 1) * depth, width: cell, height: depth)
+            fill(c, box, Self.color((row + column).isMultiple(of: 2) ? 0xEDEDE4 : 0x24262A))
+        } }
+    }
+
+    private func drawStorefront(_ c: CGContext, x: CGFloat, y: CGFloat, size: CGFloat, facade: UIImage) {
+        let left = x - size * 0.48, right = x + size * 0.48
+        for west in [true, false] {
+            let bx = west ? left - size * 0.47 : right, bh = size * (west ? 0.92 : 0.72)
+            fill(c, CGRect(x: bx, y: y - bh, width: size * 0.47, height: bh),
+                 Self.color(west ? 0x414C4D : 0x62584F))
+            for floor in 1..<5 { for column in 0..<3 {
+                let wx = bx + size * (0.068 + CGFloat(column) * 0.13)
+                let sill = y - bh + bh * CGFloat(floor) * 0.16
+                fill(c, CGRect(x: wx, y: sill, width: size * 0.06, height: size * 0.047), Self.color(0xBAB999))
+            } }
+        }
+        facade.draw(in: CGRect(x: left, y: y - size * 0.48, width: right - left, height: size * 0.48))
     }
 
     private func drawActor(_ c: CGContext, _ actor: Actor, _ x: CGFloat, _ y: CGFloat, _ span: CGFloat) {
@@ -1016,8 +1059,8 @@ private final class CockpitTrackView: UIView {
              UIColor(white: 0.09, alpha: 0.90), radius: 6)
         label(cockpitTracks[session.stage] + "  ·  " + (session.config.official ? "Corrida Real" : "Teste"), w/2, safe.top + 22, 14, .systemMint)
         let position = session.config.official ? "\(ppf_drive_place(&race))/\(Int(PPF_DRIVE_RIVALS) + 1)   ·   " : ""
-        let remaining = CockpitSession.time(Double(race.limit) - race.elapsed)
-        label(position + "\(remaining)   ·   \(Int(race.distance.rounded())) m", w/2, safe.top + 47, 15, .white)
+        let lap = ppf_drive_current_lap(&race)
+        label(position + "Volta \(lap)/\(race.laps)   ·   " + CockpitSession.time(race.elapsed), w/2, safe.top + 47, 15, .white)
         let now = CACurrentMediaTime()
         if session.racing && race.warpRemaining > 0 { drawLeap(c, w: w, h: h, race: race, now: now) }
         if session.racing && now < session.giftUntil && race.rewardPart >= 0 {

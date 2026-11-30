@@ -166,10 +166,10 @@ constexpr uint32_t drive_parts = (1u << PPF_DRIVE_PARTS) - 1;
 constexpr double drive_lanes[] = {-0.57, 0, 0.57};
 }
 
-PPFDriveRace ppf_drive_start(int stage, int minutes, bool manual) {
+PPFDriveRace ppf_drive_start(int stage, int laps, bool manual) {
     PPFDriveRace race{};
     race.stage = drive_stage(stage);
-    race.limit = std::clamp(minutes, 1, 5) * 60;
+    race.laps = std::clamp(laps, 1, 5);
     race.manual = manual;
     race.gear = 1;
     race.rewardPart = -1;
@@ -208,20 +208,45 @@ double ppf_drive_length(int stage) {
     return 1850 + drive_stage(stage) * 340;
 }
 
+double ppf_drive_ahead(int stage, double from, double to) {
+    const double length = ppf_drive_length(stage);
+    const double gap = std::fmod(to - from, length);
+    return gap < 0 ? gap + length : gap;
+}
+
+static double drive_track_gap(int stage, double from, double to) {
+    return std::remainder(to - from, ppf_drive_length(stage));
+}
+
+int ppf_drive_current_lap(const PPFDriveRace* race) {
+    return race ? std::min(race->laps, 1 + static_cast<int>(race->distance / ppf_drive_length(race->stage))) : 0;
+}
+
+static int drive_road_markers(int stage) {
+    return 1 + static_cast<int>((ppf_drive_length(stage) - 165) / 194);
+}
+
+int ppf_drive_first_road_marker(int stage, double distance) {
+    const double length = ppf_drive_length(stage);
+    const int cycle = static_cast<int>(distance / length);
+    return cycle * drive_road_markers(stage) + std::max(0, static_cast<int>((distance - cycle * length - 162) / 194));
+}
+
 double ppf_drive_sign_ahead(int stage, double distance, double metres) {
     const double lap = ppf_drive_length(stage);
-    if (!(metres > 4 && metres < lap)) return 0;
-    const double delta = metres - std::fmod(std::max(0.0, distance), lap);
-    const double ahead = delta >= 4 ? delta : delta + lap;
-    return ahead <= 245 ? ahead : 0;
+    if (!(metres >= 0 && metres < lap)) return 0;
+    const double ahead = ppf_drive_ahead(stage, distance, metres);
+    return ahead >= 4 && ahead <= 245 ? ahead : 0;
 }
 
 double ppf_drive_curve(int stage, double distance) {
     stage = drive_stage(stage);
     const double shift = stage * 0.71;
     const double sweep[] = {1.02, 1.36, 0.95, 1.22, 1.10, 1.50};
-    return sweep[stage] * (0.61 * std::sin(distance / 115 + shift)
-                          + 0.29 * std::sin(distance / 57 - shift));
+    const double angle = distance * 6.283185307179586 / ppf_drive_length(stage);
+    const double loops = std::round(ppf_drive_length(stage) / (115 * 6.283185307179586));
+    return sweep[stage] * (0.61 * std::sin(angle * loops + shift)
+                          + 0.29 * std::sin(angle * loops * 2 - shift));
 }
 
 double ppf_drive_turn_demand(int stage, double distance, double speed) {
@@ -253,8 +278,10 @@ PPFDriveMarker ppf_drive_marker(int stage, int index, bool bonus) {
     const double lanes[] = {-0.62, 0, 0.62};
     uint32_t jitter = (static_cast<uint32_t>(index) + 1) * 0x9e3779b9u + static_cast<uint32_t>(stage) * 0x85ebca6bu;
     jitter ^= jitter >> 16;
-    const double distance = bonus ? 465 + index * 900 + jitter % 280 : 92 + index * 194;
-    const int prime = !bonus ? large[(index + stage * 2) % 8]
+    const int count = drive_road_markers(stage), spot = index % count;
+    const double distance = bonus ? 465 + index * 900 + jitter % 280
+                                  : (index / count) * ppf_drive_length(stage) + 92 + spot * 194;
+    const int prime = !bonus ? large[(spot + stage * 2) % 8]
         : ppf_drive_bonus_part(stage, index) < 0 ? mirrors[(index / 4 + stage) % 9] : small[(index * 3 + stage) % 10];
     return {distance, bonus ? lanes[(index * 7 + stage) % 3] : 0, prime};
 }
@@ -283,8 +310,10 @@ PPFDriveMarker ppf_drive_rival(const PPFDriveRace* race, int index) {
 int ppf_drive_place(const PPFDriveRace* race) {
     if (!race) return 0;
     int place = 1;
-    for (int i = 0; i < PPF_DRIVE_RIVALS; i++)
-        if (race->rivals[i].distance > race->distance) place++;
+    for (const auto& rival : race->rivals) {
+        if (race->finished ? rival.finishTime > 0 && rival.finishTime < race->elapsed
+                           : rival.distance > race->distance) place++;
+    }
     return place;
 }
 
@@ -295,7 +324,8 @@ PPFDriveProjection ppf_drive_project(const PPFDriveRace* race, double ahead, dou
     const double bend = ppf_drive_curve(race->stage, race->distance + z)
         - ppf_drive_curve(race->stage, race->distance);
     const double glance = race->turn * 0.16 * (1 - scale);
-    const double rise = 0.025 * (std::sin((race->distance + z) / 106) - std::sin(race->distance / 106));
+    const double hills = 18.84955592153876 / ppf_drive_length(race->stage);
+    const double rise = 0.025 * (std::sin((race->distance + z) * hills) - std::sin(race->distance * hills));
     return {0.5 + bend * (1 - scale) * 0.32 - glance + (lateral - race->lateral) * 0.70 * scale,
             0.34 + 0.64 * scale + rise * scale, scale};
 }
@@ -305,6 +335,59 @@ double ppf_drive_tilt(double horizontal_gravity, double neutral_gravity) {
     const double delta = angle - neutral;
     const double response = drive_clamp((std::abs(delta) - 0.045) / 0.32, 0, 1);
     return std::copysign(response, delta);
+}
+
+PPFDriveProjection ppf_flight_projection(double x, double y, double z, double yaw, double pitch) {
+    const double cy = std::cos(yaw), sy = std::sin(yaw);
+    const double cp = std::cos(pitch), sp = std::sin(pitch);
+    const double forward = sy * x + cy * z;
+    const double depth = sp * y + cp * forward;
+    if (depth <= 0.11) return {};
+    const double px = (cy * x - sy * z) / depth;
+    const double py = (cp * y - sp * forward) / depth;
+    if (std::abs(px) > 5 || std::abs(py) > 2.5) return {};
+    return {px, py, std::min(2.2, 0.85 / depth)};
+}
+
+PPFDriveProjection ppf_flight_star(int index, double yaw, double pitch) {
+    if (index < 0 || index >= 160) return {};
+    const double y = 1 - 2 * (index + 0.5) / 160;
+    const double r = std::sqrt(1 - y * y);
+    const double theta = index * 2.399963229728653;
+    return ppf_flight_projection(r * std::cos(theta), y, r * std::sin(theta), yaw, pitch);
+}
+
+PPFFlightAim ppf_flight_aim(double screenX, double screenY, double muzzleGap, double speed) {
+    const double origin = 0.85 + std::max(0.0, muzzleGap) * 3.2;
+    const double y = drive_clamp(screenY, 0.035, 0.23 / (origin + 0.50));
+    const double z = 0.23 / y;
+    const double forward = (z - origin) / 3.2;
+    const double dx = drive_clamp(screenX * z / 0.85, -0.94 * forward, 0.94 * forward);
+    const double scale = std::max(0.0, speed) / std::hypot(dx, forward);
+    return {dx * 0.85 / z, y, dx * scale, forward * scale};
+}
+
+PPFFlightPlan ppf_flight_plan(int sector, int seed, bool commander, double time, double enemy,
+                              double player, double playerVelocity, double travel, double threat) {
+    const uint32_t key = static_cast<uint32_t>(seed) * 0x9e3779b9u;
+    const int style = static_cast<int>((key >> 12) % 3);
+    const double pressure = drive_clamp(sector / 51.0, 0, 1);
+    const double lead = drive_clamp(player + drive_clamp(playerVelocity, -0.72, 0.72)
+        * drive_clamp(travel, 0.18, 0.62) * (0.38 + 0.51 * pressure), 0.07, 0.93);
+    const double side = std::sin(time * (0.86 + style * 0.21) + (key & 1023u) / 91.0);
+    double target = lead + side * (style == 1 ? 0.25 : style == 2 ? 0.14 : 0.062);
+    if (std::isfinite(threat) && std::abs(threat) <= 0.15) {
+        double away = threat > 0.008 ? -1 : threat < -0.008 ? 1 : side >= 0 ? 1 : -1;
+        if (enemy > 0.79 && away > 0) away = -1;
+        if (enemy < 0.21 && away < 0) away = 1;
+        target = enemy + away * (0.14 + pressure * 0.09);
+    }
+    target = drive_clamp(target, commander ? 0.16 : 0.08, commander ? 0.84 : 0.92);
+    const double cap = (commander ? 0.15 : 0.20) + pressure * (commander ? 0.09 : 0.12);
+    const double lateral = drive_clamp((target - enemy) * 1.24, -cap, cap);
+    const double interval = (commander ? 1.68 : 2.14) - pressure * (commander ? 0.62 : 0.76)
+        + 0.13 * style + 0.13 * side;
+    return {lateral, lead, interval};
 }
 
 PPFDriveGate ppf_drive_gate_at(int gear) {
@@ -341,13 +424,14 @@ void ppf_drive_shift(PPFDriveRace* race, int gear, bool clutch, bool acceleratin
 }
 
 static void drive_rivals(PPFDriveRace& race, const PPFDriveRace& previous, double dt) {
+    const double finish = ppf_drive_length(race.stage) * race.laps;
     for (int i = 0; i < PPF_DRIVE_RIVALS; ++i) {
         auto& r = race.rivals[i];
         const auto& before = previous.rivals[i];
         double ahead[3] = {180, 180, 180}, obstacle[3] = {75, 75, 75};
         bool open[3] = {true, true, true};
         const auto observe = [&](double distance, double lateral, double speed, int intent) {
-            const double gap = distance - before.distance;
+            const double gap = drive_track_gap(race.stage, before.distance, distance);
             for (int lane = 0; lane < 3; ++lane) {
                 if (std::abs(lateral - drive_lanes[lane]) > 0.29 && intent != lane) continue;
                 if (gap >= 0 && gap < ahead[lane]) { ahead[lane] = gap; obstacle[lane] = speed; }
@@ -360,16 +444,22 @@ static void drive_rivals(PPFDriveRace& race, const PPFDriveRace& previous, doubl
             observe(other.distance, other.lateral, other.speed, other.lane);
         }
         observe(previous.distance, previous.lateral, previous.speed, -1);
-        const double bend = std::max(std::abs(ppf_drive_turn_demand(race.stage, before.distance + 20, before.speed)),
-                                     std::abs(ppf_drive_turn_demand(race.stage, before.distance + 47, before.speed)));
+        const double nearTurn = ppf_drive_turn_demand(race.stage, before.distance + 20, before.speed);
+        const double nextTurn = ppf_drive_turn_demand(race.stage, before.distance + 47, before.speed);
+        const double turn = std::abs(nearTurn) >= std::abs(nextTurn) ? nearTurn : nextTurn;
+        const double bend = std::abs(turn);
         const double pace = 43.0 + ((i * 5 + 3) % 7) * 1.4 + race.stage * 0.58;
         const double freeSpeed = std::min(pace, 56 - bend * (5.8 + (i % 3) * 0.55));
         r.cooldown = std::max(0.0, r.cooldown - dt);
         if (r.cooldown == 0 && ahead[r.lane] < 12 + r.speed * 0.85
                 && obstacle[r.lane] < freeSpeed - 2.0) {
             int best = r.lane;
+            double bestRoute = -std::numeric_limits<double>::infinity();
             for (int lane = 0; lane < 3; ++lane) {
-                if (std::abs(lane - r.lane) == 1 && open[lane] && ahead[lane] > ahead[best] + 8) best = lane;
+                if (std::abs(lane - r.lane) != 1 || !open[lane] || ahead[lane] <= ahead[r.lane] + 8) continue;
+                const double route = ahead[lane] + std::min(obstacle[lane], freeSpeed) * 0.35
+                    + drive_lanes[lane] * turn * (3.2 + i % 3);
+                if (route > bestRoute) { best = lane; bestRoute = route; }
             }
             if (best != r.lane) {
                 r.lane = best;
@@ -384,12 +474,15 @@ static void drive_rivals(PPFDriveRace& race, const PPFDriveRace& previous, doubl
         r.speed += drive_clamp(target - r.speed, -15 * dt, (6.7 + (i % 4) * 0.65) * dt);
         r.lateral += drive_clamp(drive_lanes[r.lane] - r.lateral, -0.83 * dt, 0.83 * dt);
         r.distance += r.speed * dt;
+        if (r.finishTime == 0 && before.distance < finish && r.distance >= finish) {
+            r.finishTime = previous.elapsed + dt * (finish - before.distance) / (r.distance - before.distance);
+        }
     }
 }
 
 static void drive_tick(PPFDriveRace* race, double steer, double throttle, bool clutch, double seconds) {
     if (!race || race->finished) return;
-    const double dt = drive_clamp(seconds, 0, std::min(0.075, race->limit - race->elapsed));
+    const double dt = drive_clamp(seconds, 0, 0.075);
     if (dt <= 0) return;
     const double oldDistance = race->distance;
     const double oldElapsed = race->elapsed;
@@ -424,7 +517,7 @@ static void drive_tick(PPFDriveRace* race, double steer, double throttle, bool c
         race->distance += advance;
         race->warpRemaining -= advance;
     }
-    race->elapsed = std::min(static_cast<double>(race->limit), oldElapsed + dt);
+    race->elapsed = oldElapsed + dt;
     if (!race->manual) {
         race->gear = 1;
         while (race->gear < 5 && race->speed > tops[race->gear - 1] * spec.gearing - 3) race->gear++;
@@ -448,9 +541,9 @@ static void drive_tick(PPFDriveRace* race, double steer, double throttle, bool c
     if (race->impact == 0 && !warping) {
         for (int i = 0; i < PPF_DRIVE_RIVALS; i++) {
             const auto rival = ppf_drive_rival(race, i);
-            const double previousGap = previous.rivals[i].distance - oldDistance;
-            const double gap = rival.distance - race->distance;
-            if ((std::abs(gap) < 4.2 || previousGap * gap < 0)
+            const double previousGap = drive_track_gap(race->stage, oldDistance, previous.rivals[i].distance);
+            const double gap = drive_track_gap(race->stage, race->distance, rival.distance);
+            if ((std::abs(gap) < 4.2 || (std::abs(previousGap) < 20 && std::abs(gap) < 20 && previousGap * gap < 0))
                 && std::abs(rival.lateral - race->lateral) < 0.26) {
                 race->speed *= 0.56;
                 race->rivals[i].speed *= 0.76;
@@ -461,9 +554,19 @@ static void drive_tick(PPFDriveRace* race, double steer, double throttle, bool c
             }
         }
     }
-    if (race->elapsed >= race->limit - 1e-8) {
-        race->elapsed = race->limit;
-        race->finished = 1;
+    const double length = ppf_drive_length(race->stage);
+    const int completed = static_cast<int>(race->distance / length);
+    if (completed > static_cast<int>(oldDistance / length)) {
+        const double line = completed * length;
+        const double crossing = oldElapsed + dt * (line - oldDistance) / (race->distance - oldDistance);
+        const double lap = crossing - race->lapStarted;
+        if (race->bestLap <= 0 || lap < race->bestLap) race->bestLap = lap;
+        race->lapStarted = crossing;
+        if (completed >= race->laps) {
+            race->elapsed = crossing;
+            race->distance = line;
+            race->finished = 1;
+        }
     }
 }
 

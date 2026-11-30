@@ -76,8 +76,10 @@ static void test_cockpit() {
     assert(collision.impact > 0 && collision.speed < 40);
 
     race.elapsed = 59.98;
+    race.distance = ppf_drive_length(race.stage) - 0.25;
     ppf_drive_step(&race, 0, 1, false, 0.05);
-    assert(race.finished && std::abs(race.elapsed - 60) < 1e-8);
+    assert(race.finished && race.distance == ppf_drive_length(race.stage));
+    assert(race.elapsed > 59.98 && race.elapsed < 60.03);
     const auto time = race.elapsed;
     ppf_drive_step(&race, 1, 1, false, 0.05);
     assert(race.elapsed == time);
@@ -193,19 +195,19 @@ static void test_race_controls() {
     assert(rightCar.lateral > 0 && leftCar.lateral < 0);
 }
 
-static void test_timed_racing() {
+static void test_lapped_racing() {
     for (int stage = 0; stage < PPF_DRIVE_STAGES; ++stage) {
-        for (int minutes : {1, 5}) {
-            auto neutral = ppf_drive_start(stage, minutes, false);
+        for (int laps : {1, 3}) {
+            auto neutral = ppf_drive_start(stage, laps, false);
             auto guided = neutral;
             bool wentOffRoad = false;
             int lane = 1;
             constexpr double lanes[] = {-0.57, 0, 0.57};
-            while (!neutral.finished || !guided.finished) {
+            for (int frame = 0; frame < 70000 && (!neutral.finished || !guided.finished); ++frame) {
                 double gap[] = {100, 100, 100};
                 bool clear[] = {true, true, true};
                 for (const auto& rival : guided.rivals) {
-                    const double delta = rival.distance - guided.distance;
+                    const double delta = std::remainder(rival.distance - guided.distance, ppf_drive_length(stage));
                     for (int n = 0; n < 3; ++n) {
                         if (std::abs(rival.lateral - lanes[n]) > 0.31 && rival.lane != n) continue;
                         if (delta >= 0) gap[n] = std::min(gap[n], delta);
@@ -223,11 +225,12 @@ static void test_timed_racing() {
                 ppf_drive_step(&guided, correction(guided) + lanes[lane] * 1.8 / 3.1, 1, false, 0.025);
                 wentOffRoad |= std::abs(neutral.lateral) > 1.02;
             }
-            assert(std::abs(guided.elapsed - minutes * 60) < 1e-7);
+            assert(guided.finished && neutral.finished && guided.distance == laps * ppf_drive_length(stage));
+            assert(guided.bestLap > 0 && neutral.bestLap > 0);
             assert(wentOffRoad && ppf_drive_place(&neutral) > 1);
-            if (guided.distance <= neutral.distance * 1.35 || ppf_drive_place(&guided) >= ppf_drive_place(&neutral)) {
-                std::fprintf(stderr, "Track %d, %d min: guided %.1fm / place %d, neutral %.1fm / place %d\n",
-                             stage, minutes, guided.distance, ppf_drive_place(&guided), neutral.distance, ppf_drive_place(&neutral));
+            if (neutral.elapsed <= guided.elapsed * 1.35 || ppf_drive_place(&guided) >= ppf_drive_place(&neutral)) {
+                std::fprintf(stderr, "Track %d, %d laps: guided %.1fs / place %d, neutral %.1fs / place %d\n",
+                             stage, laps, guided.elapsed, ppf_drive_place(&guided), neutral.elapsed, ppf_drive_place(&neutral));
                 assert(false);
             }
         }
@@ -251,6 +254,70 @@ static void test_timed_racing() {
     assert(automatic.gear == 1);
     ppf_drive_step(&automatic, 0, 0, false, 0.32);
     assert(std::abs(automatic.elapsed - 0.32) < 1e-9);
+}
+
+static void test_circuit_and_space_camera() {
+    auto race = ppf_drive_start(0, 2, false);
+    const double lap = ppf_drive_length(0);
+    assert(ppf_drive_ahead(0, lap - 30, 12) == 42);
+    assert(ppf_drive_ahead(0, lap + 19, 36) == 17);
+    assert(ppf_drive_sign_ahead(0, lap - 15, 0) == 15);
+    assert(ppf_drive_first_road_marker(0, lap) > 0);
+    const auto lineMarker = ppf_drive_marker(0, ppf_drive_first_road_marker(0, lap), false);
+    assert(lineMarker.distance == lap + 92 && lineMarker.prime == ppf_drive_marker(0, 0, false).prime);
+    assert(std::abs(ppf_drive_curve(0, 41) - ppf_drive_curve(0, lap + 41)) < 1e-10);
+    race.distance = lap - 0.5;
+    race.elapsed = 49;
+    race.speed = 40;
+    race.rivals[0].distance = lap + 12;
+    const double previousRivalDistance = race.rivals[0].distance;
+    ppf_drive_step(&race, 0, 1, false, 0.03);
+    assert(!race.finished && ppf_drive_current_lap(&race) == 2 && race.bestLap > 49);
+    assert(race.rivals[0].distance >= previousRivalDistance);
+    race.distance = lap * 2 - 0.5;
+    race.elapsed = race.lapStarted + 43;
+    race.rivals[0].finishTime = race.elapsed - 2;
+    ppf_drive_step(&race, 0, 1, false, 0.03);
+    assert(race.finished && ppf_drive_place(&race) == 2);
+    assert(race.bestLap > 43 && race.bestLap < 43.03);
+
+    const auto far = ppf_flight_projection(0.6, 0.23, 3.2, 0, 0);
+    const auto near = ppf_flight_projection(0.6, 0.23, 0.85, 0, 0);
+    assert(near.scale > far.scale * 3 && near.x > far.x && near.y > far.y);
+    constexpr double pi = 3.141592653589793;
+    assert(ppf_flight_projection(0, 0, 1, pi, 0).scale == 0);
+    const auto behind = ppf_flight_projection(0, 0, -1, pi, 0);
+    assert(behind.scale > 0 && std::abs(behind.x) < 1e-9);
+    const auto centredPlanet = ppf_flight_projection(1.30, -0.18, 1.65, std::atan2(1.30, 1.65), 0);
+    assert(centredPlanet.scale > 0 && std::abs(centredPlanet.x) < 1e-9);
+}
+
+static void test_flight_aim_and_tactics() {
+    constexpr double gap = 0.06, speed = 450;
+    for (const double x : {-0.45, -0.10, 0.0, 0.18, 0.45}) {
+        for (const double y : {0.01, 0.095, 0.22}) {
+            const auto aim = ppf_flight_aim(x, y, gap, speed);
+            const double z = 0.23 / aim.y;
+            assert(aim.forward > 0);
+            const double time = (z - (0.85 + gap * 3.2)) / (3.2 * aim.forward);
+            const auto hit = ppf_flight_projection(aim.vx * time * 0.85, 0.23, z, 0, 0);
+            assert(std::abs(hit.x - aim.x) < 1e-9 && std::abs(hit.y - aim.y) < 1e-9);
+            assert(std::abs(std::hypot(aim.vx, aim.forward) - speed) < 1e-9);
+            assert(std::abs(aim.vx) <= aim.forward * 0.94 + 1e-9);
+            if (x != 0) assert(aim.x * x > 0);
+        }
+    }
+    const double noThreat = std::numeric_limits<double>::quiet_NaN();
+    const auto plan = [&](int sector, int seed, bool boss, double velocity, double threat, double enemy = 0.50) {
+        return ppf_flight_plan(sector, seed, boss, 1.5, enemy, 0.50, velocity, 0.55, threat);
+    };
+    assert(plan(30, 42, false, 0.4, noThreat).lead > 0.50);
+    assert(plan(30, 42, false, -0.4, noThreat).lead < 0.50);
+    assert(plan(30, 42, false, 0, 0.025).lateral < 0);
+    assert(plan(30, 42, false, 0, -0.025).lateral > 0);
+    assert(plan(30, 42, true, 0, -0.025, 0.83).lateral < 0);
+    assert(plan(51, 42, true, 0, noThreat).interval < plan(0, 42, true, 0, noThreat).interval);
+    assert(plan(30, 1, false, 0, noThreat).lateral != plan(30, 42, false, 0, noThreat).lateral);
 }
 
 static void test_gear_gate() {
@@ -328,7 +395,9 @@ int main() {
     test_sponsor_projection();
     test_coastal_scenery();
     test_race_controls();
-    test_timed_racing();
+    test_lapped_racing();
+    test_circuit_and_space_camera();
+    test_flight_aim_and_tactics();
     test_gear_gate();
     test_grid_and_garage();
     assert(ppf_arcade_points(12, false, false) + ppf_arcade_points(7, true, true) == 19);

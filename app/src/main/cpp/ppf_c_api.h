@@ -96,24 +96,25 @@ bool ppf_arcade_boss_guarded(int stage, int boss_elapsed_ms, bool has_escort);
 int ppf_arcade_flight_zone(int stage, bool approach);
 
 enum { PPF_DRIVE_STAGES = 6, PPF_DRIVE_RIVALS = 7, PPF_DRIVE_CARS = 3, PPF_DRIVE_PARTS = 8 };
-typedef struct { double distance, speed, lateral, cooldown; int lane; } PPFDriveRival;
+typedef struct { double distance, speed, lateral, cooldown; int lane; double finishTime; } PPFDriveRival;
 typedef struct {
     double top, acceleration, grip, engine_brake, gearing, boost_time, boost_strength, recovery;
 } PPFDriveSpec;
 typedef struct {
     double distance, elapsed, speed, lateral, turn, boost, impact;
-    int stage, nextPickup, collected, lastPrime, finished, limit, manual, gear;
+    int stage, nextPickup, collected, lastPrime, finished, laps, manual, gear;
     int car;
     uint32_t parts;
     int rewardPart;
     double warpRemaining, warpTotal;
+    double lapStarted, bestLap;
     PPFDriveRival rivals[PPF_DRIVE_RIVALS];
 } PPFDriveRace;
 typedef struct { double distance, lateral; int prime; } PPFDriveMarker;
 typedef struct { double distance; int digit; } PPFDriveGlyph;
 typedef struct { double x, y, scale; } PPFDriveProjection;
 typedef struct { double x, y; } PPFDriveGate;
-PPFDriveRace ppf_drive_start(int stage, int minutes, bool manual);
+PPFDriveRace ppf_drive_start(int stage, int laps, bool manual);
 PPFDriveSpec ppf_drive_spec(int car, uint32_t parts);
 void ppf_drive_equip(PPFDriveRace* race, int car, uint32_t parts);
 void ppf_drive_step(PPFDriveRace* race, double steer, double throttle, bool clutch, double seconds);
@@ -124,6 +125,9 @@ void ppf_drive_shift(PPFDriveRace* race, int gear, bool clutch, bool acceleratin
 double ppf_drive_turn_demand(int stage, double distance, double speed);
 double ppf_drive_tilt(double horizontal_gravity, double neutral_gravity);
 double ppf_drive_length(int stage);
+double ppf_drive_ahead(int stage, double from, double to);
+int ppf_drive_current_lap(const PPFDriveRace* race);
+int ppf_drive_first_road_marker(int stage, double distance);
 double ppf_drive_curve(int stage, double distance);
 double ppf_drive_shore(int stage, double distance);
 double ppf_drive_sign_ahead(int stage, double distance, double metres);
@@ -133,6 +137,13 @@ PPFDriveGlyph ppf_drive_glyph(PPFDriveMarker road_number, int index);
 PPFDriveMarker ppf_drive_rival(const PPFDriveRace* race, int index);
 int ppf_drive_place(const PPFDriveRace* race);
 PPFDriveProjection ppf_drive_project(const PPFDriveRace* race, double ahead, double lateral);
+PPFDriveProjection ppf_flight_projection(double x, double y, double z, double yaw, double pitch);
+PPFDriveProjection ppf_flight_star(int index, double yaw, double pitch);
+typedef struct { double x, y, vx, forward; } PPFFlightAim;
+typedef struct { double lateral, lead, interval; } PPFFlightPlan;
+PPFFlightAim ppf_flight_aim(double screenX, double screenY, double muzzleGap, double speed);
+PPFFlightPlan ppf_flight_plan(int sector, int seed, bool commander, double time, double enemy,
+                              double player, double playerVelocity, double travel, double threat);
 int ppf_arcade_vehicle(int stage);
 typedef struct {
     int max_frame_ms;

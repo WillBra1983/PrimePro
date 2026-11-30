@@ -6,18 +6,18 @@
 #include <cmath>
 
 namespace {
-constexpr int drive_rival_offset = 22;
-constexpr int drive_state_size = drive_rival_offset + PPF_DRIVE_RIVALS * 5;
+constexpr int drive_rival_offset = 25;
+constexpr int drive_state_size = drive_rival_offset + PPF_DRIVE_RIVALS * 6;
 PPFDriveRace load_drive(JNIEnv* env, jdoubleArray values) {
     jdouble d[drive_state_size]{};
     env->GetDoubleArrayRegion(values, 0, drive_state_size, d);
     PPFDriveRace race{d[0], d[1], d[2], d[3], d[4], d[5], d[6], static_cast<int>(d[7]),
             static_cast<int>(d[8]), static_cast<int>(d[9]), static_cast<int>(d[10]), static_cast<int>(d[11]),
             static_cast<int>(d[13]), static_cast<int>(d[14]), static_cast<int>(d[15]),
-            static_cast<int>(d[16]), static_cast<uint32_t>(d[17]), static_cast<int>(d[19]), d[20], d[21], {}};
+            static_cast<int>(d[16]), static_cast<uint32_t>(d[17]), static_cast<int>(d[19]), d[20], d[21], d[23], d[24], {}};
     for (int i = 0; i < PPF_DRIVE_RIVALS; ++i) {
-        const auto* rival = d + drive_rival_offset + i * 5;
-        race.rivals[i] = {rival[0], rival[1], rival[2], rival[3], static_cast<int>(rival[4])};
+        const auto* rival = d + drive_rival_offset + i * 6;
+        race.rivals[i] = {rival[0], rival[1], rival[2], rival[3], static_cast<int>(rival[4]), rival[5]};
     }
     return race;
 }
@@ -26,28 +26,30 @@ void save_drive(JNIEnv* env, jdoubleArray values, const PPFDriveRace& r) {
     jdouble data[drive_state_size] = {r.distance, r.elapsed, r.speed, r.lateral, r.turn, r.boost, r.impact,
         static_cast<double>(r.stage), static_cast<double>(r.nextPickup), static_cast<double>(r.collected),
         static_cast<double>(r.lastPrime), static_cast<double>(r.finished), static_cast<double>(ppf_drive_place(&r)),
-        static_cast<double>(r.limit), static_cast<double>(r.manual), static_cast<double>(r.gear),
+        static_cast<double>(r.laps), static_cast<double>(r.manual), static_cast<double>(r.gear),
         static_cast<double>(r.car), static_cast<double>(r.parts), PPF_DRIVE_RIVALS + 1,
-        static_cast<double>(r.rewardPart), r.warpRemaining, r.warpTotal};
+        static_cast<double>(r.rewardPart), r.warpRemaining, r.warpTotal,
+        static_cast<double>(ppf_drive_current_lap(&r)), r.lapStarted, r.bestLap};
     for (int i = 0; i < PPF_DRIVE_RIVALS; ++i) {
         const auto& rival = r.rivals[i];
-        auto* d = data + drive_rival_offset + i * 5;
+        auto* d = data + drive_rival_offset + i * 6;
         d[0] = rival.distance;
         d[1] = rival.speed;
         d[2] = rival.lateral;
         d[3] = rival.cooldown;
         d[4] = rival.lane;
+        d[5] = rival.finishTime;
     }
     env->SetDoubleArrayRegion(values, 0, drive_state_size, data);
 }
 }
 
 extern "C" JNIEXPORT jdoubleArray JNICALL
-Java_com_primeprofast_app_PrimeCockpitView_start(JNIEnv* env, jclass, jint stage, jint minutes, jboolean manual,
+Java_com_primeprofast_app_PrimeCockpitView_start(JNIEnv* env, jclass, jint stage, jint laps, jboolean manual,
                                                  jint car, jint parts) {
     auto values = env->NewDoubleArray(drive_state_size);
     if (values) {
-        auto race = ppf_drive_start(stage, minutes, manual != JNI_FALSE);
+        auto race = ppf_drive_start(stage, laps, manual != JNI_FALSE);
         ppf_drive_equip(&race, car, static_cast<uint32_t>(parts));
         save_drive(env, values, race);
     }
@@ -132,9 +134,13 @@ Java_com_primeprofast_app_PrimeCockpitView_project(JNIEnv* env, jclass, jdoubleA
         const double z = marker.distance - r.distance;
         if (z >= 3 && z < 320 && count < 32) visible[count++] = {marker, kind, number};
     };
-    for (int i = 0; i < PPF_DRIVE_RIVALS; i++) add(ppf_drive_rival(&r, i), 3, i);
+    for (int i = 0; i < PPF_DRIVE_RIVALS; i++) {
+        auto rival = ppf_drive_rival(&r, i);
+        rival.distance = r.distance + ppf_drive_ahead(r.stage, r.distance, rival.distance);
+        add(rival, 3, i);
+    }
     for (int bonus = 0; bonus <= 1; bonus++) {
-        const int first = bonus ? r.nextPickup : std::max(0, static_cast<int>((r.distance - 162) / 194));
+        const int first = bonus ? r.nextPickup : ppf_drive_first_road_marker(r.stage, r.distance);
         for (int i = first; i < first + 5; i++) {
             const auto marker = ppf_drive_marker(r.stage, i, bonus != 0);
             if (!marker.prime) continue;
@@ -171,6 +177,43 @@ Java_com_primeprofast_app_PrimeCockpitView_projectFeature(JNIEnv* env, jclass, j
     const jfloat result[] = {static_cast<jfloat>(p.x), static_cast<jfloat>(p.y), static_cast<jfloat>(p.scale)};
     env->SetFloatArrayRegion(point, 0, 3, result);
     return JNI_TRUE;
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_primeprofast_app_MainActivity_flightProjectionNativo(JNIEnv* env, jclass, jdouble x, jdouble y, jdouble z,
+                                                               jdouble yaw, jdouble pitch, jfloatArray point) {
+    const auto p = ppf_flight_projection(x, y, z, yaw, pitch);
+    const jfloat coordinates[] = {static_cast<jfloat>(p.x), static_cast<jfloat>(p.y), static_cast<jfloat>(p.scale)};
+    env->SetFloatArrayRegion(point, 0, 3, coordinates);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_primeprofast_app_MainActivity_flightStarsNativo(JNIEnv* env, jclass, jdouble yaw, jdouble pitch, jfloatArray points) {
+    jfloat coordinates[160 * 3]{};
+    for (int i = 0; i < 160; ++i) {
+        const auto p = ppf_flight_star(i, yaw, pitch);
+        coordinates[i * 3] = static_cast<jfloat>(p.x);
+        coordinates[i * 3 + 1] = static_cast<jfloat>(p.y);
+        coordinates[i * 3 + 2] = static_cast<jfloat>(p.scale);
+    }
+    env->SetFloatArrayRegion(points, 0, 160 * 3, coordinates);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_primeprofast_app_MainActivity_flightAimNativo(JNIEnv* env, jclass, jdouble x, jdouble y,
+                                                        jdouble muzzle, jdouble speed, jfloatArray point) {
+    const auto a = ppf_flight_aim(x, y, muzzle, speed);
+    const jfloat value[] = {static_cast<jfloat>(a.x), static_cast<jfloat>(a.y),
+                           static_cast<jfloat>(a.vx), static_cast<jfloat>(a.forward)};
+    env->SetFloatArrayRegion(point, 0, 4, value);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_primeprofast_app_MainActivity_flightPlanNativo(JNIEnv* env, jclass, jint sector, jint seed, jboolean commander,
+    jdouble time, jdouble enemy, jdouble player, jdouble velocity, jdouble travel, jdouble threat, jfloatArray point) {
+    const auto p = ppf_flight_plan(sector, seed, commander != JNI_FALSE, time, enemy, player, velocity, travel, threat);
+    const jfloat plan[] = {static_cast<jfloat>(p.lateral), static_cast<jfloat>(p.lead), static_cast<jfloat>(p.interval)};
+    env->SetFloatArrayRegion(point, 0, 3, plan);
 }
 
 #include <string>

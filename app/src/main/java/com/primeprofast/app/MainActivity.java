@@ -407,6 +407,11 @@ public class MainActivity extends AppCompatActivity {
     private static native int arcadeUpgradeDamageNativo(int charge, int weapon);
     private static native int arcadeMaxLivesNativo(int parts);
     private static native int arcadeFlightOutcomeNativo(int lives, int bossHealth);
+    private static native void flightProjectionNativo(double x, double y, double z, double yaw, double pitch, float[] point);
+    private static native void flightStarsNativo(double yaw, double pitch, float[] points);
+    private static native void flightAimNativo(double x, double y, double muzzle, double speed, float[] point);
+    private static native void flightPlanNativo(int sector, int seed, boolean commander, double time, double enemy,
+            double player, double velocity, double travel, double threat, float[] point);
     private static final int ARCADE_ARMED = 1, ARCADE_REPAIR = 2;
     private static final int EARTH_STAGE = 50, BONUS_STAGE = 51;
     private static native int arcadeVehicle(int stage);
@@ -6992,6 +6997,7 @@ public class MainActivity extends AppCompatActivity {
         final boolean prime;
         int role;
         int loot;
+        int tactics;
         float escortOffset = Float.NaN;
         long nextAttack;
 
@@ -7010,10 +7016,6 @@ public class MainActivity extends AppCompatActivity {
         final float vx, vy;
         final boolean hostile;
         final int number;
-
-        PrimeShooterShot(float x, float y) {
-            this(x, y, 0, 0, false);
-        }
 
         PrimeShooterShot(float x, float y, float vx, float vy, boolean hostile) {
             this(x, y, vx, vy, hostile, 4);
@@ -7047,7 +7049,18 @@ public class MainActivity extends AppCompatActivity {
         private final android.graphics.Bitmap enemyPilot = carregarImagemArcade("flight-enemy.png");
         private final android.graphics.Bitmap enemyCommander = carregarImagemArcade("flight-commander.png");
         private final RectF panelRect = new RectF();
-        private final RectF fireControl = new RectF(), attitudeControl = new RectF(), centerControl = new RectF();
+        private final RectF fireControl = new RectF(), attitudeControl = new RectF(), centerControl = new RectF(), lookControl = new RectF();
+        private final RectF aimControl = new RectF();
+        private final float[] viewPoint = new float[3], skyPoints = new float[160 * 3];
+        private final float[] aim = new float[4], enemyPlan = new float[3], bossPlan = new float[3];
+        private int aimPointer = -1;
+        private boolean aiming;
+        private double aimX, aimY = .14;
+        private float previousPilot = Float.NaN, pilotVelocity;
+        private double yaw, pitch;
+        private float lookX, lookY;
+        private int lookPointer = -1;
+        private boolean looking;
         private final android.hardware.SensorManager sensors;
         private final android.hardware.Sensor attitude;
         private androidx.core.graphics.Insets safe = androidx.core.graphics.Insets.NONE;
@@ -7148,6 +7161,10 @@ public class MainActivity extends AppCompatActivity {
             autoAdvance = false;
             fireHeld = false;
             pilotPointer = firePointer = -1;
+            lookPointer = -1;
+            aimPointer = -1;
+            previousPilot = Float.NaN;
+            pilotVelocity = 0;
             pendingShot = false;
             lastFrameMs = 0;
             salvarProgresso();
@@ -7182,6 +7199,13 @@ public class MainActivity extends AppCompatActivity {
             running = false;
             fireHeld = false;
             pilotPointer = firePointer = -1;
+            lookPointer = -1;
+            resetFlightView();
+            aimPointer = -1;
+            aimX = 0;
+            aimY = .14;
+            previousPilot = Float.NaN;
+            pilotVelocity = 0;
             pendingShot = false;
             pulseText = "";
             if (getWidth() > 0) moverNave(getWidth() / 2f, getHeight() - dpUi(ArcadeRules.SHIP_Y));
@@ -7219,6 +7243,8 @@ public class MainActivity extends AppCompatActivity {
         private void layoutCockpitControls(int w, int h) {
             float y = h - safe.bottom - dpUi(12), left = safe.left + dpUi(12), right = w - safe.right - dpUi(12);
             fireControl.set(right - dpUi(92), y - dpUi(64), right, y);
+            lookControl.set(right - dpUi(181), y - dpUi(45), right - dpUi(100), y);
+            aimControl.set(right - dpUi(263), y - dpUi(45), right - dpUi(189), y);
             attitudeControl.set(left, y - dpUi(45), left + dpUi(86), y);
             centerControl.set(left, y - dpUi(94), left + dpUi(86), y - dpUi(49));
             invalidate();
@@ -7286,7 +7312,14 @@ public class MainActivity extends AppCompatActivity {
                 if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
                 float x = event.getX(index), y = event.getY(index);
                 int id = event.getPointerId(index);
-                if (attitude != null && attitudeControl.contains(x, y)) {
+                if (aimControl.contains(x, y)) {
+                    aiming = !aiming;
+                    aimPointer = -1;
+                    resetFlightView();
+                } else if (lookControl.contains(x, y)) {
+                    if (looking) resetFlightView();
+                    else looking = true;
+                } else if (attitude != null && attitudeControl.contains(x, y)) {
                     useTilt = !useTilt;
                     pilotPointer = -1;
                     centrarVoo();
@@ -7301,17 +7334,36 @@ public class MainActivity extends AppCompatActivity {
                         if (phase.elapsed == 0) narrarInicioVoo();
                     }
                     if (fireControl.contains(x, y) && firePointer < 0) {
+                        resetFlightView();
                         firePointer = id;
                         fireHeld = pendingShot = true;
                         atirar(true);
+                    } else if (looking && lookPointer < 0) {
+                        lookPointer = id;
+                        lookX = x;
+                        lookY = y;
+                    } else if (aiming && !looking && aimPointer < 0 && canGrabAim(x, y)) {
+                        aimPointer = id;
+                        setAimPoint(x, y);
                     } else if (!useTilt && pilotPointer < 0) {
                         pilotPointer = id;
                         lastTouchX = x;
                         lastTouchY = y;
                     }
                 }
-            } else if (action == MotionEvent.ACTION_MOVE && !useTilt && pilotPointer >= 0) {
-                int pointer = event.findPointerIndex(pilotPointer);
+            } else if (action == MotionEvent.ACTION_MOVE && looking && lookPointer >= 0) {
+                int pointer = event.findPointerIndex(lookPointer);
+                if (pointer >= 0) {
+                    float x = event.getX(pointer), y = event.getY(pointer);
+                    yaw = Math.IEEEremainder(yaw + (x - lookX) * Math.PI / Math.max(1, getWidth() * .58), 2 * Math.PI);
+                    pitch = Math.max(-1.42, Math.min(1.42, pitch + (y - lookY) * .008));
+                    lookX = x;
+                    lookY = y;
+                }
+            } else if (action == MotionEvent.ACTION_MOVE && !looking) {
+                int aimingTouch = aimPointer < 0 ? -1 : event.findPointerIndex(aimPointer);
+                if (aimingTouch >= 0) setAimPoint(event.getX(aimingTouch), event.getY(aimingTouch));
+                int pointer = useTilt || pilotPointer < 0 ? -1 : event.findPointerIndex(pilotPointer);
                 if (pointer >= 0) {
                     float x = event.getX(pointer), y = event.getY(pointer);
                     moverNave(shipX + x - lastTouchX, shipY + y - lastTouchY);
@@ -7321,9 +7373,13 @@ public class MainActivity extends AppCompatActivity {
             } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP) {
                 int id = event.getPointerId(index);
                 if (id == pilotPointer) pilotPointer = -1;
+                if (id == lookPointer) lookPointer = -1;
+                if (id == aimPointer) aimPointer = -1;
                 if (id == firePointer) { firePointer = -1; fireHeld = false; }
             } else if (action == MotionEvent.ACTION_CANCEL) {
                 pilotPointer = firePointer = -1;
+                lookPointer = -1;
+                aimPointer = -1;
                 fireHeld = pendingShot = false;
             }
             if ((action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) && getParent() != null)
@@ -7359,7 +7415,7 @@ public class MainActivity extends AppCompatActivity {
                     phase.elapsed += (int) deltaMs;
                 }
                 playTimeMs += deltaMs;
-                if (useTilt && calibrated && sampled) {
+                if (!looking && useTilt && calibrated && sampled) {
                     float speed = dpUi(315) * deltaMs / 1000f;
                     moverNave(shipX + speed * (float) PrimeCockpitView.tilt(gravityX, neutralX),
                         shipY + speed * .65f * (float) PrimeCockpitView.tilt(gravityY, neutralY));
@@ -7371,13 +7427,12 @@ public class MainActivity extends AppCompatActivity {
 
             desenharEspaco(canvas, w, h);
             float departure = phase.exitProgress(now);
-            canvas.save();
-            canvas.translate(w / 2f - shipX, h * .71f - shipY
-                    + (phase.outcome == ArcadePhase.PASSED ? h * .38f * departure : 0));
             desenharTiros(canvas);
             desenharItens(canvas);
-            desenharChefe(canvas, now);
-            canvas.restore();
+            if ((bossHp > 0 || bossBurst >= 0) && projectFlightObject(canvas, bossX, bossY)) {
+                desenharChefe(canvas, now);
+                canvas.restore();
+            }
             desenharCockpitVoo(canvas, w, h);
             desenharPlacar(canvas, w, now);
             desenharPulso(canvas, w, now);
@@ -7410,14 +7465,60 @@ public class MainActivity extends AppCompatActivity {
             }
         }
 
+        private void resetFlightView() {
+            looking = false;
+            lookPointer = -1;
+            yaw = pitch = 0;
+        }
+
+        private void readAim() {
+            float h = Math.max(1, getHeight());
+            flightAimNativo(aimX, aimY, dpUi(ArcadeRules.SHOT_OFFSET) / h, dpUi(ArcadeRules.SHOT_SPEED), aim);
+        }
+
+        private boolean canGrabAim(float x, float y) {
+            if (useTilt) return true;
+            readAim();
+            float h = getHeight();
+            return Math.hypot(x - (getWidth() / 2f + aim[0] * h), y - h * (.44f + aim[1])) <= dpUi(58);
+        }
+
+        private void setAimPoint(float x, float y) {
+            float h = Math.max(1, getHeight());
+            aimX = (x - getWidth() / 2f) / h;
+            aimY = y / h - .44;
+            readAim();
+            aimX = aim[0];
+            aimY = aim[1];
+        }
+
+        private boolean projectFlightObject(Canvas canvas, float x, float y) {
+            int w = getWidth(), h = getHeight();
+            double depth = .85 + (shipY - y) * 3.2 / Math.max(1, h);
+            flightProjectionNativo((x - shipX) * .85 / Math.max(1, h), .23, depth, yaw, pitch, viewPoint);
+            if (viewPoint[2] <= 0) return false;
+            float px = w / 2f + viewPoint[0] * h, py = h * .44f + viewPoint[1] * h;
+            if (px < -h || px > w + h || py < -h || py > 2 * h) return false;
+            canvas.save();
+            canvas.translate(px, py);
+            canvas.scale(viewPoint[2], viewPoint[2]);
+            canvas.translate(-x, -y);
+            return true;
+        }
+
         private void atualizar(float dt, long now, int w, int h) {
             float density = getResources().getDisplayMetrics().density;
+            if (!Float.isNaN(previousPilot) && dt > 0) {
+                float estimate = (shipX - previousPilot) / (w * dt);
+                pilotVelocity += (Math.max(-.72f, Math.min(.72f, estimate)) - pilotVelocity) * .15f;
+            }
+            previousPilot = shipX;
 
             if (fireHeld || pendingShot) {
                 atirar(pendingShot);
             }
 
-            if (bossHp > 0) atualizarChefe(w, h);
+            if (bossHp > 0) atualizarChefe(w, h, dt);
             if (bossHp < 0 && playTimeMs >= nextSpawnMs) {
                 int[] spawn = arcadeSpawnNativo(true, phase.pace(), primeMatchRandom.nextInt(), previousNumber);
                 previousNumber = spawn[0];
@@ -7426,6 +7527,7 @@ public class MainActivity extends AppCompatActivity {
                 PrimeShooterItem item = new PrimeShooterItem(x, -ArcadeRules.SPAWN_MARGIN * density,
                     spawn[2] * density, previousNumber, spawn[1] != 0);
                 item.role = arcadeEnemyRoleNativo(item.prime, true, phase.index, primeMatchRandom.nextInt());
+                item.tactics = primeMatchRandom.nextInt();
                 item.nextAttack = playTimeMs + 1200;
                 itens.add(item);
                 nextSpawnMs = playTimeMs + spawn[3];
@@ -7435,7 +7537,7 @@ public class MainActivity extends AppCompatActivity {
             for (int i = tiros.size() - 1; i >= 0; i--) {
                 PrimeShooterShot tiro = tiros.get(i);
                 tiro.x += tiro.vx * dt;
-                tiro.y += (tiro.hostile ? tiro.vy : -ArcadeRules.SHOT_SPEED * density) * dt;
+                tiro.y += tiro.vy * dt;
                 if (tiro.y < -dpUi(36) || tiro.y > h + dpUi(36) || tiro.x < -dpUi(36) || tiro.x > w + dpUi(36)) {
                     tiros.remove(i);
                     continue;
@@ -7501,10 +7603,16 @@ public class MainActivity extends AppCompatActivity {
                 PrimeShooterItem item = itens.get(i);
                 if (!Float.isNaN(item.escortOffset)) continue;
                 item.y += item.speed * dt;
-                if (item.role == ARCADE_ARMED && playTimeMs >= item.nextAttack && item.y > dpUi(55)
-                        && item.y < shipY - dpUi(84)) {
-                    tiros.add(new PrimeShooterShot(item.x, item.y + dpUi(21), 0, 260 * density, true, item.value));
-                    item.nextAttack = playTimeMs + 1600;
+                if (item.role == ARCADE_ARMED && item.y > dpUi(20) && item.y < shipY - dpUi(36)) {
+                    float speed = 260 * density;
+                    planEnemy(item.tactics, false, item.x, item.y, speed, enemyPlan);
+                    item.x = Math.max(dpUi(24), Math.min(w - dpUi(24), item.x + enemyPlan[0] * w * dt));
+                    if (playTimeMs >= item.nextAttack && item.y > dpUi(55) && item.y < shipY - dpUi(84)) {
+                        float spawnY = item.y + dpUi(21);
+                        tiros.add(new PrimeShooterShot(item.x, spawnY, aimedEnemyShot(item.x, spawnY, speed, enemyPlan[1]),
+                                speed, true, item.value));
+                        item.nextAttack = playTimeMs + Math.round(enemyPlan[2] * 1000);
+                    }
                 }
                 if (item.y > h + ArcadeRules.SPAWN_MARGIN * density) {
                     itens.remove(i);
@@ -7608,7 +7716,10 @@ public class MainActivity extends AppCompatActivity {
             if (playTimeMs < nextShotMs || gameOver || !running) {
                 return;
             }
-            tiros.add(new PrimeShooterShot(shipX, shipY - dpUi(ArcadeRules.SHOT_OFFSET)));
+            if (aiming) readAim();
+            float vx = aiming ? aim[2] : 0;
+            float forward = aiming ? aim[3] : dpUi(ArcadeRules.SHOT_SPEED);
+            tiros.add(new PrimeShooterShot(shipX, shipY - dpUi(ArcadeRules.SHOT_OFFSET), vx, -forward, false));
             pendingShot = false;
             nextShotMs = playTimeMs + Math.max(105, ArcadeRules.SHOT_MS - 6 * weapon);
             if (tocarSom) {
@@ -7721,11 +7832,36 @@ public class MainActivity extends AppCompatActivity {
             salvarProgresso();
         }
 
-        private void atualizarChefe(int w, int h) {
+        private void planEnemy(int seed, boolean commander, float x, float y, float shotSpeed, float[] plan) {
+            double threat = Double.NaN, soonest = .73;
+            int width = Math.max(1, getWidth());
+            for (PrimeShooterShot shot : tiros) {
+                if (shot.hostile || shot.vy >= 0) continue;
+                double arrival = (y - shot.y) / shot.vy;
+                if (arrival < 0 || arrival >= soonest) continue;
+                double gap = (shot.x + shot.vx * arrival - x) / width;
+                if (Math.abs(gap) < (commander ? .105 : .069)) {
+                    threat = gap;
+                    soonest = arrival;
+                }
+            }
+            flightPlanNativo(phase.index, seed, commander, playTimeMs / 1000.0, x / width,
+                    shipX / width, pilotVelocity, Math.abs(shipY - y) / Math.max(1, shotSpeed), threat, plan);
+        }
+
+        private float aimedEnemyShot(float x, float y, float speed, float lead) {
+            float travel = Math.max(.22f, Math.abs(shipY - y) / Math.max(1, speed));
+            float target = (lead * getWidth() - x) / travel;
+            return Math.max(-dpUi(168), Math.min(dpUi(168), target));
+        }
+
+        private void atualizarChefe(int w, int h, float dt) {
             float edge = Math.min(w / 2f, dpUi(57) * bossScale());
-            float orbit = (float) (w * (.50 + .27 * Math.sin(playTimeMs / 1320.0)));
-            bossX = Math.max(edge, Math.min(w - edge, orbit));
             bossY = Math.min(h * .30f, dpUi(145));
+            if (bossX <= 0) bossX = w / 2f;
+            float speed = dpUi(230 + Math.min(phase.index, 45) * 2);
+            planEnemy(phase.index * 173 + 72, true, bossX, bossY, speed, bossPlan);
+            bossX = Math.max(edge, Math.min(w - edge, bossX + bossPlan[0] * w * dt));
             if (!escortsReady) {
                 escortsReady = true;
                 int count = phase.flightStage[2];
@@ -7733,37 +7869,39 @@ public class MainActivity extends AppCompatActivity {
                     PrimeShooterItem escort = new PrimeShooterItem(bossX, bossY, 0, 4 + 2 * i, false);
                     escort.escortOffset = i - (count - 1) / 2f;
                     escort.role = ARCADE_ARMED;
+                    escort.tactics = phase.index * 61 + i * 33 + 17;
                     escort.nextAttack = playTimeMs + 1600 + 380 * i;
                     itens.add(escort);
                 }
             }
             for (PrimeShooterItem escort : itens) {
                 if (Float.isNaN(escort.escortOffset)) continue;
-                escort.x = Math.max(dpUi(19), Math.min(w - dpUi(19), bossX + escort.escortOffset * dpUi(54)
-                    + (float) Math.sin(playTimeMs / 435.0 + escort.escortOffset) * dpUi(22)));
                 escort.y = bossY + dpUi(52) * bossScale() + dpUi(15) + Math.abs(escort.escortOffset) * dpUi(8);
+                planEnemy(escort.tactics, false, escort.x, escort.y, dpUi(245), enemyPlan);
+                float desired = bossX + escort.escortOffset * dpUi(54) + enemyPlan[0] * w * .24f;
+                float drift = (desired - escort.x) * Math.min(1, dt * 4.5f);
+                escort.x = Math.max(dpUi(19), Math.min(w - dpUi(19), escort.x + drift));
                 if (playTimeMs >= escort.nextAttack) {
-                    float aim = Math.max(-dpUi(110), Math.min(dpUi(110), (shipX - escort.x) * .7f));
-                    tiros.add(new PrimeShooterShot(escort.x, escort.y, aim, dpUi(245), true, escort.value));
-                    escort.nextAttack = playTimeMs + Math.max(1150, 2250 - phase.index * 18L);
+                    tiros.add(new PrimeShooterShot(escort.x, escort.y, aimedEnemyShot(escort.x, escort.y, dpUi(245), enemyPlan[1]),
+                            dpUi(245), true, escort.value));
+                    escort.nextAttack = playTimeMs + Math.round(enemyPlan[2] * 1000);
                 }
             }
             if (playTimeMs < bossNextWave) return;
-            float speed = dpUi(230 + Math.min(phase.index, 45) * 2);
             int compound = new int[]{4, 6, 8, 9, 10, 12}[wave % 6];
             if (boss[3] == 1) {
+                int openLane = ((int) (bossPlan[1] * 4) + 2 + wave % 2) % 4;
                 for (int lane = 0; lane < 4; lane++) {
-                    if (lane != wave % 4) tiros.add(new PrimeShooterShot(w * (lane + .5f) / 4f, bossY, 0, speed, true, compound));
+                    if (lane != openLane) tiros.add(new PrimeShooterShot(w * (lane + .5f) / 4f, bossY, 0, speed, true, compound));
                 }
             } else {
-                float aim = boss[3] == 2 || (wave & 1) == 1
-                    ? Math.max(-dpUi(135), Math.min(dpUi(135), (shipX - bossX) * 1.2f)) : 0;
+                float aim = aimedEnemyShot(bossX, bossY, speed, bossPlan[1]);
                 for (int i = -1; i <= 1; i++) {
                     tiros.add(new PrimeShooterShot(bossX, bossY + dpUi(22), aim + dpUi(88) * i, speed, true, compound));
                 }
             }
             wave++;
-            bossNextWave = playTimeMs + Math.max(800, 1550 - phase.index * 13L);
+            bossNextWave = playTimeMs + Math.round(bossPlan[2] * 1000);
         }
 
         private void sofrerImpacto(long now) {
@@ -7831,23 +7969,31 @@ public class MainActivity extends AppCompatActivity {
         private void desenharEspaco(Canvas canvas, int w, int h) {
             canvas.drawColor(0xFF090F18);
             float blend = zoneBlend();
-            desenharZona(canvas, w, h, phase.flightStage[5], 255);
-            if (phase.flightStage[6] != phase.flightStage[5] && blend > 0) {
-                desenharZona(canvas, w, h, phase.flightStage[6], (int) (255 * blend));
+            float visibility = (float) Math.max(0, 1 - Math.abs(yaw) * .84 - Math.abs(pitch) * .66);
+            if (visibility > 0) {
+                desenharZona(canvas, w, h, phase.flightStage[5], (int) (255 * visibility));
+                if (phase.flightStage[6] != phase.flightStage[5] && blend > 0) {
+                    desenharZona(canvas, w, h, phase.flightStage[6], (int) (255 * blend * visibility));
+                }
             }
-            if (terra != null && phase.index == EARTH_STAGE) {
-                float r = w * .65f;
-                float centerX = w * .67f;
-                float centerY = h * .58f;
-                paint.setAlpha(215);
-                canvas.drawBitmap(terra, null, new RectF(centerX - r, centerY - r, centerX + r, centerY + r), paint);
-                paint.setAlpha(255);
+            flightStarsNativo(yaw, pitch, skyPoints);
+            for (int i = 0; i < 160; ++i) {
+                int p = i * 3;
+                if (skyPoints[p + 2] <= 0) continue;
+                paint.setColor(withAlpha(Color.WHITE, 78 + i % 4 * 32));
+                canvas.drawCircle(w / 2f + skyPoints[p] * h, h * .44f + skyPoints[p + 1] * h,
+                    dpUi(1) * (i % 6 == 0 ? 1.4f : .65f), paint);
             }
-            for (int i = 0; i < 34; i++) {
-                float x = (i * 73) % Math.max(1, w);
-                float y = ((i * 127) + (playTimeMs / (7 + i % 13))) % Math.max(1, h);
-                paint.setColor(withAlpha(Color.WHITE, 70 + i % 3 * 38));
-                canvas.drawCircle(x, y, dpUi(1 + i % 2), paint);
+            if (terra != null) {
+                flightProjectionNativo(phase.index == EARTH_STAGE ? .72 : 1.30, -.18, 1.65, yaw, pitch, viewPoint);
+                if (viewPoint[2] > 0) {
+                    float r = Math.min(h * .37f, h * .49f * viewPoint[2]);
+                    float x = w / 2f + viewPoint[0] * h, y = h * .44f + viewPoint[1] * h;
+                    paint.setColor(Color.WHITE);
+                    paint.setAlpha(phase.index == EARTH_STAGE ? 255 : 198);
+                    canvas.drawBitmap(terra, null, new RectF(x - r, y - r, x + r, y + r), paint);
+                    paint.setAlpha(255);
+                }
             }
         }
 
@@ -7872,6 +8018,7 @@ public class MainActivity extends AppCompatActivity {
             paint.setColor(Color.parseColor("#FDE68A"));
             paint.setShadowLayer(dpUi(14), 0, 0, Color.parseColor("#FACC15"));
             for (PrimeShooterShot tiro : tiros) {
+                if (!projectFlightObject(canvas, tiro.x, tiro.y)) continue;
                 if (tiro.hostile) {
                     paint.clearShadowLayer();
                     paint.setColor(0xFFFF724E);
@@ -7881,18 +8028,21 @@ public class MainActivity extends AppCompatActivity {
                     paint.setColor(0xFF230914);
                     canvas.drawText(String.valueOf(tiro.number), tiro.x, tiro.y + dpUi(4), paint);
                     paint.setColor(0xFFFDE68A);
+                    canvas.restore();
                     continue;
                 }
                 canvas.drawRoundRect(new RectF(tiro.x - dpUi(6), tiro.y - dpUi(30), tiro.x + dpUi(6), tiro.y + dpUi(10)), dpUi(6), dpUi(6), paint);
                 paint.setColor(Color.WHITE);
                 canvas.drawRoundRect(new RectF(tiro.x - dpUi(2), tiro.y - dpUi(27), tiro.x + dpUi(2), tiro.y + dpUi(7)), dpUi(3), dpUi(3), paint);
                 paint.setColor(Color.parseColor("#FDE68A"));
+                canvas.restore();
             }
             paint.clearShadowLayer();
         }
 
         private void desenharItens(Canvas canvas) {
             for (PrimeShooterItem item : itens) {
+                if (!projectFlightObject(canvas, item.x, item.y)) continue;
                 int cor = item.loot == LOOT_SHIELD ? 0xFF147C9E : item.loot == 1 ? 0xFF137A62 :
                     item.loot != 0 ? 0xFF2765A1 : item.prime ? 0xFF137A62 : 0xFF9D334D;
                 float raio = !Float.isNaN(item.escortOffset) ? dpUi(16) : item.prime ? dpUi(22) : dpUi(20);
@@ -7901,6 +8051,7 @@ public class MainActivity extends AppCompatActivity {
                     if (desenharVeiculo(canvas, enemyPilot,
                             new RectF(item.x - dpUi(52), item.y - dpUi(37), item.x + dpUi(52), item.y + dpUi(30)), paint)) {
                         flightText(canvas, Integer.toString(item.value), item.x, item.y + dpUi(34), 12, 0xFFFFB77F);
+                        canvas.restore();
                         continue;
                     }
                 }
@@ -7928,6 +8079,7 @@ public class MainActivity extends AppCompatActivity {
                     item.loot == 2 ? "PEÇA" : item.loot == 3 ? "ARMA" : String.valueOf(item.value),
                     item.x, item.y - (fm.ascent + fm.descent) / 2f, paint);
                 paint.setTypeface(Typeface.DEFAULT);
+                canvas.restore();
             }
         }
 
@@ -7945,11 +8097,23 @@ public class MainActivity extends AppCompatActivity {
             }
             float x = w / 2f, y = h * .65f;
             boolean shield = playTimeMs < boostUntilMs, hit = playTimeMs < shieldFlashUntilMs;
-            paint.setColor(shield ? 0xFFE0FFF5 : 0xA8A8E9EF);
-            paint.setStrokeWidth(dpUi(2));
-            canvas.drawLine(x - dpUi(20), y, x - dpUi(8), y, paint);
-            canvas.drawLine(x + dpUi(8), y, x + dpUi(20), y, paint);
-            canvas.drawLine(x, y - dpUi(5), x, y + dpUi(5), paint);
+            if (!looking) {
+                if (aiming) {
+                    readAim();
+                    x += aim[0] * h;
+                    y = h * (.44f + aim[1]);
+                }
+                paint.setColor(aiming ? 0xFFFFD18C : shield ? 0xFFE0FFF5 : 0xA8A8E9EF);
+                paint.setStrokeWidth(dpUi(2));
+                canvas.drawLine(x - dpUi(20), y, x - dpUi(8), y, paint);
+                canvas.drawLine(x + dpUi(8), y, x + dpUi(20), y, paint);
+                canvas.drawLine(x, y - dpUi(5), x, y + dpUi(5), paint);
+                if (aiming) {
+                    paint.setStyle(Paint.Style.STROKE);
+                    canvas.drawCircle(x, y, dpUi(12), paint);
+                    paint.setStyle(Paint.Style.FILL);
+                }
+            }
             if (shield) {
                 paint.setStyle(Paint.Style.STROKE);
                 paint.setColor(hit ? 0xCEE4FFFE : 0x666AF0E0);
@@ -7957,6 +8121,8 @@ public class MainActivity extends AppCompatActivity {
                 paint.setStyle(Paint.Style.FILL);
             }
             flightButton(canvas, fireControl, "Atirar", fireHeld, true);
+            flightButton(canvas, lookControl, looking ? "Frente" : "Olhar", looking, false);
+            flightButton(canvas, aimControl, "Mira", aiming, false);
             if (attitude != null) {
                 flightButton(canvas, attitudeControl, useTilt ? "Inclinar" : "Toque", useTilt, false);
                 if (useTilt) flightButton(canvas, centerControl, "Centrar", false, false);
