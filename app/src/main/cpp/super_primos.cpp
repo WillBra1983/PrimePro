@@ -67,9 +67,9 @@ Java_com_primeprofast_app_PrimeCockpitView_spec(JNIEnv* env, jclass, jint car, j
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_primeprofast_app_PrimeCockpitView_step(JNIEnv* env, jclass, jdoubleArray values,
-                                                jdouble steer, jdouble throttle, jboolean clutch, jdouble seconds) {
+                                                jdouble steer, jdouble throttle, jdouble brake, jboolean clutch, jdouble seconds) {
     auto race = load_drive(env, values);
-    ppf_drive_step(&race, steer, throttle, clutch != JNI_FALSE, seconds);
+    ppf_drive_step_with_brake(&race, steer, throttle, brake, clutch != JNI_FALSE, seconds);
     save_drive(env, values, race);
 }
 

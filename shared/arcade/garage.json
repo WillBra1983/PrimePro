@@ -5,13 +5,13 @@
     {"name": "Vértice X", "detail": "Maior velocidade de reta, com direção mais exigente.", "sprite": 2}
   ],
   "parts": [
-    {"name": "Central de motor", "detail": "Mais aceleração e velocidade máxima."},
-    {"name": "Pneus semisslick", "detail": "Mais aderência e velocidade de curva."},
-    {"name": "Suspensão de pista", "detail": "Mais controle lateral e desaceleração."},
-    {"name": "Relação curta", "detail": "Retomada mais forte; perde velocidade final."},
-    {"name": "Freio-motor esportivo", "detail": "Reduz mais rápido ao soltar o acelerador."},
-    {"name": "Turbo ampliado", "detail": "Os saltos dos palíndromos avançam mais 10 metros."},
-    {"name": "Diferencial autoblocante", "detail": "Melhora a recuperação no acostamento."},
-    {"name": "Kit aerodinâmico", "detail": "Mais aderência nas curvas; menos velocidade final."}
+    {"name": "Central de motor", "detail": "Mais aceleração e velocidade máxima.", "image": "part-ecu.png"},
+    {"name": "Pneus semisslick", "detail": "Mais aderência e velocidade de curva.", "image": "part-tire.png"},
+    {"name": "Suspensão de pista", "detail": "Mais controle lateral e desaceleração.", "image": "part-suspension.png"},
+    {"name": "Relação curta", "detail": "Retomada mais forte; perde velocidade final.", "image": "part-gears.png"},
+    {"name": "Freio-motor esportivo", "detail": "Reduz mais rápido ao soltar o acelerador.", "image": "part-brake.png"},
+    {"name": "Turbo ampliado", "detail": "Os saltos dos palíndromos avançam mais 10 metros.", "image": "part-turbo.png"},
+    {"name": "Diferencial autoblocante", "detail": "Melhora a recuperação no acostamento.", "image": "part-differential.png"},
+    {"name": "Kit aerodinâmico", "detail": "Mais aderência nas curvas; menos velocidade final.", "image": "part-wing.png"}
   ]
 }

@@ -446,12 +446,14 @@ static void drive_rivals(PPFDriveRace& race, const PPFDriveRace& previous, doubl
             observe(other.distance, other.lateral, other.speed, other.lane);
         }
         observe(previous.distance, previous.lateral, previous.speed, -1);
-        const double nearTurn = ppf_drive_turn_demand(race.stage, before.distance + 20, before.speed);
-        const double nextTurn = ppf_drive_turn_demand(race.stage, before.distance + 47, before.speed);
+        const auto spec = ppf_drive_spec(i % PPF_DRIVE_CARS, 0);
+        const double nearTurn = ppf_drive_turn_demand(race.stage, before.distance + 12, before.speed);
+        const double brakingDistance = drive_clamp(before.speed * 1.10, 26, 66);
+        const double nextTurn = ppf_drive_turn_demand(race.stage, before.distance + brakingDistance, before.speed);
         const double turn = std::abs(nearTurn) >= std::abs(nextTurn) ? nearTurn : nextTurn;
         const double bend = std::abs(turn);
-        const double pace = 43.0 + ((i * 5 + 3) % 7) * 1.4 + race.stage * 0.58;
-        const double freeSpeed = std::min(pace, 56 - bend * (5.8 + (i % 3) * 0.55));
+        const double curveSpeed = spec.top - bend * 7.5 / spec.grip;
+        const double freeSpeed = drive_clamp(curveSpeed, 0, spec.top);
         r.cooldown = std::max(0.0, r.cooldown - dt);
         if (r.cooldown == 0 && ahead[r.lane] < 12 + r.speed * 0.85
                 && obstacle[r.lane] < freeSpeed - 2.0) {
@@ -465,7 +467,7 @@ static void drive_rivals(PPFDriveRace& race, const PPFDriveRace& previous, doubl
             }
             if (best != r.lane) {
                 r.lane = best;
-                r.cooldown = 1.2 + (i % 4) * 0.17;
+                r.cooldown = 0.85 + (i % 4) * 0.16;
             }
         }
         double target = freeSpeed;
@@ -473,8 +475,12 @@ static void drive_rivals(PPFDriveRace& race, const PPFDriveRace& previous, doubl
             if (lane != r.lane && std::abs(r.lateral - drive_lanes[lane]) > 0.28) continue;
             target = std::min(target, std::max(0.0, obstacle[lane] + (ahead[lane] - 7.5 - r.speed * 0.27) * 0.91));
         }
-        r.speed += drive_clamp(target - r.speed, -15 * dt, (6.7 + (i % 4) * 0.65) * dt);
-        r.lateral += drive_clamp(drive_lanes[r.lane] - r.lateral, -0.83 * dt, 0.83 * dt);
+        const double acceleration = spec.acceleration * (1 - 0.10 * bend);
+        const double braking = (spec.engine_brake + before.speed * 0.085 + 9)
+            * drive_clamp(spec.grip, 0.75, 1.35);
+        r.speed += drive_clamp(target - r.speed, -braking * dt, acceleration * dt);
+        const double laneSpeed = 0.88 * spec.grip;
+        r.lateral += drive_clamp(drive_lanes[r.lane] - r.lateral, -laneSpeed * dt, laneSpeed * dt);
         r.distance += r.speed * dt;
         if (r.finishTime == 0 && before.distance < finish && r.distance >= finish) {
             r.finishTime = previous.elapsed + dt * (finish - before.distance) / (r.distance - before.distance);
@@ -482,7 +488,7 @@ static void drive_rivals(PPFDriveRace& race, const PPFDriveRace& previous, doubl
     }
 }
 
-static void drive_tick(PPFDriveRace* race, double steer, double throttle, bool clutch, double seconds) {
+static void drive_tick(PPFDriveRace* race, double steer, double throttle, double brake, bool clutch, double seconds) {
     if (!race || race->finished) return;
     const double dt = drive_clamp(seconds, 0, 0.075);
     if (dt <= 0) return;
@@ -495,7 +501,8 @@ static void drive_tick(PPFDriveRace* race, double steer, double throttle, bool c
     race->impact = std::max(0.0, race->impact - dt);
     const bool offRoad = std::abs(race->lateral) > 1.02;
     const bool disconnected = race->manual && (clutch || race->gear == 0);
-    const double power = disconnected ? 0 : drive_clamp(throttle, 0, 1);
+    const double braking = drive_clamp(brake, 0, 1);
+    const double power = disconnected ? 0 : drive_clamp(throttle, 0, 1) * (1 - braking);
     const bool turbo = race->boost > 0 && power > 0;
     const double tops[] = {15, 26, 39, 51, 59};
     const double minimum[] = {0, 9, 18, 28, 39};
@@ -507,7 +514,12 @@ static void drive_tick(PPFDriveRace* race, double steer, double throttle, bool c
     const double edgeSpeed = 15 + spec.recovery - 5 * std::abs(steerDemand) / 2.8;
     const double target = offRoad ? std::min(edgeSpeed, requested) : requested;
     const double torque = race->manual && race->speed < minimum[gearIndex] * spec.gearing ? 0.27 : 1;
-    const double decel = (disconnected ? 2.5 : spec.engine_brake) + race->speed * 0.085 + (offRoad ? 18 : 0);
+    const double cornerLoad = std::abs(steerDemand) / 2.8;
+    const double brakeGrip = drive_clamp(spec.grip, 0.75, 1.35)
+        * (offRoad ? 0.60 : 1.0) * (1 - 0.28 * cornerLoad);
+    const double brakingForce = 9 * brakeGrip;
+    const double decel = (disconnected ? 2.5 : spec.engine_brake) + race->speed * 0.085
+        + (offRoad ? 18 : 0) + braking * brakingForce;
     const double rate = target > race->speed ? (spec.acceleration + (turbo ? 6 * spec.boost_strength : 0)) * torque : decel;
     race->speed += drive_clamp(target - race->speed, -rate * dt, rate * dt);
     const double turnGrip = race->speed / (race->speed + 19);
@@ -547,11 +559,14 @@ static void drive_tick(PPFDriveRace* race, double steer, double throttle, bool c
             const double gap = drive_track_gap(race->stage, race->distance, rival.distance);
             if ((std::abs(gap) < 4.2 || (std::abs(previousGap) < 20 && std::abs(gap) < 20 && previousGap * gap < 0))
                 && std::abs(rival.lateral - race->lateral) < 0.26) {
-                race->speed *= 0.56;
-                race->rivals[i].speed *= 0.76;
+                const double relativeSpeed = std::abs(race->speed - race->rivals[i].speed);
+                const double severity = drive_clamp(relativeSpeed / 34, 0, 1);
+                race->speed *= 1 - (0.10 + 0.34 * severity);
+                race->rivals[i].speed *= 1 - (0.06 + 0.18 * severity);
                 race->boost = 0;
                 race->impact = 0.9;
-                race->lateral = drive_clamp(race->lateral + (race->lateral <= rival.lateral ? -0.18 : 0.18), -1.43, 1.43);
+                const double separation = 0.12 + 0.06 * severity;
+                race->lateral = drive_clamp(race->lateral + (race->lateral <= rival.lateral ? -separation : separation), -1.43, 1.43);
                 break;
             }
         }
@@ -573,10 +588,14 @@ static void drive_tick(PPFDriveRace* race, double steer, double throttle, bool c
 }
 
 void ppf_drive_step(PPFDriveRace* race, double steer, double throttle, bool clutch, double seconds) {
+    ppf_drive_step_with_brake(race, steer, throttle, 0, clutch, seconds);
+}
+
+void ppf_drive_step_with_brake(PPFDriveRace* race, double steer, double throttle, double brake, bool clutch, double seconds) {
     double remaining = drive_clamp(seconds, 0, 0.5);
     while (race && !race->finished && remaining > 0) {
         const double dt = std::min(remaining, 0.05);
-        drive_tick(race, steer, throttle, clutch, dt);
+        drive_tick(race, steer, throttle, brake, clutch, dt);
         remaining -= dt;
     }
 }

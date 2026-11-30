@@ -365,6 +365,15 @@ private final class PrimeArcadeScene: SKScene {
     private var pilotTouch: UITouch?
     private var fireTouch: UITouch?
     private var lastTouchCenter: CGPoint?
+    private let flightStatus = SKLabelNode(fontNamed: "AvenirNext-DemiBold")
+    private let flightHelp = SKLabelNode(fontNamed: "AvenirNext-Medium")
+    private let flightSteeringHelp = SKLabelNode(fontNamed: "AvenirNext-Medium")
+    private let flightTally = SKLabelNode(fontNamed: "AvenirNext-Medium")
+    private var flightResultUntil = 0.0
+    private var rescuedPrimes = 0
+    private var missedPrimes = 0
+    private var dragRemaining = CGVector.zero
+    private var drift = CGVector.zero
     private var firing = false
     private var pendingShot = false
     private var visualTier = -1
@@ -417,6 +426,8 @@ private final class PrimeArcadeScene: SKScene {
             parts = min(12, max(0, defaults.integer(forKey: mode.storageKey + "_parts")))
             weapon = min(12, max(0, defaults.integer(forKey: mode.storageKey + "_weapon")))
             destroyed = max(0, defaults.integer(forKey: mode.storageKey + "_destroyed"))
+            rescuedPrimes = max(0, defaults.integer(forKey: mode.storageKey + "_rescued_primes"))
+            missedPrimes = max(0, defaults.integer(forKey: mode.storageKey + "_missed_primes"))
             lives = min(Int(ppf_arcade_max_lives(Int32(parts))), max(0, savedLives ?? Int(arcadeRules.lives)))
             charge = Int32(clamping: max(0, min(100, defaults.integer(forKey: mode.storageKey + "_campaign_charge"))))
             let savedHealth = defaults.object(forKey: mode.storageKey + "_campaign_boss_hp") as? Int ?? -1
@@ -439,7 +450,7 @@ private final class PrimeArcadeScene: SKScene {
         isUserInteractionEnabled = true
         guard !installed else { return }
         installed = true
-        useTilt = hasFlightMotion
+        useTilt = false
         backgroundColor = SKColor(red: 0.06, green: 0.10, blue: 0.15, alpha: 1)
         addChild(field)
         scenery.zPosition = -1
@@ -528,6 +539,11 @@ private final class PrimeArcadeScene: SKScene {
         pulse.zPosition = 5
         pulse.alpha = 0
         addChild(pulse)
+        for label in [flightStatus, flightHelp, flightSteeringHelp, flightTally] {
+            label.fontSize = 13
+            label.zPosition = 12
+            addChild(label)
+        }
         layoutScene()
         setPrompt()
         refreshHUD()
@@ -537,6 +553,7 @@ private final class PrimeArcadeScene: SKScene {
     override func didChangeSize(_ oldSize: CGSize) {
         super.didChangeSize(oldSize)
         restoreProjection()
+        resetFlightMotion()
         if installed {
             if oldSize.width > 0 && oldSize.height > 0 {
                 let sx = size.width / oldSize.width, sy = size.height / oldSize.height
@@ -560,7 +577,8 @@ private final class PrimeArcadeScene: SKScene {
         hud.fontSize = size.width < 350 ? 11 : 14
         goalHUD.position = CGPoint(x: size.width / 2, y: size.height - 44)
         message.position = CGPoint(x: size.width / 2, y: size.height / 2)
-        pulse.position = CGPoint(x: size.width / 2, y: size.height - 70)
+        flightTally.position = CGPoint(x: size.width / 2, y: size.height - 60)
+        flightTally.fontSize = 11
         positionBoss()
         movePlayer(to: player.position)
         refreshCockpit()
@@ -672,12 +690,6 @@ private final class PrimeArcadeScene: SKScene {
         }
     }
 
-    private func showPoints(_ label: String, _ points: Int32) {
-        guard points > 0 else { return }
-        score = ppf_arcade_add_score(score, points)
-        showPulse("\(label)   +\(points)")
-    }
-
     private func playEffect(_ name: String) {
         let enabled = defaults.object(forKey: "prime_match_sound_enabled") as? Bool ?? true
         sound.play(name, enabled: enabled)
@@ -763,6 +775,12 @@ private final class PrimeArcadeScene: SKScene {
         preparePhase(index, base: 0, start: false)
     }
 
+    private func flightOutcome(_ text: String, _ color: SKColor) {
+        flightStatus.text = text
+        flightStatus.fontColor = color
+        flightResultUntil = combatClock + 2.6
+    }
+
     private func showPulse(_ label: String) {
         pulse.removeAllActions()
         pulse.text = label
@@ -839,6 +857,9 @@ private final class PrimeArcadeScene: SKScene {
         wave = 0
         charge = 0
         combatClock = 0
+        flightResultUntil = 0
+        rescuedPrimes = 0
+        missedPrimes = 0
         visualTier = -1
         field.children.filter { $0.name == "particleBurst" }.forEach { $0.removeFromParent() }
         played = false
@@ -865,6 +886,7 @@ private final class PrimeArcadeScene: SKScene {
         autoAdvance = false
         lastFrame = nil
         field.isPaused = true
+        resetFlightMotion()
         pilotTouch = nil
         fireTouch = nil
         lookTouch = nil
@@ -883,6 +905,7 @@ private final class PrimeArcadeScene: SKScene {
 
     private func positionPlayer() {
         player.removeAllActions()
+        resetFlightMotion()
         movePlayer(to: CGPoint(x: size.width / 2, y: CGFloat(arcadeRules.ship_y)))
     }
 
@@ -940,7 +963,7 @@ private final class PrimeArcadeScene: SKScene {
         centerLabel.isHidden = centerPanel.isHidden
         fireLabel.text = "Atirar"
         lookLabel.text = looking ? "Frente" : "Olhar"
-        aimLabel.text = "Mira"
+        aimLabel.text = "Mira livre"
         aimPanel.fillColor = aiming ? .systemOrange.withAlphaComponent(0.54) : .darkGray.withAlphaComponent(0.87)
         lookPanel.fillColor = looking ? .systemTeal.withAlphaComponent(0.62) : .darkGray.withAlphaComponent(0.87)
         modeLabel.text = useTilt ? "Inclinar" : "Toque"
@@ -949,6 +972,30 @@ private final class PrimeArcadeScene: SKScene {
         modePanel.fillColor = useTilt ? .systemTeal.withAlphaComponent(0.62) : .darkGray.withAlphaComponent(0.87)
         centerPanel.fillColor = .darkGray.withAlphaComponent(0.87)
         if !sight.isHidden { drawAim() }
+        let showingResult = combatClock < flightResultUntil
+        let showingHelp = stage == 0 && combatClock < 16 && !showingResult
+        flightStatus.isHidden = !landscape || (!showingResult && !showingHelp)
+        flightHelp.isHidden = !landscape || !showingHelp
+        flightSteeringHelp.isHidden = !landscape || !showingHelp
+        pulse.isHidden = !landscape || showingResult || showingHelp
+        if showingHelp {
+            flightStatus.fontColor = .white
+            flightStatus.text = "Verde: aproxime para resgatar"
+            flightHelp.fontColor = SKColor(red: 1, green: 0.71, blue: 0.71, alpha: 1)
+            flightHelp.text = "Vermelho: atire ou desvie"
+            flightSteeringHelp.text = useTilt ? "Incline para alinhar a mira" : "Arraste para alinhar a mira"
+        }
+        let x = size.width - safe.right - 20
+        let top = size.height - safe.top - 96
+        let width = max(36, (size.width - safe.left - safe.right) * 0.46 - 16)
+        for (label, y) in [(pulse, top), (flightStatus, top), (flightHelp, top - 23), (flightSteeringHelp, top - 46)] {
+            label.horizontalAlignmentMode = .right
+            label.verticalAlignmentMode = .center
+            label.position = CGPoint(x: x, y: y)
+            label.setScale(1)
+            label.fontSize = 12
+            if label.frame.width > width { label.fontSize *= width / label.frame.width }
+        }
     }
 
     private func readAim() -> PPFFlightAim {
@@ -978,7 +1025,14 @@ private final class PrimeArcadeScene: SKScene {
         line.addLine(to: CGPoint(x: point.x + 20, y: point.y))
         line.move(to: CGPoint(x: point.x, y: point.y - 5))
         line.addLine(to: CGPoint(x: point.x, y: point.y + 5))
-        if aiming { line.addEllipse(in: CGRect(x: point.x - 12, y: point.y - 12, width: 24, height: 24)) }
+        if aiming {
+            line.addEllipse(in: CGRect(x: point.x - 12, y: point.y - 12, width: 24, height: 24))
+        } else {
+            for index in 0..<9 {
+                let y = size.height * (0.51 - CGFloat(index) * 0.025)
+                line.addEllipse(in: CGRect(x: point.x - 1, y: y - 1, width: 2, height: 2))
+            }
+        }
         sight.path = line
     }
 
@@ -1021,10 +1075,12 @@ private final class PrimeArcadeScene: SKScene {
                 if looking { resetView() } else { looking = true }
             } else if hasFlightMotion && modeRect.contains(point) {
                 useTilt.toggle()
+                resetFlightMotion()
                 pilotTouch = nil
                 if useTilt { beginIfNeeded() }
                 reference = attitude()
             } else if useTilt && centerRect.contains(point) {
+                resetFlightMotion()
                 beginIfNeeded()
                 reference = attitude()
                 showPulse(reference == nil ? "Mantenha o celular firme" : "Inclinação recalibrada")
@@ -1073,8 +1129,8 @@ private final class PrimeArcadeScene: SKScene {
         guard running, !looking, !useTilt, let pilot = pilotTouch, touches.contains(pilot),
               let previous = lastTouchCenter else { return }
         let center = pilot.location(in: self)
-        movePlayer(to: CGPoint(x: player.position.x + center.x - previous.x,
-                               y: player.position.y + center.y - previous.y))
+        dragRemaining.dx = min(size.width, max(-size.width, dragRemaining.dx + center.x - previous.x))
+        dragRemaining.dy = min(size.height, max(-size.height, dragRemaining.dy + center.y - previous.y))
         lastTouchCenter = center
     }
 
@@ -1087,8 +1143,50 @@ private final class PrimeArcadeScene: SKScene {
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        if let pilot = pilotTouch, touches.contains(pilot) { resetFlightMotion() }
         pendingShot = false
         touchesEnded(touches, with: event)
+    }
+
+    private func resetFlightMotion() {
+        dragRemaining = .zero
+        drift = .zero
+    }
+
+    private func updateFlightMotion(_ dt: Double) {
+        guard dt > 0 else { return }
+        let dx: CGFloat
+        let dy: CGFloat
+        if useTilt {
+            let response = CGFloat(-expm1(-dt * 10))
+            var target = CGVector.zero
+            if let sample = attitude() {
+                if reference == nil { reference = sample }
+                let center = reference ?? sample
+                target = CGVector(dx: CGFloat(ppf_drive_tilt(Double(sample.x), Double(center.x))) * 315,
+                                  dy: CGFloat(ppf_drive_tilt(Double(sample.y), Double(center.y))) * -205)
+            }
+            dx = target.dx * CGFloat(dt) + (drift.dx - target.dx) * response / 10
+            dy = target.dy * CGFloat(dt) + (drift.dy - target.dy) * response / 10
+            drift.dx += (target.dx - drift.dx) * response
+            drift.dy += (target.dy - drift.dy) * response
+        } else {
+            let response = CGFloat(-expm1(-dt * 18))
+            dx = abs(dragRemaining.dx) < 0.25 ? dragRemaining.dx : dragRemaining.dx * response
+            dy = abs(dragRemaining.dy) < 0.25 ? dragRemaining.dy : dragRemaining.dy * response
+            dragRemaining.dx -= dx
+            dragRemaining.dy -= dy
+        }
+        let target = CGPoint(x: player.position.x + dx, y: player.position.y + dy)
+        movePlayer(to: target)
+        if player.position.x != target.x {
+            dragRemaining.dx = 0
+            drift.dx = 0
+        }
+        if player.position.y != target.y {
+            dragRemaining.dy = 0
+            drift.dy = 0
+        }
     }
 
     private func movePlayer(to target: CGPoint) {
@@ -1115,14 +1213,7 @@ private final class PrimeArcadeScene: SKScene {
         guard let lastFrame else { return }
         let frame = min(Double(arcadeRules.max_frame_ms) / 1000, max(0, currentTime - lastFrame))
         let delta = flight && bossHealth >= 0 ? frame : min(max(0, phaseDuration - phaseElapsed), frame)
-        if useTilt, let sample = attitude() {
-            if reference == nil { reference = sample }
-            let center = reference ?? sample
-            let dx = ppf_drive_tilt(Double(sample.x), Double(center.x))
-            let dy = ppf_drive_tilt(Double(sample.y), Double(center.y))
-            movePlayer(to: CGPoint(x: player.position.x + CGFloat(dx * delta * 315),
-                                   y: player.position.y - CGFloat(dy * delta * 205)))
-        }
+        updateFlightMotion(delta)
         if let previous = previousPilot, delta > 0 {
             let estimate = Double(player.position.x - previous) / (max(1, Double(size.width)) * delta)
             pilotVelocity += (min(0.72, max(-0.72, estimate)) - pilotVelocity) * 0.15
@@ -1141,7 +1232,7 @@ private final class PrimeArcadeScene: SKScene {
         shieldRing.strokeColor = shieldFlashing ? .white : .cyan
         shieldRing.glowWidth = shieldFlashing ? 10 : 5
         if firing || pendingShot { shoot() }
-        if spawnIn <= 0 && (!flight || bossHealth < 0) { spawn() }
+        if spawnIn <= 0 && bossHealth < 0 && phaseDuration - phaseElapsed > 8.5 { spawn() }
         updateFlight(delta)
         if lives > 0 && bossHealth < 0 && phaseElapsed >= phaseDuration - 0.00001 { startBoss() }
         updateCockpit()
@@ -1304,6 +1395,14 @@ private final class PrimeArcadeScene: SKScene {
                     piece.nextAttack = combatClock + plan.interval
                 }
             }
+            if (piece.isPrime || piece.loot != 0) && piece.position.y < player.position.y - 44 {
+                piece.removeFromParent()
+                if piece.isPrime { missedPrimes += 1 }
+                if combatClock >= flightResultUntil {
+                    flightOutcome(piece.isPrime ? "Resgate perdido: \(piece.number)" : "Bônus passou", .systemYellow)
+                }
+                continue
+            }
             if piece.position.y < -margin {
                 piece.removeFromParent()
                 continue
@@ -1326,7 +1425,10 @@ private final class PrimeArcadeScene: SKScene {
             if piece.loot > 0 {
                 collect(piece.loot)
             } else {
-                showPoints("Resgate \(piece.number)", ppf_arcade_points(Int32(piece.number), true, true))
+                let points = ppf_arcade_points(Int32(piece.number), true, true)
+                score = ppf_arcade_add_score(score, points)
+                rescuedPrimes += 1
+                flightOutcome("Primo \(piece.number) resgatado  +\(points)", .systemMint)
                 charge = ppf_arcade_add_charge(charge, Int32(piece.number))
                 shieldTime = max(shieldTime, Double(arcadeRules.shield_ms) / 1000)
                 shieldRing.isHidden = false
@@ -1350,8 +1452,15 @@ private final class PrimeArcadeScene: SKScene {
 
     private func destroy(_ piece: PrimeArcadePiece) {
         piece.removeFromParent()
-        if piece.isPrime { showPulse("Primo perdido"); return }
-        showPoints("Composto \(piece.number)", ppf_arcade_points(Int32(piece.number), false, false))
+        if piece.isPrime {
+            missedPrimes += 1
+            flightOutcome("Primo \(piece.number) atingido por engano", .systemPink)
+            playEffect("ppf_pm_composite")
+            return
+        }
+        let points = ppf_arcade_points(Int32(piece.number), false, false)
+        score = ppf_arcade_add_score(score, points)
+        flightOutcome("Composto \(piece.number) destruído  +\(points)", .systemCyan)
         playEffect("ppf_pm_combo")
         particleBurst(at: piece.position, prime: false)
         destroyed += 1
@@ -1382,17 +1491,17 @@ private final class PrimeArcadeScene: SKScene {
         if kind == Int32(PPF_ARCADE_LOOT_SHIELD) {
             shieldTime = max(shieldTime, Double(PPF_ARCADE_PICKUP_SHIELD_MS) / 1000)
             shieldRing.isHidden = false
-            showPulse("Escudo reforçado")
+            flightOutcome("Bônus recolhido · Escudo reforçado", .systemMint)
         } else if kind == Int32(PPF_ARCADE_LOOT_LIFE) {
             lives = min(Int(ppf_arcade_max_lives(Int32(parts))), lives + 1)
-            showPulse("Vidas: \(lives)")
+            flightOutcome("Bônus recolhido · Vidas \(lives)", .systemMint)
         } else if kind == Int32(PPF_ARCADE_LOOT_PART) {
             parts = min(12, parts + 1)
             vehicleSprite.setScale(1 + CGFloat(parts) * 0.012)
-            showPulse("Peças: \(parts)")
+            flightOutcome("Bônus recolhido · Peças \(parts)", .systemMint)
         } else {
             weapon = min(12, weapon + 1)
-            showPulse("Arma: nível \(weapon)")
+            flightOutcome("Bônus recolhido · Arma nível \(weapon)", .systemMint)
         }
         playEffect("ppf_pm_power")
         saveProgress()
@@ -1406,7 +1515,7 @@ private final class PrimeArcadeScene: SKScene {
         shot.position.x += CGFloat(delta) * shot.velocity.dx
         shot.position.y += CGFloat(delta) * shot.velocity.dy
         if shot.position.x < -36 || shot.position.x > size.width + 36 ||
-            shot.position.y < -36 || shot.position.y > size.height + 36 {
+            shot.position.y < -36 || shot.position.y > size.height * 1.32 + 36 {
             shot.removeFromParent()
             return false
         }
@@ -1421,7 +1530,7 @@ private final class PrimeArcadeScene: SKScene {
         case Int32(PPF_ARCADE_CONTACT_DAMAGE):
             lives -= 1
             hitGrace = Double(arcadeRules.hit_grace_ms) / 1000
-            showPulse("Dano")
+            flightOutcome("Nave atingida · Vidas \(lives)", .systemPink)
             playEffect("ppf_pm_composite")
             if lives <= 0 { _ = completePhaseIfNeeded(crashed: true) }
         default: break
@@ -1567,14 +1676,15 @@ private final class PrimeArcadeScene: SKScene {
             UInt32.random(in: UInt32.min...UInt32.max), previousNumber)
         previousNumber = draw.number
         let role = ppf_arcade_enemy_role(draw.prime, true, Int32(stage), UInt32.random(in: UInt32.min...UInt32.max))
-        let piece = PrimeArcadePiece(number: Int(draw.number), prime: draw.prime, travelSpeed: CGFloat(draw.speed), role: role)
+        let approach = min(0.24, 0.16 + CGFloat(stage) * 0.0016) * size.height
+        let piece = PrimeArcadePiece(number: Int(draw.number), prime: draw.prime, travelSpeed: approach, role: role)
         piece.tactics = Int32.random(in: Int32.min...Int32.max)
         if role == Int32(PPF_ARCADE_ARMED) { showEnemyPilot(on: piece) }
         piece.nextAttack = combatClock + 1.2
         let margin = min(size.width / 2, CGFloat(arcadeRules.ship_margin))
         let x = margin + (size.width - 2 * margin) * CGFloat(draw.lane) / CGFloat(PPF_ARCADE_LANE_MAX)
-        piece.position = CGPoint(x: x, y: size.height + CGFloat(arcadeRules.spawn_margin))
-        spawnIn = Double(draw.delay_ms) / 1000
+        piece.position = CGPoint(x: x, y: size.height * 1.32)
+        spawnIn = Double(max(1450, 2100 - 13 * stage) + Int(draw.delay_ms % 300)) / 1000
         pieces.append(piece)
         field.addChild(piece)
     }
@@ -1585,6 +1695,8 @@ private final class PrimeArcadeScene: SKScene {
         let zone = Int(ppf_arcade_flight_zone(Int32(stage), zoneBlend >= 0.5))
         let objective = bossHealth >= 0 ? bossName + (bossGuarded ? " · Blindado" : "") : Self.zoneNames[zone]
         goalHUD.text = "\(objective) · Carga \(charge)% · Arma \(weapon)\(shield)"
+        flightTally.isHidden = size.width <= size.height
+        flightTally.text = "Resgatados \(rescuedPrimes)   ·   Perdidos \(missedPrimes)"
     }
 
     private func saveProgress() {
@@ -1604,6 +1716,8 @@ private final class PrimeArcadeScene: SKScene {
             defaults.set(parts, forKey: mode.storageKey + "_parts")
             defaults.set(weapon, forKey: mode.storageKey + "_weapon")
             defaults.set(destroyed, forKey: mode.storageKey + "_destroyed")
+            defaults.set(rescuedPrimes, forKey: mode.storageKey + "_rescued_primes")
+            defaults.set(missedPrimes, forKey: mode.storageKey + "_missed_primes")
         }
     }
 }

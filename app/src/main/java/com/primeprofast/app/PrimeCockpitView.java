@@ -59,7 +59,7 @@ import java.util.Locale;
 final class PrimeCockpitView extends View implements SensorEventListener {
     private static native double[] start(int stage, int laps, boolean manual, int car, int parts);
     private static native double[] spec(int car, int parts);
-    private static native void step(double[] race, double steering, double throttle, boolean clutch, double seconds);
+    private static native void step(double[] race, double steering, double throttle, double brake, boolean clutch, double seconds);
     private static native void shift(double[] race, int gear, boolean clutch, boolean accelerating);
     private static native void gateAt(int gear, double[] handle);
     private static native void gateMove(double[] handle, double x, double y);
@@ -76,13 +76,19 @@ final class PrimeCockpitView extends View implements SensorEventListener {
     private static final int[] TERRAIN = {0xFF615D42, 0xFF4D5D43, 0xFF576646,
         0xFF74694D, 0xFF666047, 0xFF53574D};
     private static final int ROWS = 66;
+    private static final long COUNTDOWN_MS = 3000;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Path path = new Path();
+    private final Rect textureSource = new Rect();
+    private final RectF textureDestination = new RectF();
+    private final Paint texturePaint = new Paint(Paint.FILTER_BITMAP_FLAG);
+    private final Bitmap landscapeTexture;
     private final float[] road = new float[ROWS * 4];
     private final double[] actors = new double[32 * 5];
     private final float[] signPoint = new float[3];
     private final RectF signPlate = new RectF();
     private final RectF powerBox = new RectF(), modeBox = new RectF(), centerBox = new RectF();
+    private final RectF brakeBox = new RectF();
     private final RectF clutchBox = new RectF(), gateBox = new RectF();
     private final double[] gate = new double[2];
     private FrameLayout sceneHost;
@@ -99,13 +105,15 @@ final class PrimeCockpitView extends View implements SensorEventListener {
     private final Bitmap[] scenery;
     private final Bitmap[] rivalArt = new Bitmap[4];
     private final JSONArray cars, catalog;
+    private final Bitmap[] partArt;
+    private final RectF rewardImage = new RectF();
     private final Bitmap tree, dash, driver;
     private double[] race;
-    private int stage, laps = 2, steeringId = -1, powerId = -1, clutchId = -1, gateId = -1, counted, rotation = -1;
+    private int stage, laps = 2, steeringId = -1, powerId = -1, brakeId = -1, clutchId = -1, gateId = -1, counted, rotation = -1;
     private int car, parts;
     private float anchor, steering, gateOffsetX, gateOffsetY;
     private double gravity, neutral;
-    private long lastFrame, giftMessage;
+    private long lastFrame, giftMessage, startAt;
     private boolean manual, official, showSetupOnLayout = true;
     private boolean racing, resultShown, useTilt, listening, hasGravity, centered;
 
@@ -120,10 +128,16 @@ final class PrimeCockpitView extends View implements SensorEventListener {
         JSONObject garage = garageCatalog();
         cars = garage.optJSONArray("cars");
         catalog = garage.optJSONArray("parts");
+        partArt = new Bitmap[catalog == null ? 0 : catalog.length()];
+        for (int i = 0; i < partArt.length; i++) {
+            JSONObject part = catalog.optJSONObject(i);
+            if (part != null) partArt[i] = load(part.optString("image"));
+        }
         car = Math.max(0, Math.min(2, records.getInt("garage_car", 0)));
         parts = records.getInt("garage_parts", 0) & 255;
         for (int i = 0; i < rivalArt.length; ++i) rivalArt[i] = load("rival-" + i + ".png");
         Bitmap coast = load("road.jpg");
+        landscapeTexture = coast;
         scenery = new Bitmap[] {coast, load("track-0.jpg"), load("track-1.jpg"),
                 load("track-2.jpg"), coast, load("track-3.jpg")};
         tree = load("road-tree.png");
@@ -198,9 +212,9 @@ final class PrimeCockpitView extends View implements SensorEventListener {
 
     void pausar() {
         racing = false;
-        lastFrame = 0;
+        lastFrame = startAt = 0;
         steering = 0;
-        steeringId = powerId = clutchId = gateId = -1;
+        steeringId = powerId = brakeId = clutchId = gateId = -1;
         centered = false;
         invalidate();
     }
@@ -423,7 +437,17 @@ final class PrimeCockpitView extends View implements SensorEventListener {
             box.setMinHeight((int) dp(46));
             box.setChecked((parts & (1 << i)) != 0);
             boxes[i] = box;
-            form.addView(box);
+            LinearLayout row = new LinearLayout(theme);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            ImageView icon = new ImageView(theme);
+            icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            icon.setImageBitmap(partArt[i]);
+            icon.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            LinearLayout.LayoutParams iconLayout = new LinearLayout.LayoutParams((int) dp(54), (int) dp(54));
+            iconLayout.rightMargin = (int) dp(8);
+            row.addView(icon, iconLayout);
+            row.addView(box, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+            form.addView(row);
         }
         Runnable refresh = () -> {
             int index = Math.max(0, vehicle.getSelectedItemPosition());
@@ -588,12 +612,13 @@ final class PrimeCockpitView extends View implements SensorEventListener {
         float width = Math.min(dp(96), w * .22f), y = h - safe.bottom - dp(12);
         float right = w - safe.right - dp(12), left = safe.left + dp(12);
         powerBox.set(right - width, y - dp(66), right, y);
+        brakeBox.set(right - 2 * width - dp(8), powerBox.top, right - width - dp(8), y);
         float gateWidth = Math.min(dp(155), w * .25f), gateBottom = powerBox.top - dp(8);
         float gateHeight = Math.min(Math.min(dp(144), h * .43f), Math.max(dp(48), gateBottom - safe.top - dp(70)));
         gateBox.set(right - gateWidth, gateBottom - gateHeight, right, gateBottom);
         modeBox.set(left, y - dp(45), left + dp(84), y);
         centerBox.set(left, y - dp(96), left + dp(84), y - dp(51));
-        clutchBox.set(left + dp(90), y - dp(66), left + dp(182), y);
+        clutchBox.set(left + dp(90), y - dp(140), left + dp(182), y - dp(74));
         invalidate();
     }
 
@@ -616,7 +641,10 @@ final class PrimeCockpitView extends View implements SensorEventListener {
                     recenter();
                     racing = true;
                     lastFrame = 0;
+                    if (race[1] == 0) startAt = SystemClock.uptimeMillis() + COUNTDOWN_MS;
                 }
+            } else if (brakeBox.contains(x, y)) {
+                if (brakeId < 0) brakeId = id;
             } else if (manual && clutchBox.contains(x, y) && clutchId < 0) {
                 clutchId = id;
             } else if (manual && gateBox.contains(x, y)) {
@@ -646,12 +674,13 @@ final class PrimeCockpitView extends View implements SensorEventListener {
             int pilot = steeringId < 0 ? -1 : e.findPointerIndex(steeringId);
             if (pilot >= 0) steering = Math.max(-1, Math.min(1, (e.getX(pilot) - anchor) / Math.max(dp(42), getWidth() * .16f)));
         } else if (action == MotionEvent.ACTION_CANCEL) {
-            steeringId = powerId = clutchId = gateId = -1;
+            steeringId = powerId = brakeId = clutchId = gateId = -1;
             steering = 0;
         } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP) {
             int id = e.getPointerId(index);
             if (id == steeringId) { steeringId = -1; steering = 0; }
             if (id == powerId) powerId = -1;
+            if (id == brakeId) brakeId = -1;
             if (id == gateId) {
                 moveGate(e.getX(index), e.getY(index));
                 int prior = (int) race[15];
@@ -689,10 +718,11 @@ final class PrimeCockpitView extends View implements SensorEventListener {
             return;
         }
         long now = SystemClock.uptimeMillis();
-        if (racing) {
+        if (racing && now >= startAt) {
             double direction = useTilt ? (centered && hasGravity ? tilt(gravity, neutral) : 0) : steering;
-            step(race, direction, powerId >= 0 ? 1 : 0, clutchId >= 0,
-                lastFrame == 0 ? 0 : (now - lastFrame) / 1000.0);
+            long frameStart = Math.max(lastFrame, startAt);
+            step(race, direction, powerId >= 0 ? 1 : 0, brakeId >= 0 ? 1 : 0, clutchId >= 0,
+                lastFrame == 0 ? 0 : (now - frameStart) / 1000.0);
             if (counted < (int) race[9]) {
                 counted = (int) race[9];
                 int part = (int) race[19];
@@ -710,6 +740,7 @@ final class PrimeCockpitView extends View implements SensorEventListener {
         lastFrame = now;
         int count = project(race, road, actors);
         drawCourse(canvas, w, h);
+        drawBirds(canvas, w, h);
         drawStartLine(canvas, w, h);
         drawSponsorSigns(canvas, w, h);
         for (int i = 0; i < count; i++) drawActor(canvas, i * 5, w, h, now);
@@ -722,12 +753,12 @@ final class PrimeCockpitView extends View implements SensorEventListener {
         Bitmap hills = scenery[stage];
         boolean coastal = road[3] > 0;
         if (hills != null) {
-            int sourceHeight = coastal ? (int) (hills.getHeight() * .79f) : hills.getHeight();
+            int sourceHeight = (stage == 0 || stage == 4) ? (int) (hills.getHeight() * .79f) : hills.getHeight();
             float height = h * .43f;
             float width = Math.max(w * 1.25f, height * hills.getWidth() / sourceHeight);
             float farCenter = road[(ROWS - 1) * 4];
             float shoreNear = coastal ? Math.max(0, 1 - road[3] / 10) : 0;
-            float heading = (float) race[4] * .17f + (float) Math.sin(race[0] / 155 + stage) * .09f;
+            float heading = (float) (race[4] * .20 + race[3] * .035);
             float framing = Math.max(.05f, Math.min(.95f, .38f + .40f * shoreNear + heading + .38f * (farCenter - .5f)));
             float left = (w - width) * framing;
             paint.setColor(Color.WHITE);
@@ -742,6 +773,8 @@ final class PrimeCockpitView extends View implements SensorEventListener {
             boolean alt = ((band + row) & 2) == 0;
             paint.setColor(TERRAIN[stage]);
             c.drawRect(0, y1 - .4f, w, y2 + .4f, paint);
+            drawSurfaceTexture(c, 0, w, y1, 0, w, y2, band + row, 0,
+                Math.min(.54f, r2 / dp(100)));
             if (coastal) {
                 float shore1 = x1 + r1 * road[a + 3], shore2 = x2 + r2 * road[b + 3];
                 float limit = Math.max(w + 2, Math.max(shore1 + r1, shore2 + r2));
@@ -749,6 +782,8 @@ final class PrimeCockpitView extends View implements SensorEventListener {
                 bank(c, shore1, shore2, limit, y1, y2, 0xFF69898B);
                 bank(c, shore1 + r1 * .55f, shore2 + r2 * .55f, limit, y1, y2, 0xFF537982);
                 bank(c, shore1 + r1 * 1.20f, shore2 + r2 * 1.20f, limit + Math.max(r1, r2), y1, y2, 0xFF456873);
+                drawSurfaceTexture(c, shore1 + r1 * .12f, limit, y1,
+                    shore2 + r2 * .12f, limit, y2, band + row, 1, Math.min(.65f, .20f + r2 / dp(190)));
                 if ((band + row) % 7 < 5) {
                     float tide = .06f + .05f * (float) Math.sin(race[1] * 1.5 + (band + row) * .47);
                     strip(c, shore1 + r1 * tide, y1, r1 * .015f,
@@ -761,6 +796,8 @@ final class PrimeCockpitView extends View implements SensorEventListener {
             }
             strip(c, x1, y1, r1 * 1.05f, x2, y2, r2 * 1.05f, 0xFFAE9875);
             strip(c, x1, y1, r1, x2, y2, r2, alt ? 0xFF353B3D : 0xFF383E40);
+            drawSurfaceTexture(c, x1 - r1, x1 + r1, y1, x2 - r2, x2 + r2, y2,
+                band + row, 2, Math.min(.82f, .24f + r2 / dp(195)));
             for (int sign = -1; sign <= 1; sign += 2) {
                 strip(c, x1 + sign * r1 * .98f, y1, r1 * .016f, x2 + sign * r2 * .98f, y2, r2 * .016f, 0xFFDED8BA);
                 if (alt) strip(c, x1 + sign * r1 / 3, y1, r1 * .012f, x2 + sign * r2 / 3, y2, r2 * .012f, 0xFFD9D7C9);
@@ -785,6 +822,55 @@ final class PrimeCockpitView extends View implements SensorEventListener {
                 c.drawBitmap(tree, null, new RectF(x - size * .43f, y2 - size * .95f, x + size * .57f, y2 + size * .05f), paint);
             }
         }
+    }
+
+    private void drawBirds(Canvas canvas, int w, int h) {
+        double time = race[1];
+        paint.setColor(0x9D25373D);
+        paint.setStrokeWidth(dp(.8f));
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        paint.setStyle(Paint.Style.STROKE);
+        for (int bird = 0; bird < 4; bird++) {
+            double crossing = (time * .049 + stage * .14 + .12) % 1.0;
+            float x = (float) ((crossing * 1.4 - .20) * w - bird * dp(17) - race[4] * w * .035);
+            float y = h * .19f + dp(bird * 4) + (float) Math.sin(time * 1.1 + bird) * dp(3);
+            float wing = dp(4.8f - bird * .35f);
+            float flap = (float) Math.sin(time * 11 + bird * 1.7) * wing * .66f;
+            path.reset();
+            path.moveTo(x - wing, y + flap);
+            path.quadTo(x - wing * .45f, y - wing * .30f, x, y);
+            path.quadTo(x + wing * .45f, y - wing * .30f, x + wing, y + flap);
+            canvas.drawPath(path, paint);
+        }
+        paint.setStyle(Paint.Style.FILL);
+        paint.setStrokeCap(Paint.Cap.BUTT);
+    }
+
+    private void drawSurfaceTexture(Canvas canvas, float leftFar, float rightFar, float yFar,
+                                    float leftNear, float rightNear, float yNear, int band, int surface, float alpha) {
+        if (landscapeTexture == null || yNear <= yFar + .2f || rightNear <= leftNear) return;
+        int frame = band & 15;
+        float u = surface == 0 ? 0 : surface == 1 ? .78f : 0;
+        float width = surface == 0 ? .36f : surface == 1 ? .20f : 1;
+        float v = surface == 0 ? .59f : surface == 1 ? .52f : .84f;
+        float step = surface == 2 ? .009f : .006f;
+        int imageWidth = landscapeTexture.getWidth(), imageHeight = landscapeTexture.getHeight();
+        int top = (int) ((v + (15 - frame) * step) * imageHeight);
+        textureSource.set((int) (u * imageWidth), top, (int) ((u + width) * imageWidth),
+            Math.min(imageHeight, top + Math.max(1, (int) (step * imageHeight))));
+        float left = Math.min(leftFar, leftNear), right = Math.max(rightFar, rightNear);
+        textureDestination.set(left, yFar, right, yNear);
+        path.reset();
+        path.moveTo(leftFar, yFar);
+        path.lineTo(rightFar, yFar);
+        path.lineTo(rightNear, yNear);
+        path.lineTo(leftNear, yNear);
+        path.close();
+        canvas.save();
+        canvas.clipPath(path);
+        texturePaint.setAlpha(Math.round(255 * alpha));
+        canvas.drawBitmap(landscapeTexture, textureSource, textureDestination, texturePaint);
+        canvas.restore();
     }
 
     private void drawSponsorSigns(Canvas c, int w, int h) {
@@ -926,6 +1012,7 @@ final class PrimeCockpitView extends View implements SensorEventListener {
             c.drawOval(-w * .22f, h - height * .8f, w * 1.22f, h + height, paint);
         }
         control(c, powerBox, "Acelerar", powerId >= 0);
+        control(c, brakeBox, "Frear", brakeId >= 0);
         if (manual) {
             control(c, clutchBox, "Embreagem", clutchId >= 0);
             drawGate(c);
@@ -936,7 +1023,7 @@ final class PrimeCockpitView extends View implements SensorEventListener {
         }
         int gear = (int) race[15];
         String gearText = gear == 0 ? "N" : (manual ? "M" : "A") + gear;
-        label(c, gearText + "   ·   " + Math.round(race[2] * 3.6) + " km/h", w / 2f, h - safe.bottom - dp(22), dp(16),
+        label(c, gearText + "   ·   " + Math.round(race[2] * 3.6) + " km/h", w / 2f, h - safe.bottom - dp(90), dp(16),
             race[5] > 0 ? 0xFF92F5D7 : Color.WHITE);
         paint.setColor(0xD5101D23);
         float hudWidth = Math.min(w - dp(20), dp(326));
@@ -946,11 +1033,16 @@ final class PrimeCockpitView extends View implements SensorEventListener {
             + "Volta " + (int) race[22] + "/" + (int) race[13] + "   ·   " + formatTime(Math.round(race[1] * 1000));
         label(c, metrics, w / 2f, safe.top + dp(47), dp(15), Color.WHITE);
         if (racing && race[20] > 0) drawLeap(c, w, h, now);
-        if (racing && now < giftMessage && race[19] >= 0) drawReward(c, w / 2f, safe.top + dp(110), now);
+        if (racing && now < giftMessage && race[19] >= 0) drawReward(c, w - safe.right - dp(27), safe.top + dp(29), now);
         if (racing && race[6] > .55)
             label(c, "Contato", w / 2f, dp(108), dp(14), 0xFFFFAE89);
         if (racing && Math.abs(race[3]) > 1.02)
-            label(c, "Fora da pista", w / 2f, h - dp(48), dp(14), 0xFFFFD190);
+            label(c, "Fora da pista", w / 2f, h - safe.bottom - dp(113), dp(14), 0xFFFFD190);
+        if (racing && startAt > 0 && now - startAt < 650) {
+            long seconds = (startAt - now + 999) / 1000;
+            label(c, now < startAt ? Long.toString(seconds) : "VAI!", w / 2f, h * .5f,
+                dp(44), now < startAt ? 0xFFFFD190 : 0xFF92F5D7);
+        }
         if (!racing && race[11] == 0) {
             paint.setColor(0xEE10252A);
             c.drawRoundRect(w / 2f - dp(87), h * .50f - dp(24), w / 2f + dp(87), h * .50f + dp(24), dp(6), dp(6), paint);
@@ -965,24 +1057,18 @@ final class PrimeCockpitView extends View implements SensorEventListener {
     }
 
     private void drawReward(Canvas c, float x, float y, long now) {
-        float radius = dp(26);
-        float spin = .28f + .72f * Math.abs((float) Math.cos((2450 - giftMessage + now) / 125.0));
-        c.save();
-        c.scale(spin, 1, x, y);
-        paint.setColor(0x503FF3BE);
-        c.drawCircle(x, y, radius + dp(5), paint);
-        paint.setColor(0xFF9FF8D3);
-        c.drawCircle(x, y, radius, paint);
-        paint.setColor(0xFF195A4F);
-        c.drawCircle(x, y, radius - dp(4), paint);
         int part = (int) race[19];
-        label(c, part == 1 ? "◉" : "⚙", x, y, dp(23), 0xFFEBFFF5);
+        if (part < 0 || part >= partArt.length || partArt[part] == null) return;
+        float angle = (2450 - giftMessage + now) * .30f;
+        float turn = (float) Math.cos(Math.toRadians(angle));
+        float half = dp(17);
+        rewardImage.set(-half, -half, half, half);
+        c.save();
+        c.translate(x, y);
+        c.scale(Math.copySign(Math.max(.23f, Math.abs(turn)), turn), 1);
+        paint.setColor(Color.WHITE);
+        c.drawBitmap(partArt[part], null, rewardImage, paint);
         c.restore();
-        paint.setColor(0xDA15272B);
-        c.drawRoundRect(x - dp(130), y + dp(32), x + dp(130), y + dp(73), dp(5), dp(5), paint);
-        JSONObject item = catalog == null ? null : catalog.optJSONObject(part);
-        label(c, item == null ? "Peça" : item.optString("name"), x, y + dp(43), dp(14), Color.WHITE);
-        label(c, official ? "+1 no Depósito" : "Brinde de teste", x, y + dp(61), dp(12), 0xFFA3E5C6);
     }
 
     private void drawLeap(Canvas c, int w, int h, long now) {

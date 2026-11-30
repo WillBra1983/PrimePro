@@ -118,6 +118,7 @@ PPFDriveRace ppf_drive_start(int stage, int laps, bool manual);
 PPFDriveSpec ppf_drive_spec(int car, uint32_t parts);
 void ppf_drive_equip(PPFDriveRace* race, int car, uint32_t parts);
 void ppf_drive_step(PPFDriveRace* race, double steer, double throttle, bool clutch, double seconds);
+void ppf_drive_step_with_brake(PPFDriveRace* race, double steer, double throttle, double brake, bool clutch, double seconds);
 PPFDriveGate ppf_drive_gate_at(int gear);
 PPFDriveGate ppf_drive_gate_move(PPFDriveGate gate, double x, double y);
 int ppf_drive_gate_gear(PPFDriveGate gate);
