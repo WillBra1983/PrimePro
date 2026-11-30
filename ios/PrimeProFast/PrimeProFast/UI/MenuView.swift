@@ -7,7 +7,7 @@ private struct MenuCard: Identifiable {
     let emoji: String
     let description: String
     let destination: () -> AnyView
-    var isArcade: Bool { title == "Corrida Prima" || title == "Resgate Espacial" || title == "Voo Espacial 3D" }
+    var isArcade: Bool { title == "Corrida Prima" || title == "Resgate Espacial" }
 }
 
 struct MenuView: View {
@@ -28,8 +28,7 @@ struct MenuView: View {
             MenuCard(title: "Estatísticas", emoji: "📈", description: "Conte e compare a distribuição dos primos.") { AnyView(StatisticsView()) },
             MenuCard(title: "Jogo dos Primos", emoji: "🎯", description: "Combine peças e forme somas primas.") { AnyView(PrimeMatchView()) },
             MenuCard(title: "Corrida Prima", emoji: "🚗", description: "Dirija em primeira pessoa e dispute o melhor tempo.") { AnyView(PrimeCockpitView()) },
-            MenuCard(title: "Resgate Espacial", emoji: "🚀", description: "Atire em compostos e resgate primos.") { AnyView(PrimeArcadeView(mode: .shooter)) },
-            MenuCard(title: "Voo Espacial 3D", emoji: "🛰️", description: "Pilote pela cabine e contorne uma estação orbital.") { AnyView(SpaceFlightView()) }
+            MenuCard(title: "Resgate Espacial", emoji: "🚀", description: "Atire em compostos e resgate primos.") { AnyView(PrimeArcadeView(mode: .shooter)) }
         ]
     }
 
@@ -48,17 +47,15 @@ struct MenuView: View {
                             }
                         }
                         .buttonStyle(.plain)
-                        if card.title != "Voo Espacial 3D" {
-                            Button {
-                                selectedGuide = card
-                            } label: {
-                                Image(systemName: "info.circle")
-                                    .font(.title3)
-                                    .frame(width: 44, height: 44)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Tutorial de \(card.title)")
+                        Button {
+                            selectedGuide = card
+                        } label: {
+                            Image(systemName: "info.circle")
+                                .font(.title3)
+                                .frame(width: 44, height: 44)
                         }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Tutorial de \(card.title)")
                     }
                     .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 8))
                 }
