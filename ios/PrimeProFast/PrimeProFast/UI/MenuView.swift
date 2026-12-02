@@ -14,6 +14,7 @@ struct MenuView: View {
     @EnvironmentObject private var appState: AppState
     @State private var selectedGuide: MenuCard?
     @State private var selectedArcade: MenuCard?
+    @State private var unityError: String?
 
     private var cards: [MenuCard] {
         [
@@ -35,6 +36,19 @@ struct MenuView: View {
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 12) {
+                ForEach([("Manhattan 3D", "city"), ("Prólogo terrestre 3D", "earth"), ("Campanha espacial 3D", "space")], id: \.1) { game in
+                    Button { openUnity(game.1) } label: {
+                        HStack {
+                            Text(game.1 == "space" ? "🚀" : "🚗").font(.largeTitle)
+                            VStack(alignment: .leading) {
+                                Text(game.0).font(.headline)
+                                Text("Campanha Unity · direção e combate 3D").font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                        }.padding(12).frame(maxWidth: .infinity)
+                    }.buttonStyle(.plain)
+                        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 8))
+                }
                 ForEach(cards) { card in
                     HStack(spacing: 4) {
                         Group {
@@ -59,10 +73,21 @@ struct MenuView: View {
                     }
                     .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 8))
                 }
+                Text(buildDescription)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .padding(.bottom, 16)
+                    .accessibilityLabel(buildDescription)
             }
             .padding()
         }
         .background(PPFTheme.background(appState.darkMode))
+        .alert("Campanha 3D", isPresented: Binding(get: { unityError != nil }, set: { if !$0 { unityError = nil } })) {
+            Button("Entendi", role: .cancel) { unityError = nil }
+        } message: { Text(unityError ?? "") }
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("PPFUnityReturned"))) { _ in
+            if let window = nativeWindow { PrimeProFastAppDelegate.setRaceOrientation(false, in: window) }
+        }
         .fullScreenCover(item: $selectedArcade) { card in
             NavigationStack { card.destination() }
                 .interactiveDismissDisabled()
@@ -81,6 +106,29 @@ struct MenuView: View {
                 .toolbar { Button("Fechar") { selectedGuide = nil } }
             }
         }
+    }
+
+    private var nativeWindow: UIWindow? {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            .flatMap { $0.windows }.first { $0.isKeyWindow }
+    }
+
+    private func openUnity(_ entry: String) {
+        guard let window = nativeWindow else { unityError = "Não foi possível abrir a janela do jogo."; return }
+        PrimeProFastAppDelegate.setRaceOrientation(true, in: window)
+        DispatchQueue.main.async {
+            if let error = PPFOpenUnity(entry, CommandLine.argc, CommandLine.unsafeArgv) {
+                unityError = error
+                PrimeProFastAppDelegate.setRaceOrientation(false, in: window)
+            }
+        }
+    }
+
+    private var buildDescription: String {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
+        let commit = Bundle.main.object(forInfoDictionaryKey: "PPFSourceCommit") as? String ?? "local"
+        return "Versão \(version) · build \(build) · código \(commit.prefix(7))"
     }
 
     private func cardLabel(_ card: MenuCard) -> some View {

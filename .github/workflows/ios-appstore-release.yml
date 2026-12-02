@@ -1,11 +1,13 @@
 # Build assinado + IPA + upload TestFlight — sem Mac local.
-# Disparo manual: Actions → iOS App Store → Run workflow.
+# Disparo automatico em push para main; disparo manual continua disponivel.
 #
 # Guia dos segredos (Windows): docs/GITHUB_IOS_APP_STORE.md
 
 name: iOS App Store
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       upload_testflight:
@@ -34,7 +36,7 @@ jobs:
           APPSTORE_ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
           APPSTORE_API_KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID }}
           APPSTORE_API_PRIVATE_KEY: ${{ secrets.APPSTORE_API_PRIVATE_KEY }}
-          UPLOAD_TESTFLIGHT: ${{ inputs.upload_testflight }}
+          UPLOAD_TESTFLIGHT: ${{ github.event_name == 'push' || inputs.upload_testflight == true }}
         run: |
           set -euo pipefail
           missing=0
@@ -59,6 +61,13 @@ jobs:
           fi
 
       - uses: actions/checkout@v4
+
+      - name: Conferir e restaurar a campanha Unity iOS
+        run: |
+          set -euo pipefail
+          python3 scripts/unity_ios_package.py unpack
+          test -s build/unity-ios/Unity-iPhone.xcodeproj/project.pbxproj
+          test -d build/unity-ios/Data
 
       - name: Conferir recursos compartilhados do app
         run: |
@@ -94,6 +103,27 @@ jobs:
           xcodebuild -version
           xcodebuild -showsdks | grep -E 'iphoneos|iphonesimulator' || true
 
+      - name: Integrar os projetos Unity e PrimeProFast
+        run: |
+          set -euo pipefail
+          gem install xcodeproj -v 1.27.0 --no-document --user-install
+          ruby -c scripts/integrar-unity-ios.rb
+          ruby scripts/integrar-unity-ios.rb
+
+      - name: Compilar UnityFramework para iPhone
+        run: |
+          set -euo pipefail
+          mkdir -p "$GITHUB_WORKSPACE/build/unityframework"
+          xcodebuild -project build/unity-ios/Unity-iPhone.xcodeproj \
+            -target UnityFramework -configuration Release -sdk iphoneos \
+            CONFIGURATION_BUILD_DIR="$GITHUB_WORKSPACE/build/unityframework" \
+            IPHONEOS_DEPLOYMENT_TARGET=16.0 CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO build
+          test -s build/unityframework/UnityFramework.framework/UnityFramework
+          for resource in boot.config level0 level1 Managed/Metadata/global-metadata.dat; do
+            test -s "build/unityframework/UnityFramework.framework/Data/$resource"
+          done
+
       - name: Testar o núcleo compartilhado dos jogos
         run: |
           set -euo pipefail
@@ -122,6 +152,7 @@ jobs:
           BUILD=$(( ${{ github.run_number }} + 4 ))
           echo "IOS_BUILD_NUMBER=$BUILD" >> "$GITHUB_ENV"
           echo "Build iOS (CFBundleVersion): $BUILD"
+          /usr/libexec/PlistBuddy -c "Add :PPFSourceCommit string $GITHUB_SHA" ios/PrimeProFast/PrimeProFast/Info.plist
 
       - name: Decodificar certificado .p12
         env:
@@ -234,6 +265,17 @@ jobs:
           fi
           echo "IPA_PATH=$IPA" >> "$GITHUB_ENV"
 
+      - name: Conferir Unity no app assinado
+        run: |
+          set -euo pipefail
+          APP="$RUNNER_TEMP/PrimeProFast.xcarchive/Products/Applications/PrimeProFast.app"
+          test -s "$APP/Frameworks/UnityFramework.framework/UnityFramework"
+          for resource in boot.config level0 level1 Managed/Metadata/global-metadata.dat; do
+            test -s "$APP/Frameworks/UnityFramework.framework/Data/$resource"
+          done
+          codesign --verify --deep --strict "$APP"
+          echo "UnityFramework e dados dos jogos confirmados no app assinado."
+
       - name: Guardar IPA como artefato
         uses: actions/upload-artifact@v4
         with:
@@ -242,10 +284,24 @@ jobs:
           retention-days: 14
 
       - name: Upload TestFlight
-        if: inputs.upload_testflight == true
+        if: github.event_name == 'push' || inputs.upload_testflight == true
         uses: apple-actions/upload-testflight-build@v3
         with:
           app-path: ${{ env.IPA_PATH }}
           issuer-id: ${{ secrets.APPSTORE_ISSUER_ID }}
           api-key-id: ${{ secrets.APPSTORE_API_KEY_ID }}
           api-private-key: ${{ secrets.APPSTORE_API_PRIVATE_KEY }}
+
+      - name: Resumo da entrega iOS
+        env:
+          DID_UPLOAD: ${{ github.event_name == 'push' || inputs.upload_testflight == true }}
+        run: |
+          echo "## PrimeProFast iOS" >> "$GITHUB_STEP_SUMMARY"
+          echo "Commit: $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          echo "Build: $IOS_BUILD_NUMBER" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$DID_UPLOAD" = "true" ]; then
+            echo "IPA enviado ao App Store Connect para TestFlight. Aguarde o processamento da Apple e confira a disponibilidade para seu grupo de testes." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "IPA gerado sem envio ao TestFlight." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "Campanha Unity incluida e conferida no app assinado: Manhattan, prologo terrestre e M1." >> "$GITHUB_STEP_SUMMARY"

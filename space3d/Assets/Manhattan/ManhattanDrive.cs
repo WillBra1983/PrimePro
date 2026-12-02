@@ -49,6 +49,7 @@ namespace PrimePro.Manhattan
         {
             if(Car != null) return;
             showDrivingControls=Application.isMobilePlatform;
+            Input.compensateSensors=false;
             asphalt = Mat("Asfalto", new Color(.075f,.082f,.09f));
             concrete = Mat("Pedra", new Color(.48f,.46f,.42f));
             paint = Mat("Marcação", new Color(.9f,.83f,.6f));
@@ -122,7 +123,7 @@ namespace PrimePro.Manhattan
             if(paused) return;
             power=Mathf.Clamp01(Input.GetAxisRaw("Vertical")); brake=Input.GetAxisRaw("Vertical")<0?1:0;
             steer=Input.GetAxisRaw("Horizontal");
-            if(tilt) steer=Mathf.Clamp((Input.acceleration.x-tiltZero)*3,-1,1);
+            if(tilt) steer=Mathf.Clamp((SteeringGravity-tiltZero)*3,-1,1);
             foreach(var t in Input.touches) if(t.phase!=TouchPhase.Ended&&t.phase!=TouchPhase.Canceled) ReadPointer(t.position);
             if(Input.GetMouseButton(0)&&Input.touchCount==0) ReadPointer(Input.mousePosition);
             ReadAuxiliaryPointers();
@@ -133,6 +134,7 @@ namespace PrimePro.Manhattan
             steeringWheel.localRotation=Quaternion.Euler(0,0,-steer*70);
             if(Car.position.y< -5) ResetCar();
         }
+        float SteeringGravity => Screen.orientation==ScreenOrientation.LandscapeRight?-Input.acceleration.y:Screen.orientation==ScreenOrientation.Portrait?Input.acceleration.x:Input.acceleration.y;
         float Bottom => Screen.height-Screen.safeArea.yMin-82;
         Rect Left => new Rect(Screen.safeArea.xMin+16,Bottom,64,64);
         Rect Right => new Rect(Screen.safeArea.xMin+88,Bottom,64,64);

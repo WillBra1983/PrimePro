@@ -60,3 +60,7 @@ assets/AppIcon-1024.png
 .env
 .env.*
 !.env.example
+
+# Python helpers
+__pycache__/
+*.pyc

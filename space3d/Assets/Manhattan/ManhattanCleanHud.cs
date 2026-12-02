@@ -55,7 +55,7 @@ namespace PrimePro.Manhattan
             else if(settingsPage==1)
             {
                 if(ClickButton(new Rect(x,y,c,32),showDrivingControls?"Botões na tela: ON":"Botões na tela: OFF")){showDrivingControls=!showDrivingControls;ClearHeldControls();}
-                if(ClickButton(new Rect(x+c+4,y,c,32),tilt?"Direção: inclinação":"Direção: virtual / teclado")){tilt=!tilt;tiltZero=Input.acceleration.x;}
+                if(ClickButton(new Rect(x+c+4,y,c,32),tilt?"Direção: inclinação":"Direção: virtual / teclado")){tilt=!tilt;tiltZero=SteeringGravity;}
                 for(int i=0;i<4;i++)if(ClickButton(new Rect(x+i*(w-40)/4,y+38,(w-40)/4-4,32),new[]{"D","R","N","P"}[i]))SelectGear(new[]{DriveSelector.Drive,DriveSelector.Reverse,DriveSelector.Neutral,DriveSelector.Park}[i]);
                 if(ClickButton(new Rect(x,y+76,c,32),engineRunning?"Motor ligado":"Motor desligado"))engineRunning=!engineRunning;
                 if(ClickButton(new Rect(x+c+4,y+76,c,32),headlights?"Faróis: ON":"Faróis: OFF"))headlights=!headlights;

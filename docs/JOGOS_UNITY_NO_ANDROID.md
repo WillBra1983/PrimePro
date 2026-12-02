@@ -36,4 +36,4 @@ Referência de integração: https://docs.unity.com/en-us/engine/6000.3/manual/p
 
 ## TestFlight / iOS
 
-A opcao -IncluirUnityAndroid afeta somente Android. O fluxo .github/workflows/ios-appstore-release.yml compila o projeto Swift nativo e e disparado manualmente (workflow_dispatch). Push/commit sozinho nao gera nem envia uma nova versao ao TestFlight. A campanha Unity ainda nao esta integrada no projeto iOS. A correcao de inclinacao do Resgate Espacial nativo exige um novo build desse workflow.
+O fluxo iOS agora usa a exportacao Windows e incorpora UnityFramework no app nativo. Veja UNITY_IOS_TESTFLIGHT.md. O comando padrao prepara iOS; -IncluirUnityAndroid adiciona a exportacao Android. Os dois usam os mesmos fontes da campanha. A inclusao dos arquivos e a execucao no iPhone ainda precisam ser confirmadas pelo workflow/aparelho.

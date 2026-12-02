@@ -1,0 +1,2 @@
+ios/UnityExport/package/*.part -text
+ios/UnityExport/package/manifest.json text eol=lf

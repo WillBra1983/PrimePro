@@ -307,6 +307,7 @@ private final class PrimeArcadeScene: SKScene {
     private var projectedNodes: [ProjectedNode] = []
     private let motion = CMMotionManager()
     private var useTilt = true
+    private var motionWait = 0.0
     private var reference: CGPoint?
     private var attitudeOrientation: UIInterfaceOrientation?
     private let enemyFighter = PrimeArcadeScene.texture("flight-enemy", ext: "png")
@@ -966,7 +967,7 @@ private final class PrimeArcadeScene: SKScene {
         aimLabel.text = "Mira livre"
         aimPanel.fillColor = aiming ? .systemOrange.withAlphaComponent(0.54) : .darkGray.withAlphaComponent(0.87)
         lookPanel.fillColor = looking ? .systemTeal.withAlphaComponent(0.62) : .darkGray.withAlphaComponent(0.87)
-        modeLabel.text = useTilt ? "Inclinar" : "Toque"
+        modeLabel.text = useTilt ? "Inclinação ON" : "Toque"
         centerLabel.text = "Recalibrar"
         firePanel.fillColor = SKColor(red: firing ? 0.68 : 0.38, green: firing ? 0.32 : 0.21, blue: 0.15, alpha: 0.96)
         modePanel.fillColor = useTilt ? .systemTeal.withAlphaComponent(0.62) : .darkGray.withAlphaComponent(0.87)
@@ -976,7 +977,8 @@ private final class PrimeArcadeScene: SKScene {
         let showingHelp = stage == 0 && combatClock < 16 && !showingResult
         flightStatus.isHidden = !landscape || (!showingResult && !showingHelp)
         flightHelp.isHidden = !landscape || !showingHelp
-        flightSteeringHelp.isHidden = !landscape || !showingHelp
+        let motionWarning = useTilt && motionWait > 2
+        flightSteeringHelp.isHidden = !landscape || (!showingHelp && !motionWarning)
         pulse.isHidden = !landscape || showingResult || showingHelp
         if showingHelp {
             flightStatus.fontColor = .white
@@ -985,6 +987,7 @@ private final class PrimeArcadeScene: SKScene {
             flightHelp.text = "Vermelho: atire ou desvie"
             flightSteeringHelp.text = useTilt ? "Incline para alinhar a mira" : "Arraste para alinhar a mira"
         }
+        if motionWarning { flightSteeringHelp.text = "Sem dados do sensor: selecione Toque para jogar" }
         let x = size.width - safe.right - 20
         let top = size.height - safe.top - 96
         let width = max(36, (size.width - safe.left - safe.right) * 0.46 - 16)
@@ -1037,6 +1040,7 @@ private final class PrimeArcadeScene: SKScene {
     }
 
     private func startFlightMotion() {
+        motionWait = 0
         if motion.isDeviceMotionAvailable {
             if !motion.isDeviceMotionActive {
                 motion.deviceMotionUpdateInterval = 1.0 / 60
@@ -1049,7 +1053,9 @@ private final class PrimeArcadeScene: SKScene {
     }
 
     private func attitude() -> CGPoint? {
-        guard let gravity = motion.deviceMotion?.gravity ?? motion.accelerometerData?.acceleration else { return nil }
+        guard let gravity = motion.deviceMotion?.gravity ?? motion.accelerometerData?.acceleration,
+              gravity.x.isFinite, gravity.y.isFinite, gravity.z.isFinite,
+              gravity.x * gravity.x + gravity.y * gravity.y + gravity.z * gravity.z > 0.04 else { return nil }
         let orientation = view?.window?.windowScene?.interfaceOrientation ?? .landscapeLeft
         if attitudeOrientation != orientation {
             attitudeOrientation = orientation
@@ -1161,7 +1167,17 @@ private final class PrimeArcadeScene: SKScene {
         if useTilt {
             let response = CGFloat(-expm1(-dt * 10))
             var target = CGVector.zero
-            if let sample = attitude() {
+            let sample = attitude()
+            if sample == nil {
+                motionWait += dt
+                // DeviceMotion can be available without delivering samples; try the accelerometer.
+                if motionWait > 0.8 && motion.isAccelerometerAvailable && !motion.isAccelerometerActive {
+                    motion.accelerometerUpdateInterval = 1.0 / 60
+                    motion.startAccelerometerUpdates()
+                    reference = nil
+                }
+            } else { motionWait = 0 }
+            if let sample = sample {
                 if reference == nil { reference = sample }
                 let center = reference ?? sample
                 target = CGVector(dx: CGFloat(ppf_drive_tilt(Double(sample.x), Double(center.x))) * 315,

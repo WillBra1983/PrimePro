@@ -1,0 +1,38 @@
+{
+  "format": 1,
+  "unity": "6000.3.29f1",
+  "source_sha256": "4de40308d09c9781f086d08ff1902474d5961c0c3d6d6127a639a55e2c6133b8",
+  "archive_sha256": "65013c999e96638a052afd2baa8d9745fba234c0062b6f113a599213ddc2da40",
+  "parts": [
+    {
+      "name": "export-0000.part",
+      "bytes": 33554432,
+      "sha256": "543956910bde76f30d6c073981832042ff15caeb64fe3ce3ffd368ef5feb9ceb"
+    },
+    {
+      "name": "export-0001.part",
+      "bytes": 33554432,
+      "sha256": "912ec4821ed3d16abb5b4e2ae29e2b3cd5dc866c730f5ed28cbfec69b36b87b2"
+    },
+    {
+      "name": "export-0002.part",
+      "bytes": 33554432,
+      "sha256": "e9038d7e8d47fc86e023da4ec1f866f662bc2e06826a6907f055c4e8102c0c69"
+    },
+    {
+      "name": "export-0003.part",
+      "bytes": 33554432,
+      "sha256": "2d1832c3f073a805fd478fc911e66f06d19d1c12ebef886ea80d61db83c9f8c6"
+    },
+    {
+      "name": "export-0004.part",
+      "bytes": 33554432,
+      "sha256": "40941f3084e87ef1ba9c5cdbaeea4126e42c70b9e4ae8e9a99a034dccdbecdaf"
+    },
+    {
+      "name": "export-0005.part",
+      "bytes": 31873644,
+      "sha256": "55bc1bd791fb978aea98362e74b15a55106f8bdf8b2343ee3fc821955f51813f"
+    }
+  ]
+}

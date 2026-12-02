@@ -37,6 +37,7 @@ try {
 
     & .\gradlew.bat --stop
     if ($LASTEXITCODE -ne 0) { throw 'Nao foi possivel encerrar os processos antigos do Gradle.' }
+    & (Join-Path $PSScriptRoot 'preparar-unity-ios.ps1')
     if ($IncluirUnityAndroid) { & (Join-Path $PSScriptRoot 'preparar-unity-android.ps1') }
     & .\gradlew.bat --no-daemon --max-workers=1 :app:assembleDebug :app:bundleRelease
     if ($LASTEXITCODE -ne 0) { throw 'A compilacao falhou. Nenhum commit ou envio foi executado.' }
@@ -73,8 +74,10 @@ try {
     Write-Host 'Concluido: app compilado e fontes sincronizados com origin/main.' -ForegroundColor Green
     Write-Host 'APK: app\build\outputs\apk\debug\app-debug.apk'
     Write-Host 'AAB: app\build\outputs\bundle\release\app-release.aab'
-    Write-Host 'iOS: o commit foi enviado. Gere uma nova versao pelo workflow iOS App Store com upload TestFlight.'
-    Write-Host 'Os cenarios Unity ainda precisam de integracao propria no iOS; o commit nao os incorpora ao TestFlight.'
+    Write-Host 'iOS: um novo push em main dispara o workflow iOS App Store e o envio ao TestFlight.'
+    Write-Host 'Acompanhe: https://github.com/WillBra1983/PrimePro/actions/workflows/ios-appstore-release.yml'
+    Write-Host 'Se nao houve novo commit enviado, use Run workflow nessa pagina para gerar outro build.'
+    Write-Host 'Unity iOS exportado: o workflow compila e incorpora UnityFramework ao app antes do TestFlight.'
 } finally {
     Pop-Location
 }
