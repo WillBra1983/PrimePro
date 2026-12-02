@@ -1,0 +1,14 @@
+/Library/
+/Logs/
+/Temp/
+/UserSettings/
+/Builds/
+/obj/
+/Assets/GeneratedSector.unity
+/Assets/GeneratedSector.unity.meta
+*.csproj
+*.sln
+
+/Archives/*.zip
+
+/Tests/last-visual-project.txt

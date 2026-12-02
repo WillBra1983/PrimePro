@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#09131a">
+  <title>Resgate Espacial | Prime Pro Fast</title>
+  <link rel="icon" href="./assets/icon.png">
+  <link rel="apple-touch-icon" href="./assets/icon.png">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./game.js"></script>
+</head>
+<body>
+  <main class="cockpit">
+    <header>
+      <div class="identity"><img src="./assets/icon.png" alt="" width="38" height="38"><div>
+        <span>PRIME PRO FAST</span><h1>Resgate Espacial</h1>
+      </div></div>
+      <nav aria-label="Controles da partida">
+        <button id="sound" aria-label="Som ativado" aria-pressed="true" title="Som">
+          <svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4zM15 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/></svg>
+        </button>
+        <button id="phases" aria-label="Fases" title="Fases">
+          <svg viewBox="0 0 24 24"><path d="M4 6h2m-2 6h2m-2 6h2M10 6h10m-10 6h10m-10 6h10"/></svg>
+        </button>
+        <button id="pause" aria-label="Pausar" title="Pausar" disabled>
+          <svg viewBox="0 0 24 24"><path d="M9 5v14m6-14v14"/></svg>
+        </button>
+      </nav>
+    </header>
+    <section class="readouts" aria-label="Painel da nave">
+      <div><span>SETOR</span><strong id="stage">M1</strong></div>
+      <div><span>PONTOS</span><strong id="score">0</strong></div>
+      <div><span>VIDAS</span><strong id="lives">3</strong></div>
+      <div><span>CARGA</span><strong id="charge">0%</strong></div>
+    </section>
+    <div class="field" id="field">
+      <canvas id="screen" aria-label="Área de voo"></canvas>
+      <section class="flight-status" aria-label="Estado da missão">
+        <div><strong id="objective">M1 · Órbita terrestre</strong><span id="status"></span></div>
+        <progress id="progress" value="0" max="1" aria-label="Energia do chefe" hidden></progress>
+      </section>
+      <p id="pulse" class="pulse" aria-hidden="true"></p>
+      <div class="overlay" id="overlay">
+        <section class="brief" aria-labelledby="overlay-title">
+          <span id="chapter">MISSÃO M1</span>
+          <h2 id="overlay-title">Defesa da Terra</h2>
+          <p id="detail">Da primeira patrulha à batalha pela Terra.</p>
+          <button id="launch" class="primary" disabled>Iniciar missão</button>
+        </section>
+      </div>
+    </div>
+    <footer>
+      <span id="footer-status">SIMULAÇÃO DE VOO</span>
+      <button id="help" class="link">Controles</button>
+    </footer>
+  </main>
+  <dialog id="dialog"><div class="dialog-inner">
+    <h2 id="dialog-title"></h2><div id="dialog-body"></div>
+    <form method="dialog"><button class="link">Fechar</button></form>
+  </div></dialog>
+</body>
+</html>

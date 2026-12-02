@@ -49,3 +49,14 @@ _test_cp.json
 # Binários / artefatos soltos na raiz
 *.class
 assets/AppIcon-1024.png
+
+# Ferramentas compiladas e credenciais locais
+/scripts/*.exe
+/scripts/*.obj
+/scripts/*.pdb
+*.p12
+*.pfx
+*.mobileprovision
+.env
+.env.*
+!.env.example
