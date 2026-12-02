@@ -14,3 +14,6 @@ allprojects {
         mavenCentral()
     }
 }
+
+// Required by Unity's exported library template; real StreamingAssets are in its assets tree.
+ext.unityStreamingAssets = ''

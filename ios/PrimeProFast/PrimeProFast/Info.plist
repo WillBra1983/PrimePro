@@ -31,7 +31,7 @@
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>NSMotionUsageDescription</key>
-	<string>A inclinação do aparelho controla a direção na Corrida Prima.</string>
+	<string>A inclinação do aparelho controla a direção na Corrida Prima e os movimentos no Resgate Espacial.</string>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>

@@ -1365,6 +1365,12 @@ public class MainActivity extends AppCompatActivity {
         card12.setLayoutParams(layoutCardMenuParams());
         menuContainer.addView(card12);
 
+        for (String title : new String[]{"Manhattan 3D", "Prólogo terrestre 3D", "Campanha espacial 3D"}) {
+            View cityCard = criarCard(title, "Campanha Unity: direção e batalhas em 3D.", false);
+            cityCard.setLayoutParams(layoutCardMenuParams());
+            menuContainer.addView(cityCard);
+        }
+
         // Espaçador que empurra o rodapé para o fim
         View spacer = new View(this);
         LinearLayout.LayoutParams spacerParams = new LinearLayout.LayoutParams(
@@ -2248,7 +2254,24 @@ public class MainActivity extends AppCompatActivity {
     }
 
 
+    private void abrirCampanhaUnity(String entry) {
+        try {
+            Class<?> player = Class.forName("com.unity3d.player.UnityPlayerActivity");
+            android.content.Intent intent = new android.content.Intent(this, player);
+            intent.putExtra("ppf_entry", entry);
+            startActivity(intent);
+        } catch (ClassNotFoundException | android.content.ActivityNotFoundException error) {
+            new AlertDialog.Builder(this).setTitle("Campanha 3D não incluída neste APK")
+                .setMessage("Este APK contém os jogos clássicos. Para incluir Manhattan, o prólogo terrestre e o voo 3D, compile usando scripts/compilar-e-atualizar.ps1 -IncluirUnityAndroid com o Unity fechado.")
+                .setPositiveButton("Entendi", null).show();
+        }
+    }
+
     private void abrirFuncao(String funcao) {
+        if ("Manhattan 3D".equals(funcao) || "Prólogo terrestre 3D".equals(funcao) || "Campanha espacial 3D".equals(funcao)) {
+            abrirCampanhaUnity("Manhattan 3D".equals(funcao) ? "city" : "Prólogo terrestre 3D".equals(funcao) ? "earth" : "space");
+            return;
+        }
         if ("Corrida Prima".equals(funcao) || "Resgate Espacial".equals(funcao)) {
             abrirArcade("Resgate Espacial".equals(funcao));
             return;
@@ -7111,12 +7134,13 @@ public class MainActivity extends AppCompatActivity {
             sensors = (android.hardware.SensorManager) context.getSystemService(android.content.Context.SENSOR_SERVICE);
             android.hardware.Sensor gravity = sensors == null ? null : sensors.getDefaultSensor(android.hardware.Sensor.TYPE_GRAVITY);
             attitude = gravity != null || sensors == null ? gravity : sensors.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER);
-            useTilt = false;
+            useTilt = attitude != null;
             setFocusable(true);
             setClickable(true);
             setLayerType(View.LAYER_TYPE_SOFTWARE, null);
             setOverScrollMode(OVER_SCROLL_NEVER);
             SharedPreferences prefs = getSharedPreferences(PREFS_PRIME_SHOOTER, MODE_PRIVATE);
+            useTilt = attitude != null && prefs.getBoolean("tilt_enabled", true);
             bestScore = prefs.getInt(KEY_PS_BEST_SCORE, 0);
             boolean hasTimedSave = prefs.contains("campaign_boss_hp");
             reiniciarComPontuacao(hasTimedSave ? prefs.getInt(KEY_PS_LAST_SCORE, 0) : 0);
@@ -7293,6 +7317,19 @@ public class MainActivity extends AppCompatActivity {
             if (isAttachedToWindow()) ouvirInclinacao(visibility == VISIBLE);
         }
 
+        @Override public void onWindowFocusChanged(boolean hasFocus) {
+            super.onWindowFocusChanged(hasFocus);
+            if (hasFocus && isAttachedToWindow()) {
+                calibrated = false;
+                ouvirInclinacao(getWindowVisibility() == VISIBLE);
+                invalidate();
+            } else if (!hasFocus) {
+                pilotPointer = firePointer = aimPointer = lookPointer = -1;
+                fireHeld = pendingShot = false;
+                resetFlightMotion();
+            }
+        }
+
         private void centrarVoo() {
             resetFlightMotion();
             neutralX = gravityX;
@@ -7347,6 +7384,7 @@ public class MainActivity extends AppCompatActivity {
                     else looking = true;
                 } else if (attitude != null && attitudeControl.contains(x, y)) {
                     useTilt = !useTilt;
+                    getSharedPreferences(PREFS_PRIME_SHOOTER, MODE_PRIVATE).edit().putBoolean("tilt_enabled", useTilt).apply();
                     pilotPointer = -1;
                     centrarVoo();
                     if (useTilt) iniciarControlesVoo();

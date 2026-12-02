@@ -1,5 +1,6 @@
 param(
     [string]$Mensagem = 'Atualiza PrimeProFast e projeto Unity',
+    [switch]$IncluirUnityAndroid,
     [switch]$Verificar
 )
 
@@ -36,7 +37,8 @@ try {
 
     & .\gradlew.bat --stop
     if ($LASTEXITCODE -ne 0) { throw 'Nao foi possivel encerrar os processos antigos do Gradle.' }
-    & .\gradlew.bat --no-daemon --max-workers=2 :app:assembleDebug :app:bundleRelease
+    if ($IncluirUnityAndroid) { & (Join-Path $PSScriptRoot 'preparar-unity-android.ps1') }
+    & .\gradlew.bat --no-daemon --max-workers=1 :app:assembleDebug :app:bundleRelease
     if ($LASTEXITCODE -ne 0) { throw 'A compilacao falhou. Nenhum commit ou envio foi executado.' }
 
     # Includes Unity sources and all other project changes, respecting nested .gitignore files.
@@ -51,7 +53,7 @@ try {
             }
         }
     }
-    & git diff --cached --name-status
+    & git --no-pager diff --cached --name-status
     if ($LASTEXITCODE -ne 0) { throw 'Nao foi possivel revisar a lista do commit.' }
     & git diff --cached --quiet
     $taskDiffCode = $LASTEXITCODE
@@ -71,7 +73,8 @@ try {
     Write-Host 'Concluido: app compilado e fontes sincronizados com origin/main.' -ForegroundColor Green
     Write-Host 'APK: app\build\outputs\apk\debug\app-debug.apk'
     Write-Host 'AAB: app\build\outputs\bundle\release\app-release.aab'
-    Write-Host 'Os fontes do Unity foram incluidos no Git. O Gradle nao incorpora o jogo Unity ao app.'
+    Write-Host 'iOS: o commit foi enviado. Gere uma nova versao pelo workflow iOS App Store com upload TestFlight.'
+    Write-Host 'Os cenarios Unity ainda precisam de integracao propria no iOS; o commit nao os incorpora ao TestFlight.'
 } finally {
     Pop-Location
 }

@@ -450,7 +450,7 @@ private final class PrimeArcadeScene: SKScene {
         isUserInteractionEnabled = true
         guard !installed else { return }
         installed = true
-        useTilt = false
+        useTilt = hasFlightMotion && (UserDefaults.standard.object(forKey: mode.storageKey + "_tilt_enabled") as? Bool ?? true)
         backgroundColor = SKColor(red: 0.06, green: 0.10, blue: 0.15, alpha: 1)
         addChild(field)
         scenery.zPosition = -1
@@ -1075,6 +1075,7 @@ private final class PrimeArcadeScene: SKScene {
                 if looking { resetView() } else { looking = true }
             } else if hasFlightMotion && modeRect.contains(point) {
                 useTilt.toggle()
+                UserDefaults.standard.set(useTilt, forKey: mode.storageKey + "_tilt_enabled")
                 resetFlightMotion()
                 pilotTouch = nil
                 if useTilt { beginIfNeeded() }
