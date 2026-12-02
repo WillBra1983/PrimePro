@@ -10,6 +10,13 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
+      macos_runner:
+        description: Mac do build (Intel evita a fila arm64; ambos geram o app para iPhone)
+        type: choice
+        default: macos-26-intel
+        options:
+          - macos-26-intel
+          - macos-26
       upload_testflight:
         description: Enviar IPA ao TestFlight após o build
         type: boolean
@@ -21,7 +28,8 @@ concurrency:
 
 jobs:
   release:
-    runs-on: macos-26
+    # The default arm64 pool can fail before any step starts due to capacity.
+    runs-on: ${{ inputs.macos_runner || 'macos-26-intel' }}
     timeout-minutes: 120
     env:
       NODE_OPTIONS: --max-old-space-size=4096
@@ -100,6 +108,7 @@ jobs:
 
       - name: Confirmar versão do Xcode
         run: |
+          echo "Arquitetura do Mac: $(uname -m); destino do app: iPhone arm64"
           xcodebuild -version
           xcodebuild -showsdks | grep -E 'iphoneos|iphonesimulator' || true
 
