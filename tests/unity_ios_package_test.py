@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import tempfile
+import subprocess
 import unittest
 import zipfile
 
@@ -15,6 +16,9 @@ class ExportTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
+        subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+        (self.root / ".gitattributes").write_text("*.cs text eol=lf\n", encoding="utf-8")
+        (self.root / ".gitignore").write_text(".DS_Store\n", encoding="utf-8")
         for name in package.SOURCE_DIRS:
             (self.root / "space3d" / name).mkdir(parents=True)
         self.code = self.root / "space3d/Assets/Game.cs"
@@ -59,6 +63,23 @@ class ExportTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "stale"):
             package.load_manifest(self.root)
 
+    def test_ignored_local_files_do_not_change_export(self):
+        before = package.fingerprint(self.root)
+        (self.root / "space3d/Assets/.DS_Store").write_bytes(b"local Finder metadata")
+        self.assertEqual(before, package.fingerprint(self.root))
+        package.load_manifest(self.root)
+
+    def test_changed_file_is_named_in_error(self):
+        self.code.write_text("new content")
+        with self.assertRaisesRegex(ValueError, "Assets/Game.cs"):
+            package.load_manifest(self.root)
+
+    def test_hashes_match_committed_git_blobs(self):
+        subprocess.run(["git", "add", ".gitattributes", ".gitignore", "space3d/Assets"], cwd=self.root, check=True, capture_output=True)
+        lines = subprocess.check_output(["git", "ls-files", "-s", "--", "space3d"], cwd=self.root, text=True).splitlines()
+        expected = {line.split("\t", 1)[1].removeprefix("space3d/"): line.split()[1] for line in lines}
+        self.assertEqual(expected, package.source_snapshot(self.root))
+
     def test_corrupt_part_is_rejected(self):
         part = self.root / "ios/UnityExport/package/export-0000.part"
         part.write_bytes(b"corrupted")
@@ -70,7 +91,8 @@ class ExportTests(unittest.TestCase):
         part = folder / "unsafe.part"
         with zipfile.ZipFile(part, "w") as archive:
             archive.writestr("../outside.txt", "bad")
-        manifest = {"format": 1, "source_sha256": package.fingerprint(self.root),
+        manifest = {"format": 1, "source_format": "git-clean-v1", "source_files": package.source_snapshot(self.root),
+                    "source_sha256": package.fingerprint(self.root),
                     "archive_sha256": package.digest(part),
                     "parts": [{"name": part.name, "bytes": part.stat().st_size, "sha256": package.digest(part)}]}
         (folder / "manifest.json").write_text(json.dumps(manifest))

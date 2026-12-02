@@ -34,3 +34,5 @@ O menu grava o destino solicitado e inicia o framework. `MobileAppEntry` consome
 `python tests/unity_ios_package_test.py` verifica reconstrução em várias partes, diferenças CRLF/LF entre Windows e Mac, fontes desatualizados, corrupção e caminhos inseguros. O workflow também verifica os arquivos reais antes/depois da compilação.
 
 A exportação no Windows não comprova compilação no Xcode, assinatura ou execução no iPhone. Essas etapas só são confirmadas pelo workflow e pelo aparelho. Testar as três entradas, rotação/inclinação, direção e disparo simultâneos, pausa, retorno ao app, nova abertura de outro modo, resgate e passagem para M1. Atualizar pelo TestFlight sem desinstalar para preservar os dados locais.
+
+A correspondencia dos fontes usa caminhos canonicos e objetos normalizados pelo Git (`git-clean-v1`), incluindo fontes novos antes do staging e excluindo arquivos locais ignorados. O manifesto registra os hashes por arquivo; divergencias reais listam os arquivos alterados. A integridade das partes binarias continua sendo conferida com SHA-256.

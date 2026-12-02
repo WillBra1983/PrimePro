@@ -9,12 +9,12 @@ import json
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import tempfile
 import zipfile
 
 CHUNK_SIZE = 32 * 1024 * 1024
 SOURCE_DIRS = ("Assets", "Packages", "ProjectSettings")
-TEXT_SUFFIXES = {".cs", ".meta", ".shader", ".cginc", ".txt", ".json", ".asset", ".unity", ".asmdef", ".h", ".mm", ".m", ".xml", ".md", ".mat", ".prefab", ".controller", ".compute", ".hlsl", ".glsl", ".asmref", ".rsp", ".sh", ".yaml", ".yml", ".uss", ".uxml", ".shadergraph", ".shadersubgraph"}
 
 
 def digest(path):
@@ -25,22 +25,45 @@ def digest(path):
     return h.hexdigest()
 
 
+def source_snapshot(root):
+    # Use canonical Git paths and clean filters on both Windows and macOS.
+    # Include new sources before git add, and omit files deleted before the export.
+    result = subprocess.run(
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z", "--",
+         *("space3d/" + name for name in SOURCE_DIRS)],
+        cwd=root, check=True, capture_output=True)
+    paths = sorted({p for p in result.stdout.decode("utf-8").split("\0") if p and (root / p).is_file()})
+    if not paths:
+        raise ValueError("No Unity sources found in Git working tree")
+    if any("\n" in path or path.startswith('"') for path in paths):
+        raise ValueError("Unsupported source filename")
+    result = subprocess.run(["git", "hash-object", "--stdin-paths"],
+                            input="".join(path + "\n" for path in paths),
+                            cwd=root, check=True, capture_output=True, text=True, encoding="utf-8")
+    blobs = result.stdout.splitlines()
+    if len(blobs) != len(paths):
+        raise ValueError("Incomplete Git source hash list")
+    return {path.removeprefix("space3d/"): blob for path, blob in zip(paths, blobs)}
+
+
 def fingerprint(root):
-    project = root / "space3d"
-    files = sorted((p for name in SOURCE_DIRS for p in (project / name).rglob("*") if p.is_file()),
-                   key=lambda p: p.relative_to(project).as_posix())
     h = hashlib.sha256()
-    for path in files:
-        file_hash = hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest() if path.suffix.lower() in TEXT_SUFFIXES else digest(path)
-        h.update((path.relative_to(project).as_posix() + ":" + file_hash + "\n").encode())
+    for path, blob in source_snapshot(root).items():
+        h.update((path + ":" + blob + "\n").encode("utf-8"))
     return h.hexdigest()
 
 
 def load_manifest(root):
     folder = root / "ios/UnityExport/package"
     manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
-    if manifest.get("format") != 1 or manifest.get("source_sha256") != fingerprint(root):
-        raise ValueError("Unity iOS export is missing or stale. Run scripts/compilar-e-atualizar.ps1 with Unity closed.")
+    if manifest.get("format") != 1 or manifest.get("source_format") != "git-clean-v1":
+        raise ValueError("Unity source manifest needs updating. Run scripts/compilar-e-atualizar.ps1 with Unity closed.")
+    current = source_snapshot(root)
+    expected = manifest.get("source_files", {})
+    if expected != current or manifest.get("source_sha256") != fingerprint(root):
+        differences = [path for path in sorted(set(expected) | set(current)) if expected.get(path) != current.get(path)]
+        raise ValueError("Unity iOS export is stale. Changed sources: " + ", ".join(differences[:30]) +
+                         ". Run scripts/compilar-e-atualizar.ps1 with Unity closed.")
     parts = manifest.get("parts", [])
     if not parts or len({p["name"] for p in parts}) != len(parts):
         raise ValueError("Invalid package part list")
@@ -91,7 +114,8 @@ def pack(root):
                 path.write_bytes(block)
                 parts.append({"name": name, "bytes": len(block), "sha256": digest(path)})
                 index += 1
-        manifest = {"format": 1, "unity": "6000.3.29f1", "source_sha256": fingerprint(root),
+        manifest = {"format": 1, "unity": "6000.3.29f1", "source_format": "git-clean-v1",
+                    "source_files": source_snapshot(root), "source_sha256": fingerprint(root),
                     "archive_sha256": digest(archive), "parts": parts}
         folder.mkdir(parents=True, exist_ok=True)
         for part in parts:
