@@ -42,7 +42,7 @@
     "Assets/Editor/FlightVerification.cs.meta": "0a359fccc7344c5caab00ae74ebeec1820db6984",
     "Assets/Editor/GamePreview.cs": "fb30f8b40e361a57415ac30d35b272dff09352a3",
     "Assets/Editor/GamePreview.cs.meta": "d702541c48fee1219884a118a041a2890741147d",
-    "Assets/Editor/MobileIOSBuild.cs": "7334beb8f1a656007bb2f5c3f3a60fced67ad25a",
+    "Assets/Editor/MobileIOSBuild.cs": "226c48a8d172815ee9cd6f172137099cb6d7741a",
     "Assets/Editor/MobileIOSBuild.cs.meta": "7263654fbe3ae13eb008758d3fa7fc818f38e2b2",
     "Assets/Editor/MobileLibraryBuild.cs": "e7618578540101f0340fa3e0b2b505c7f2a772ae",
     "Assets/Editor/MobileLibraryBuild.cs.meta": "7bb098da5e92bda59f9ab70cf766df35d550cc3b",
@@ -236,7 +236,7 @@
     "Assets/SectorView.cs.meta": "b0e734ee31c04b6c2d8454a9bf0ec1a8e2ad32b0",
     "Assets/SpaceCampaign.cs": "1306781963034c3165999ebc32ea6fd9bc0e1655",
     "Assets/SpaceCampaign.cs.meta": "851cccfd4134d1f184913b51d6fb3090421784ff",
-    "Assets/link.xml": "6dcdb36fbd75c575bd55f056377622f834f4df4d",
+    "Assets/link.xml": "d0daf268fd8b8af71ad5792543a05a69793465c5",
     "Assets/link.xml.meta": "d2d8800bc13767b1d2e08fe5b08671d28eadb28c",
     "Packages/manifest.json": "85384adbd5e01befe643b9c140a2ca11e470bee3",
     "Packages/packages-lock.json": "2b16b6bef933b2ec43b80976cdab262c4b95722c",
@@ -263,8 +263,8 @@
     "ProjectSettings/VFXManager.asset": "82b46d93b83edc055c75f2670ccffdcb655de64e",
     "ProjectSettings/VersionControlSettings.asset": "dca288142fc043d5a749e9058fe625505008834f"
   },
-  "source_sha256": "d1eb236f7464be5e9ba0acb66f392e536e823b0006514c34c910bb9b72499897",
-  "archive_sha256": "d47c4434db7916bc6da95064d153e9d3595c1e4d650750aefdab0b9bfe55fe02",
+  "source_sha256": "d63bd7523bf90b827ad89d72bf3512ab2e2c9d15e5e19e7f4063b6df7057329f",
+  "archive_sha256": "fe3b165ce10adfc7ed53bf635f430a955c419de25e5aae6a8412b3de5191ee50",
   "parts": [
     {
       "name": "export-0000.part",
@@ -289,12 +289,17 @@
     {
       "name": "export-0004.part",
       "bytes": 33554432,
-      "sha256": "5b94e90fc3ac166abb6e8317b3386e12d90a13a8142a12e023bcb52344a05355"
+      "sha256": "4fbcca7b2bdf618c5b4a933e3e0b2580a5ae24d47969ecf920bcf9a2b511ad6c"
     },
     {
       "name": "export-0005.part",
-      "bytes": 32820046,
-      "sha256": "870da1231e61d7fbd924c4f4cef87a43fff1983079514b641152ffa1968ae8da"
+      "bytes": 33554432,
+      "sha256": "485798140b510029ab22aad0a04eb23b5b8b88a457eb9c068d7134574315e038"
+    },
+    {
+      "name": "export-0006.part",
+      "bytes": 4209391,
+      "sha256": "617b1ee9bef7f954c95e926a941016c1f6c0581a95c606bf162db1990d4ea8a8"
     }
   ]
 }
