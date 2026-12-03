@@ -63,7 +63,7 @@ namespace PrimePro.Manhattan
             var go=new GameObject(text);go.transform.SetParent(parent,false);go.transform.localPosition=p;go.transform.localRotation=rotation*Quaternion.Euler(0,180,0);
             var tm=go.AddComponent<TextMesh>();tm.text=text;tm.fontSize=48;tm.characterSize=size;
             tm.anchor=TextAnchor.MiddleCenter;tm.alignment=TextAlignment.Center;tm.color=new Color(.92f,.9f,.78f);
-            if(districtFont==null)districtFont=Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            if(districtFont==null)districtFont=PrimePro.Space3D.GameFont.Shared;
             tm.font=districtFont;
             if(readableTextMaterial==null)
             {

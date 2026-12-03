@@ -1365,11 +1365,9 @@ public class MainActivity extends AppCompatActivity {
         card12.setLayoutParams(layoutCardMenuParams());
         menuContainer.addView(card12);
 
-        for (String title : new String[]{"Manhattan 3D", "Prólogo terrestre 3D", "Campanha espacial 3D"}) {
-            View cityCard = criarCard(title, "Campanha Unity: direção e batalhas em 3D.", false);
-            cityCard.setLayoutParams(layoutCardMenuParams());
-            menuContainer.addView(cityCard);
-        }
+        View campaignCard = criarCard("Prime War", "Uma campanha: Terra, Manhattan e espaço.", false);
+        campaignCard.setLayoutParams(layoutCardMenuParams());
+        menuContainer.addView(campaignCard);
 
         // Espaçador que empurra o rodapé para o fim
         View spacer = new View(this);
@@ -2268,6 +2266,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void abrirFuncao(String funcao) {
+        if ("Prime War".equals(funcao)) { abrirCampanhaUnity("campaign"); return; }
         if ("Manhattan 3D".equals(funcao) || "Prólogo terrestre 3D".equals(funcao) || "Campanha espacial 3D".equals(funcao)) {
             abrirCampanhaUnity("Manhattan 3D".equals(funcao) ? "city" : "Prólogo terrestre 3D".equals(funcao) ? "earth" : "space");
             return;

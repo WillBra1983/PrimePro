@@ -39,6 +39,13 @@ namespace PrimePro.Manhattan
         public static void Begin()
         {
             if(!Application.isBatchMode)throw new InvalidOperationException("Use batch mode with the interactive Editor closed.");
+            MobileIOSBuild.ValidateRuntimeAssets();
+            Require(GameScreen.ClampSafeArea(Rect.zero,1600,740)==new Rect(0,0,1600,740),"Empty iOS safe area must use screen bounds");
+            Require(GameScreen.ClampSafeArea(new Rect(0,59,390,760),1600,740)==new Rect(0,0,1600,740),"Stale portrait safe area must not hide landscape UI");
+            var notch=new Rect(59,21,1482,719);
+            Require(GameScreen.ClampSafeArea(notch,1600,740)==notch,"Valid notch insets must be preserved");
+            Require(GameScreen.ClampSafeArea(new Rect(-10,-10,1620,760),1600,740)==new Rect(0,0,1600,740),"Safe area must stay inside screen");
+            Require(GameScreen.ClampSafeArea(new Rect(float.NaN,0,100,100),1600,740)==new Rect(0,0,1600,740),"Invalid safe area must use screen bounds");
             Directory.CreateDirectory(Output);
             string cancellation=Path.Combine(Output,"cancel.request");if(File.Exists(cancellation))File.Delete(cancellation);
             File.WriteAllText(Path.Combine(Output,"events.txt"),"Starting campaign verification\n");
@@ -79,7 +86,22 @@ namespace PrimePro.Manhattan
                     if(space==null)return;
                     Require((int)Field(space,"stage")==0,"Handoff did not select M1");
                     var camera=(Camera)Field(space,"cockpit");if(camera==null||!camera.enabled)return;
-                    SaveFrame(camera,"05-M1.png");Log("PASS: rescue loaded SectorEntry and opened mission index 0 (M1)");Finish(0,"PASS: movement, braking, real combat, park driveway, boarding, ascent, M1 transition");return;
+                    Require((bool)Field(space,"started"),"M1 initialization did not complete");
+                    Require(GameFont.Shared!=null&&GameFont.Shared.material!=null,"Embedded game font is unavailable");
+                    SaveFrame(camera,"05-M1.png");Log("PASS: rescue loaded SectorEntry and opened mission index 0 (M1)");
+                    MobileAppEntry.RequestCampaign();SetStage(6);return;
+                }
+                if(stage==6)
+                {
+                    var entry=CampaignEntry.Instance;
+                    if(entry!=null&&(bool)Field(entry,"front"))
+                    {
+                        Require(((Camera)Field(entry,"frontCamera")).enabled,"Unified campaign menu has no enabled camera");
+                        Log("PASS: single mobile campaign entry returns to central; embedded font loaded");
+                        Finish(0,"PASS: movement, braking, real combat, rescue, M1 initialization, embedded font and unified campaign menu");return;
+                    }
+                    if(elapsed>10)throw new Exception("Unified campaign entry did not reach central menu");
+                    return;
                 }
                 var game=UnityEngine.Object.FindFirstObjectByType<ManhattanDrive>();if(game==null||game.Car==null)return;
                 var run=(GroundMission)Field(game,"ground");

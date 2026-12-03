@@ -135,11 +135,11 @@ namespace PrimePro.Manhattan
             if(Car.position.y< -5) ResetCar();
         }
         float SteeringGravity => Screen.orientation==ScreenOrientation.LandscapeRight?-Input.acceleration.y:Screen.orientation==ScreenOrientation.Portrait?Input.acceleration.x:Input.acceleration.y;
-        float Bottom => Screen.height-Screen.safeArea.yMin-82;
-        Rect Left => new Rect(Screen.safeArea.xMin+16,Bottom,64,64);
-        Rect Right => new Rect(Screen.safeArea.xMin+88,Bottom,64,64);
-        Rect Gas => new Rect(Screen.safeArea.xMax-84,Bottom,68,64);
-        Rect Brake => new Rect(Screen.safeArea.xMax-160,Bottom,68,64);
+        float Bottom => Screen.height-PrimePro.Space3D.GameScreen.SafeArea.yMin-82;
+        Rect Left => new Rect(PrimePro.Space3D.GameScreen.SafeArea.xMin+16,Bottom,64,64);
+        Rect Right => new Rect(PrimePro.Space3D.GameScreen.SafeArea.xMin+88,Bottom,64,64);
+        Rect Gas => new Rect(PrimePro.Space3D.GameScreen.SafeArea.xMax-84,Bottom,68,64);
+        Rect Brake => new Rect(PrimePro.Space3D.GameScreen.SafeArea.xMax-160,Bottom,68,64);
         void ReadPointer(Vector2 p)
         {
             if(!showDrivingControls)return;
@@ -172,7 +172,9 @@ namespace PrimePro.Manhattan
             GUI.matrix=Matrix4x4.identity;GUI.enabled=true;GUI.color=Color.white;
             try
             {
+            PrimePro.Space3D.GameFont.ApplyGUI();
             CaptureGuiPointer();
+            PrimePro.Space3D.MobileAppEntry.MarkReady("Manhattan");
             if(DrawGroundModal())return;
             if(GroundCinematic) {DrawGroundHud();return;}
             DrawCleanDrivingHud();

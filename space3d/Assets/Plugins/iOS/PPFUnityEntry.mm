@@ -13,3 +13,14 @@ extern "C" const char *PPFUnityTakeEntry(void)
     }
     return value;
 }
+
+extern "C" void PPFUnityReport(const char *kind,const char *message)
+{
+    NSString *type=kind?[NSString stringWithUTF8String:kind]:@"stage";
+    NSString *detail=message?[NSString stringWithUTF8String:message]:@"";
+    NSLog(@"[PrimePro Unity %@] %@",type,detail);
+    NSDictionary *event=@{@"kind":type?:@"stage",@"message":detail?:@""};
+    dispatch_async(dispatch_get_main_queue(),^{
+        [[NSNotificationCenter defaultCenter] postNotificationName:@"PPFUnityRuntimeEvent" object:nil userInfo:event];
+    });
+}

@@ -135,7 +135,7 @@ namespace PrimePro.Space3D
                     if (!calibrated) { neutral = attitude; calibrated = true; }
                     command = new Vector2(FlightMath.Axis(Mathf.DeltaAngle(neutral.x,attitude.x)), FlightMath.Axis(Mathf.DeltaAngle(neutral.y,attitude.y)));
                 }
-                Rect safe=Screen.safeArea;
+                Rect safe=PrimePro.Space3D.GameScreen.SafeArea;
                 float unit=Mathf.Min(safe.width/960f,safe.height/540f);
                 float left=safe.xMin+(safe.width-960*unit)*.5f;
                 float top=Screen.height-safe.yMax+(safe.height-540*unit)*.5f;

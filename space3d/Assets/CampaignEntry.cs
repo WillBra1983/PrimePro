@@ -96,7 +96,8 @@ namespace PrimePro.Space3D
         void OnGUI()
         {
             if (!front) return;
-            Rect safe = Screen.safeArea;
+            PrimePro.Space3D.GameFont.ApplyGUI();
+            Rect safe = PrimePro.Space3D.GameScreen.SafeArea;
             float unit = Mathf.Min(safe.width / 900f, safe.height / 540f);
             var original = GUI.matrix;
             try
@@ -129,6 +130,7 @@ namespace PrimePro.Space3D
                 GUI.Label(new Rect(30, 474, 820, 45), loadNotice ?? "Primos não são senhas secretas. A ameaça envolve chaves roubadas, sistemas comprometidos e o controle das comunicações.", small);
             }
             finally { GUI.matrix = original; }
+            MobileAppEntry.MarkReady("Central da campanha");
         }
         void OnApplicationPause(bool inactive) { if (inactive && progress != null) Save(); }
         void OnDestroy() { if (Instance == this) Instance = null; }

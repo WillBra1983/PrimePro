@@ -12,7 +12,7 @@ namespace PrimePro.Space3D
             var node=Group("Instrumento • "+content,parent);node.localPosition=position;
             var text=node.gameObject.AddComponent<TextMesh>();text.text=content;text.fontSize=64;text.characterSize=size*.22f;
             text.anchor=TextAnchor.MiddleCenter;text.alignment=TextAlignment.Center;text.color=color;
-            var font=Resources.GetBuiltinResource<Font>(Application.unityVersion.StartsWith("2021.")?"Arial.ttf":"LegacyRuntime.ttf");
+            var font=GameFont.Shared;
             text.font=font;text.GetComponent<Renderer>().sharedMaterial=font.material;
             return text;
         }

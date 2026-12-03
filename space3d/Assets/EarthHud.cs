@@ -22,8 +22,10 @@ namespace PrimePro.Space3D
         void OnGUI()
         {
             if(run==null||view==null) return;
+            PrimePro.Space3D.GameFont.ApplyGUI();
             if(large==null) SetupEarthHud();
-            Rect safe=Screen.safeArea;float unit=Mathf.Min(safe.width/960f,safe.height/540f);
+            MobileAppEntry.MarkReady("Prólogo terrestre");
+            Rect safe=PrimePro.Space3D.GameScreen.SafeArea;float unit=Mathf.Min(safe.width/960f,safe.height/540f);
             float offsetX=safe.xMin+(safe.width-960*unit)*.5f,offsetY=Screen.height-safe.yMax+(safe.height-540*unit)*.5f;
             var old=GUI.matrix;
             try

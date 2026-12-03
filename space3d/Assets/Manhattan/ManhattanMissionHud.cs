@@ -4,8 +4,8 @@ namespace PrimePro.Manhattan
 {
     public sealed partial class ManhattanDrive
     {
-        Rect GroundFireRect => new Rect(Screen.safeArea.xMax-160,Bottom-60,68,50);
-        Rect GroundPulseRect => new Rect(Screen.safeArea.xMax-84,Bottom-60,68,50);
+        Rect GroundFireRect => new Rect(PrimePro.Space3D.GameScreen.SafeArea.xMax-160,Bottom-60,68,50);
+        Rect GroundPulseRect => new Rect(PrimePro.Space3D.GameScreen.SafeArea.xMax-84,Bottom-60,68,50);
         void MissionFill(Rect rect,Color color)
         {Color before=GUI.color;GUI.color=color;GUI.DrawTexture(rect,Texture2D.whiteTexture);GUI.color=before;}
         bool DrawGroundModal()
@@ -14,7 +14,7 @@ namespace PrimePro.Manhattan
             if(paused&&!GroundCinematic&&ground.Phase!=GroundPhase.Briefing&&ground.Phase!=GroundPhase.Defeat)return DrawGroundPause();
             bool modal=ground.Phase==GroundPhase.Briefing||ground.Phase==GroundPhase.Defeat||ground.Phase==GroundPhase.SpaceReady;
             if(!modal)return false;
-            Rect safe=Screen.safeArea;float w=Mathf.Min(640,safe.width-32),h=Mathf.Min(348,safe.height-24);
+            Rect safe=PrimePro.Space3D.GameScreen.SafeArea;float w=Mathf.Min(640,safe.width-32),h=Mathf.Min(348,safe.height-24);
             var rect=new Rect(safe.center.x-w/2,Screen.height-safe.center.y-h/2,w,h);
             MissionFill(new Rect(0,0,Screen.width,Screen.height),new Color(.015f,.025f,.04f,.72f));GUI.Box(rect,"");
             var title=new GUIStyle(GUI.skin.label) {fontSize=22,fontStyle=FontStyle.Bold,wordWrap=true};

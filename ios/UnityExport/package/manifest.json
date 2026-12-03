@@ -1,49 +1,15 @@
 {
   "format": 1,
   "unity": "6000.3.29f1",
-  "source_sha256": "01e779a823bc8b31b17e44f28fc66020c27a358b4f7fac443504d4502e66dc0f",
-  "archive_sha256": "65013c999e96638a052afd2baa8d9745fba234c0062b6f113a599213ddc2da40",
-  "parts": [
-    {
-      "name": "export-0000.part",
-      "bytes": 33554432,
-      "sha256": "543956910bde76f30d6c073981832042ff15caeb64fe3ce3ffd368ef5feb9ceb"
-    },
-    {
-      "name": "export-0001.part",
-      "bytes": 33554432,
-      "sha256": "912ec4821ed3d16abb5b4e2ae29e2b3cd5dc866c730f5ed28cbfec69b36b87b2"
-    },
-    {
-      "name": "export-0002.part",
-      "bytes": 33554432,
-      "sha256": "e9038d7e8d47fc86e023da4ec1f866f662bc2e06826a6907f055c4e8102c0c69"
-    },
-    {
-      "name": "export-0003.part",
-      "bytes": 33554432,
-      "sha256": "2d1832c3f073a805fd478fc911e66f06d19d1c12ebef886ea80d61db83c9f8c6"
-    },
-    {
-      "name": "export-0004.part",
-      "bytes": 33554432,
-      "sha256": "40941f3084e87ef1ba9c5cdbaeea4126e42c70b9e4ae8e9a99a034dccdbecdaf"
-    },
-    {
-      "name": "export-0005.part",
-      "bytes": 31873644,
-      "sha256": "55bc1bd791fb978aea98362e74b15a55106f8bdf8b2343ee3fc821955f51813f"
-    }
-  ],
   "source_format": "git-clean-v1",
   "source_files": {
-    "Assets/CampaignEntry.cs": "899a1c245f01a799acd71845bbd4e2ccc5d4d2af",
+    "Assets/CampaignEntry.cs": "5fc7914a54cdf5eae73eeca3b654a75678000556",
     "Assets/CampaignEntry.cs.meta": "c9e8be922c846053d59995918632fa9b0290d3ac",
     "Assets/CampaignStory.cs": "1e28eb6bf88e5b3adecc4b5074f207826fe79a55",
     "Assets/CampaignStory.cs.meta": "7c18c4c5c86dba291a7d0f650f6878895369fe6d",
     "Assets/EarthCampaign.cs": "c033fb4ebb345330b99f6ffb8db40fd1a37e2a46",
     "Assets/EarthCampaign.cs.meta": "910bb88314a306d497b0aa38c5d09a75a0dccd22",
-    "Assets/EarthCarInterior.cs": "1847d506123361ec9093ac78e0af6985faf3a5dc",
+    "Assets/EarthCarInterior.cs": "e5f62ec145b57491db29ddfa70d285000291c391",
     "Assets/EarthCarInterior.cs.meta": "bb19fffb9504aca4377a7c686f74a0bd62425f98",
     "Assets/EarthCity.cs": "bbed93fcde8e0a021942a8cee444ed0596b3fdcb",
     "Assets/EarthCity.cs.meta": "0a7d4d0ffcb35e2d1eb2185d7c5774808456a779",
@@ -51,13 +17,13 @@
     "Assets/EarthDriving.cs.meta": "da1332f5b9d3693cdd4bb7cfa9fa5fd8e304af12",
     "Assets/EarthEnvironment.cs": "43a8b7731f8516f01411b5da68806951c72f103c",
     "Assets/EarthEnvironment.cs.meta": "f7d0ee0e42658fd8cc969d8114bb40fce5adea69",
-    "Assets/EarthHud.cs": "fcac4daf4978c911a2046b65fc1aef1c157dbad5",
+    "Assets/EarthHud.cs": "a75a5fc043cb575209ac8f6881dd9d9dfbcc3c42",
     "Assets/EarthHud.cs.meta": "a94beeb3f3b519e3934fa81358ea921beb91b762",
-    "Assets/EarthOperations.cs": "a3e241bdb32452be7d99198d362a98fa329349d3",
+    "Assets/EarthOperations.cs": "1afd281ad40e039298f988538e0794c719fe230a",
     "Assets/EarthOperations.cs.meta": "ded09355b30bb58fa9ba36a2e34da05886020c96",
     "Assets/EarthRadio.cs": "4753f571d9784a371e275ec3536471bd27aa7345",
     "Assets/EarthRadio.cs.meta": "09f556285e703b6daa8b7bf02ccd12fe1ca6ef73",
-    "Assets/EarthRoadConflict.cs": "8d5a96bafabd074f4bc15d35c19c61e4c145d61d",
+    "Assets/EarthRoadConflict.cs": "ebf5bb6cd1ff10f653b90bd6e77bd5378161dff0",
     "Assets/EarthRoadConflict.cs.meta": "91afc9d58f9c08fdef4ef33e866fb3bb9cdeb939",
     "Assets/EarthStory.cs": "dc52b127d22a634b6892ac3e451e003f3400815e",
     "Assets/EarthStory.cs.meta": "f535e1b2c8992471edf2c76007145d836f3af850",
@@ -76,7 +42,7 @@
     "Assets/Editor/FlightVerification.cs.meta": "0a359fccc7344c5caab00ae74ebeec1820db6984",
     "Assets/Editor/GamePreview.cs": "fb30f8b40e361a57415ac30d35b272dff09352a3",
     "Assets/Editor/GamePreview.cs.meta": "d702541c48fee1219884a118a041a2890741147d",
-    "Assets/Editor/MobileIOSBuild.cs": "7f2d261e9e4fc9d7ee2691090ffde4e1c9f83564",
+    "Assets/Editor/MobileIOSBuild.cs": "7334beb8f1a656007bb2f5c3f3a60fced67ad25a",
     "Assets/Editor/MobileIOSBuild.cs.meta": "7263654fbe3ae13eb008758d3fa7fc818f38e2b2",
     "Assets/Editor/MobileLibraryBuild.cs": "e7618578540101f0340fa3e0b2b505c7f2a772ae",
     "Assets/Editor/MobileLibraryBuild.cs.meta": "7bb098da5e92bda59f9ab70cf766df35d550cc3b",
@@ -92,6 +58,10 @@
     "Assets/FlightDynamics.cs.meta": "0f805148861063f77b5d0d37c2b0ee040f8bc4c3",
     "Assets/FlightMath.cs": "c7ff31fe2f892169936095a836fab927423f5092",
     "Assets/FlightMath.cs.meta": "7d4c20e1e83411bc60b0a752b549bae6ca74bce9",
+    "Assets/GameFont.cs": "b880aa8e9396e10dd9e2131fa30dda2b24b83084",
+    "Assets/GameFont.cs.meta": "a098c2a8652bd3a62fb08814018a1a6ad6041b16",
+    "Assets/GameScreen.cs": "e2f0882b9676cbd47b97c92d5211c66c970096a8",
+    "Assets/GameScreen.cs.meta": "3cfce8208b6fa8c97fe0cf0d6434b6bcf0b716ea",
     "Assets/Manhattan.meta": "3b2a243e027c1a27848f69ddae8cf2f6f604e4d1",
     "Assets/Manhattan/CityCampaignTravel.cs": "0837449f2a49586cae1e09313431f4a83fdd2085",
     "Assets/Manhattan/CityCampaignTravel.cs.meta": "65c319fe89847ccf06c6f96db0b8f4f8705bf79e",
@@ -102,7 +72,7 @@
     "Assets/Manhattan/Editor.meta": "c1b7af3b5ee702fb32682522617e849a23d0d8a0",
     "Assets/Manhattan/Editor/ManhattanBuild.cs": "9a5640371a13fdf2c97148b82b21d9b8adb1ac63",
     "Assets/Manhattan/Editor/ManhattanBuild.cs.meta": "348f2df1abaa5195e492320f4d80dcdf6980cbc7",
-    "Assets/Manhattan/Editor/ManhattanCampaignVerification.cs": "e17e3be7ea445e8601c5a7e01b3ddccc326934f7",
+    "Assets/Manhattan/Editor/ManhattanCampaignVerification.cs": "89914bb497bc10a40a5d478f8dd75747ee83d7da",
     "Assets/Manhattan/Editor/ManhattanCampaignVerification.cs.meta": "d7eb57e94d617ded14fd0c24922701623eb38187",
     "Assets/Manhattan/GroundMission.cs": "5b89082e549cab520a20e37b229d8424ddb3992c",
     "Assets/Manhattan/GroundMission.cs.meta": "abef4559b81adf8184b4a917d8257f1f61d129f0",
@@ -114,7 +84,7 @@
     "Assets/Manhattan/ManhattanButtons.cs.meta": "1348392a029c87c8f96a05dcd87f04da20f06227",
     "Assets/Manhattan/ManhattanCityLife.cs": "94b8798c61d5a21f6230cd971d5111cc8c9c8470",
     "Assets/Manhattan/ManhattanCityLife.cs.meta": "cb57fe0d09e53f3c2158a4411f189fafc08117ff",
-    "Assets/Manhattan/ManhattanCleanHud.cs": "ca5c21a9eb589e2402e05bf8b8233e13ddaed382",
+    "Assets/Manhattan/ManhattanCleanHud.cs": "a97f40e3d572d92d2a5a31c333695f4fcb291594",
     "Assets/Manhattan/ManhattanCleanHud.cs.meta": "dd524e70e34335050bd640f4d317563baa9af642",
     "Assets/Manhattan/ManhattanCoachwork.cs": "0aea16b5248061d7066b1087cbccaf8ba11c61c4",
     "Assets/Manhattan/ManhattanCoachwork.cs.meta": "cec1f722c76bfce8e478788c66cbef519493d69d",
@@ -122,15 +92,15 @@
     "Assets/Manhattan/ManhattanCockpit.cs.meta": "e43c3b3e54bb745fcaae19e3c351c8880b572b65",
     "Assets/Manhattan/ManhattanCombat.cs": "73375e5d049e45876a321af66b358e82270faef5",
     "Assets/Manhattan/ManhattanCombat.cs.meta": "bed12ee38544622f89d68b6544b99c29594368f8",
-    "Assets/Manhattan/ManhattanDistrict.cs": "39707b7a0c3dc04cb25873035c8884a7dce21ca3",
+    "Assets/Manhattan/ManhattanDistrict.cs": "fe689b4b6180b3a6fa20415becdbd5b620411623",
     "Assets/Manhattan/ManhattanDistrict.cs.meta": "be383adff22c09842910a4ca209ea61af0241269",
-    "Assets/Manhattan/ManhattanDrive.cs": "eda7653dfd2bf8b7f3f6edea538262c7b612687f",
+    "Assets/Manhattan/ManhattanDrive.cs": "fcd6aac9783a61a0a3f38c4ac1623619b691a9a9",
     "Assets/Manhattan/ManhattanDrive.cs.meta": "b03374c353cc809b3171d256f121db5abe260214",
     "Assets/Manhattan/ManhattanDrive.unity": "dff152a4d1d1d6ecde8da083e8b069e5e2ef3a2a",
     "Assets/Manhattan/ManhattanDrive.unity.meta": "5a379850e6c4bd7c98cadbf98c4f59fa9abcfa29",
     "Assets/Manhattan/ManhattanFinalDistrict.cs": "9d04d4c8113e07acfb2e2e276516041f6a40485e",
     "Assets/Manhattan/ManhattanFinalDistrict.cs.meta": "053cf179c02e05fe0a860cd37b6b07f6c7235810",
-    "Assets/Manhattan/ManhattanMissionHud.cs": "b3942e4394a358d2438b1a10e75d2e3bb959fef2",
+    "Assets/Manhattan/ManhattanMissionHud.cs": "dba742c23233e8fe13f09e0ce5caf58ccfd55f1a",
     "Assets/Manhattan/ManhattanMissionHud.cs.meta": "9ae18dce82b1bcb3a577e9dd0e27fd362579ff71",
     "Assets/Manhattan/ManhattanRescue.cs": "61b2f0b432f6921066b416b2534803ba069c0f4e",
     "Assets/Manhattan/ManhattanRescue.cs.meta": "ad12833f3de3d0a4ba2e51ccfbc69385fd09bff1",
@@ -138,7 +108,7 @@
     "Assets/Manhattan/ManhattanRoute.cs.meta": "0e31de50b045f5cb055100c50f0b5a092e9ab927",
     "Assets/Manhattan/ManhattanVehicleReflections.cs": "fc24a576e4200469f6d4c1d7c960de0e66c4b7e7",
     "Assets/Manhattan/ManhattanVehicleReflections.cs.meta": "9e2a5183b2564188c3f5fdd26184f9d1b642d46f",
-    "Assets/Manhattan/ManhattanVehicleSystems.cs": "2336fd1a4c22fdb33132956a8f35f6916b93d258",
+    "Assets/Manhattan/ManhattanVehicleSystems.cs": "390981da4253ffb899d4e315834c8d2c9049faa4",
     "Assets/Manhattan/ManhattanVehicleSystems.cs.meta": "b835f836cc7c9192ed4b5966004d8ac5932bbee4",
     "Assets/Manhattan/ManhattanVehicles.cs": "ca5e0914d7a6ff7013b7ee7f4fe257e81fd8871c",
     "Assets/Manhattan/ManhattanVehicles.cs.meta": "c0f474cd3508aca0a2807b00e348920a9926b81b",
@@ -148,11 +118,11 @@
     "Assets/Manhattan/ManhattanWeaponPresentation.cs.meta": "7d42242256ea22ea871587dcba6124313a17891c",
     "Assets/Manhattan/README.md": "16624679c97faab576613304cb7111bb898a323e",
     "Assets/Manhattan/README.md.meta": "f705f96a4308204b16f203726e9ad1d03acd3cd7",
-    "Assets/MobileAppEntry.cs": "1d434a535e37cfd2330e305dcb7c5ba951457172",
+    "Assets/MobileAppEntry.cs": "13a24442e8efb68995a021507fcb2cf07cfe33b2",
     "Assets/MobileAppEntry.cs.meta": "745c350ab88059ebab522e273c8d3265d07ee9cf",
     "Assets/Plugins.meta": "d81690520e3f825d40c47ace7ce65e987186c015",
     "Assets/Plugins/iOS.meta": "a1e9a8ed7b5f11973a795a737598371747669307",
-    "Assets/Plugins/iOS/PPFUnityEntry.mm": "35671a57048a833e309318dda6c75236b9ebda2e",
+    "Assets/Plugins/iOS/PPFUnityEntry.mm": "86e50226b31b390df08ce2e6bba84398e557beae",
     "Assets/Plugins/iOS/PPFUnityEntry.mm.meta": "56749175df8379c4230599a8ff7511e9a1a68a7d",
     "Assets/Resources.meta": "acfed3054a04e2215d2bfb7627457d7b90c6ccd6",
     "Assets/Resources/Astro.meta": "1e1214fdb3036dc0cbfe763b45f01c2834e973a0",
@@ -194,6 +164,13 @@
     "Assets/Resources/DeepSky.shader.meta": "bf8f9345424add5da0fcc8159913572325827ea5",
     "Assets/Resources/FlightDust.shader": "e635772d9be9283f8a4815f927da0b675ebc9336",
     "Assets/Resources/FlightDust.shader.meta": "e026da544200698a33d49b175b5cbb55e690ee65",
+    "Assets/Resources/Fonts.meta": "317fc9b1cd013a9684f0624b2f36f94701225d7b",
+    "Assets/Resources/Fonts/Inter-LICENSE.txt": "9b2ca37b3ffc77391d8b2ebef4a974ef32bf46ea",
+    "Assets/Resources/Fonts/Inter-LICENSE.txt.meta": "c4974818df1c0dba519b5e813de6a37cea89a371",
+    "Assets/Resources/Fonts/Inter-Regular.ttf": "f4e541b923068fa6d9f1d703977c938d55849c3d",
+    "Assets/Resources/Fonts/Inter-Regular.ttf.meta": "6945d0566feca26893ed3f5b1226f44a186747ee",
+    "Assets/Resources/Fonts/README.md": "9870f9a2f1b2e5374d3b838300af895f46452299",
+    "Assets/Resources/Fonts/README.md.meta": "9f8a232e48f6f65d3f1f404949f40c66d52350cc",
     "Assets/Resources/ManhattanLit.shader": "0f3bef21c1d95401beb55d2a6e72f48c37ae770c",
     "Assets/Resources/ManhattanLit.shader.meta": "98509a4cbeb2b017e2548235e27e6a21faceeebc",
     "Assets/Resources/ManhattanMirror.shader": "18213fa90bfb42f9ec299e30bd744477352b2636",
@@ -237,13 +214,13 @@
     "Assets/SectorCombat.cs.meta": "b1beebdd0a6aeaf308ff80241f882b19eae240e7",
     "Assets/SectorCommander.cs": "90fdcb29fd638f50bcdb8a604b013e9b38bdd935",
     "Assets/SectorCommander.cs.meta": "06671ecce6c4998f5fe1a289adb87add5ab04bf5",
-    "Assets/SectorConsole.cs": "185abfd35183fb59880f263f15ae00dbdfd78ce6",
+    "Assets/SectorConsole.cs": "2e3ea83599f9ddf9fecb4c1c0095af2c14e0d9ba",
     "Assets/SectorConsole.cs.meta": "c1a618b6903df8a20272199feaad1431af933c90",
     "Assets/SectorEntry.unity": "dff152a4d1d1d6ecde8da083e8b069e5e2ef3a2a",
     "Assets/SectorEntry.unity.meta": "f8eccd45c8299707ef5f6696da2a9ed820779527",
     "Assets/SectorFlight.cs": "c969e0f664ff50fd394e1c1cf11688cb221a79ac",
     "Assets/SectorFlight.cs.meta": "352e660efe80003919573ab7100497931eb9fb46",
-    "Assets/SectorHud.cs": "c679c223da4c3c4e315223c4287691ed01c53a78",
+    "Assets/SectorHud.cs": "afff7a235c6f3cbe3d50b4067da63599afbfa57a",
     "Assets/SectorHud.cs.meta": "a9ad06b38ba504c9ec655e70ebb5c0338a8ae257",
     "Assets/SectorMission.cs": "8d0fd0bc41b8a07bbf9c2ed3d76fbd9996c4ad28",
     "Assets/SectorMission.cs.meta": "3d2c819f17fada19af7b5730430bb8499ccbda3e",
@@ -259,6 +236,8 @@
     "Assets/SectorView.cs.meta": "b0e734ee31c04b6c2d8454a9bf0ec1a8e2ad32b0",
     "Assets/SpaceCampaign.cs": "1306781963034c3165999ebc32ea6fd9bc0e1655",
     "Assets/SpaceCampaign.cs.meta": "851cccfd4134d1f184913b51d6fb3090421784ff",
+    "Assets/link.xml": "6dcdb36fbd75c575bd55f056377622f834f4df4d",
+    "Assets/link.xml.meta": "d2d8800bc13767b1d2e08fe5b08671d28eadb28c",
     "Packages/manifest.json": "85384adbd5e01befe643b9c140a2ca11e470bee3",
     "Packages/packages-lock.json": "2b16b6bef933b2ec43b80976cdab262c4b95722c",
     "ProjectSettings/AudioManager.asset": "df1e8090a2e78c7b20cd5f10777df77422c780b9",
@@ -283,5 +262,39 @@
     "ProjectSettings/UnityConnectSettings.asset": "a88bee0f153ae30ff0dff032a1bea11f363ce4b0",
     "ProjectSettings/VFXManager.asset": "82b46d93b83edc055c75f2670ccffdcb655de64e",
     "ProjectSettings/VersionControlSettings.asset": "dca288142fc043d5a749e9058fe625505008834f"
-  }
+  },
+  "source_sha256": "d1eb236f7464be5e9ba0acb66f392e536e823b0006514c34c910bb9b72499897",
+  "archive_sha256": "d47c4434db7916bc6da95064d153e9d3595c1e4d650750aefdab0b9bfe55fe02",
+  "parts": [
+    {
+      "name": "export-0000.part",
+      "bytes": 33554432,
+      "sha256": "543956910bde76f30d6c073981832042ff15caeb64fe3ce3ffd368ef5feb9ceb"
+    },
+    {
+      "name": "export-0001.part",
+      "bytes": 33554432,
+      "sha256": "912ec4821ed3d16abb5b4e2ae29e2b3cd5dc866c730f5ed28cbfec69b36b87b2"
+    },
+    {
+      "name": "export-0002.part",
+      "bytes": 33554432,
+      "sha256": "e9038d7e8d47fc86e023da4ec1f866f662bc2e06826a6907f055c4e8102c0c69"
+    },
+    {
+      "name": "export-0003.part",
+      "bytes": 33554432,
+      "sha256": "2d1832c3f073a805fd478fc911e66f06d19d1c12ebef886ea80d61db83c9f8c6"
+    },
+    {
+      "name": "export-0004.part",
+      "bytes": 33554432,
+      "sha256": "5b94e90fc3ac166abb6e8317b3386e12d90a13a8142a12e023bcb52344a05355"
+    },
+    {
+      "name": "export-0005.part",
+      "bytes": 32820046,
+      "sha256": "870da1231e61d7fbd924c4f4cef87a43fff1983079514b641152ffa1968ae8da"
+    }
+  ]
 }

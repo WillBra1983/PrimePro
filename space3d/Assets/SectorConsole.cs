@@ -40,8 +40,7 @@ namespace PrimePro.Space3D
             safetyRed = Paint(.48f, .13f, .075f, .47f);
             safetyRed.SetFloat("_Metal", .38f);
             darkGlass = Paint(.023f, .080f, .088f, .84f);
-            string fontName = Application.unityVersion.StartsWith("2021.") ? "Arial.ttf" : "LegacyRuntime.ttf";
-            consoleFont = Resources.GetBuiltinResource<Font>(fontName);
+            consoleFont = GameFont.Shared;
         }
 
         void BuildConsole(Transform view)
@@ -170,7 +169,7 @@ namespace PrimePro.Space3D
             if (cockpit == null || consoleFrame == null) return;
             Rect safe = cockpit.targetTexture != null
                 ? new Rect(0, 0, cockpit.targetTexture.width, cockpit.targetTexture.height)
-                : Screen.safeArea;
+                : PrimePro.Space3D.GameScreen.SafeArea;
             if (safe.width < 1 || safe.height < 1 || (safe == consoleSafe && Mathf.Approximately(consoleAspect, cockpit.aspect))) return;
             consoleSafe = safe;
             consoleAspect = cockpit.aspect;

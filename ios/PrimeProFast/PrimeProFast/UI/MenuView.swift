@@ -36,19 +36,17 @@ struct MenuView: View {
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 12) {
-                ForEach([("Manhattan 3D", "city"), ("Prólogo terrestre 3D", "earth"), ("Campanha espacial 3D", "space")], id: \.1) { game in
-                    Button { openUnity(game.1) } label: {
-                        HStack {
-                            Text(game.1 == "space" ? "🚀" : "🚗").font(.largeTitle)
-                            VStack(alignment: .leading) {
-                                Text(game.0).font(.headline)
-                                Text("Campanha Unity · direção e combate 3D").font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                        }.padding(12).frame(maxWidth: .infinity)
-                    }.buttonStyle(.plain)
-                        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 8))
-                }
+                Button { openUnity("campaign") } label: {
+                    HStack(spacing: 12) {
+                        Text("🎮").font(.largeTitle)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Prime War").font(.headline)
+                            Text("Uma campanha: Terra, Manhattan e espaço").font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                    }.padding(12).frame(maxWidth: .infinity)
+                }.buttonStyle(.plain)
+                    .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 8))
                 ForEach(cards) { card in
                     HStack(spacing: 4) {
                         Group {

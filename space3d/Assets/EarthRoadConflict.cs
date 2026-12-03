@@ -19,7 +19,7 @@ namespace PrimePro.Space3D
         static Rect BrakePedal => new Rect(650,420,130,86);
         Vector2 ScreenOnCanvas(Vector2 screen)
         {
-            Rect safe=Screen.safeArea;float unit=Mathf.Min(safe.width/960,safe.height/540);
+            Rect safe=PrimePro.Space3D.GameScreen.SafeArea;float unit=Mathf.Min(safe.width/960,safe.height/540);
             float x=safe.xMin+(safe.width-960*unit)*.5f,y=Screen.height-safe.yMax+(safe.height-540*unit)*.5f;
             return new Vector2((screen.x-x)/unit,(Screen.height-screen.y-y)/unit);
         }

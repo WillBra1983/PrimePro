@@ -1,6 +1,6 @@
 # Campanha Unity no mesmo app do TestFlight
 
-O app iOS incorpora `UnityFramework.framework` e os dados exportados de `space3d/`. O menu oferece Manhattan 3D, Prólogo terrestre 3D e Campanha espacial 3D. Os jogos clássicos continuam independentes.
+O app iOS incorpora `UnityFramework.framework` e os dados exportados de `space3d/`. O app oferece uma única entrada Prime War. A central interna do jogo reúne o prólogo terrestre, Manhattan e as fases espaciais como uma campanha. Os jogos clássicos continuam independentes.
 
 ## Windows → GitHub → TestFlight
 
@@ -36,3 +36,9 @@ O menu grava o destino solicitado e inicia o framework. `MobileAppEntry` consome
 A exportação no Windows não comprova compilação no Xcode, assinatura ou execução no iPhone. Essas etapas só são confirmadas pelo workflow e pelo aparelho. Testar as três entradas, rotação/inclinação, direção e disparo simultâneos, pausa, retorno ao app, nova abertura de outro modo, resgate e passagem para M1. Atualizar pelo TestFlight sem desinstalar para preservar os dados locais.
 
 A correspondencia dos fontes usa caminhos canonicos e objetos normalizados pelo Git (`git-clean-v1`), incluindo fontes novos antes do staging e excluindo arquivos locais ignorados. O manifesto registra os hashes por arquivo; divergencias reais listam os arquivos alterados. A integridade das partes binarias continua sendo conferida com SHA-256.
+
+## Inicializacao no aparelho
+
+A ponte nativa mostra carregamento ate receber a confirmacao da interface Unity. A retomada da janela chama explicitamente pause(false). Erros gerenciados sao encaminhados a uma tela nativa com Copiar diagnostico, em vez de permanecer uma tela preta sem informacao. Um limite de 60 segundos mostra a ultima etapa recebida se a interface nao responder.
+
+As fontes Inter e sua licenca acompanham o player em Resources/Fonts; os paineis criados em runtime nao dependem mais da fonte do Editor. As rotinas de interface usam GameScreen.SafeArea, com alternativa para a tela inteira quando o UIKit ainda retornar area vazia/invalida ou da orientacao anterior. O link.xml preserva os callbacks e modulos de interface usados por mundos criados em codigo.

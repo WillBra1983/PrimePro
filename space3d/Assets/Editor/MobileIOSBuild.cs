@@ -10,6 +10,7 @@ namespace PrimePro.Space3D
     {
         public static void Export()
         {
+            ValidateRuntimeAssets();
             var target=NamedBuildTarget.iOS;
             var backend=PlayerSettings.GetScriptingBackend(target);
             var minimum=PlayerSettings.iOS.targetOSVersionString;
@@ -33,6 +34,14 @@ namespace PrimePro.Space3D
                 PlayerSettings.defaultInterfaceOrientation=orientation;
                 AssetDatabase.SaveAssets();
             }
+        }
+        public static void ValidateRuntimeAssets()
+        {
+            const string path="Assets/Resources/Fonts/Inter-Regular.ttf";
+            var font=AssetDatabase.LoadAssetAtPath<Font>(path);
+            var importer=AssetImporter.GetAtPath(path) as TrueTypeFontImporter;
+            if(font==null||importer==null||!importer.includeFontData)
+                throw new InvalidOperationException("A fonte embarcada precisa conter seus dados no build: "+path);
         }
     }
 }

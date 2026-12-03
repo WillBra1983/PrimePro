@@ -26,8 +26,10 @@ namespace PrimePro.Space3D
         void OnGUI()
         {
             if (!started || cockpit == null) return;
+            PrimePro.Space3D.GameFont.ApplyGUI();
             if (heading == null) SetupHudStyles();
-            Rect safe = Screen.safeArea;
+            MobileAppEntry.MarkReady("Campanha espacial");
+            Rect safe = PrimePro.Space3D.GameScreen.SafeArea;
             float unit = HudUnit(safe);
             float left = safe.xMin / unit, right = safe.xMax / unit;
             float top = (Screen.height - safe.yMax) / unit, bottom = (Screen.height - safe.yMin) / unit;

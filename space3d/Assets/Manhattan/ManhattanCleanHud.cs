@@ -15,7 +15,7 @@ namespace PrimePro.Manhattan
         }
         void DrawCleanDrivingHud()
         {
-            HudStyles();Rect safe=Screen.safeArea;float top=Screen.height-safe.yMax+12;
+            HudStyles();Rect safe=PrimePro.Space3D.GameScreen.SafeArea;float top=Screen.height-safe.yMax+12;
             if(ClickButton(new Rect(safe.xMin+12,top,58,32),"MENU")){paused=true;ClearHeldControls();}
             if(!engineRunning||Selector==DriveSelector.Park||Selector==DriveSelector.Neutral||parkingBrake)
                 GUI.Label(new Rect(safe.xMin+12,top+38,230,24),!engineRunning?"Motor desligado":parkingBrake?"Freio de mão acionado":"Câmbio em "+GearLabel(),compactText);
@@ -27,7 +27,7 @@ namespace PrimePro.Manhattan
         }
         bool DrawGroundPause()
         {
-            HudStyles();Rect safe=Screen.safeArea;float w=Mathf.Min(520,safe.width-28),h=Mathf.Min(354,safe.height-20);
+            HudStyles();Rect safe=PrimePro.Space3D.GameScreen.SafeArea;float w=Mathf.Min(520,safe.width-28),h=Mathf.Min(354,safe.height-20);
             var r=new Rect(safe.center.x-w/2,Screen.height-safe.center.y-h/2,w,h);
             MissionFill(new Rect(0,0,Screen.width,Screen.height),new Color(.015f,.025f,.035f,.8f));GUI.Box(r,"");
             GUI.Label(new Rect(r.x+20,r.y+12,w-40,26),"PAUSADO",new GUIStyle(centerText){fontSize=18,fontStyle=FontStyle.Bold});
@@ -85,7 +85,7 @@ namespace PrimePro.Manhattan
         void DrawGroundHud()
         {
             if(ground==null||GroundActivities)return;
-            HudStyles();Rect safe=Screen.safeArea;float top=Screen.height-safe.yMax+12;
+            HudStyles();Rect safe=PrimePro.Space3D.GameScreen.SafeArea;float top=Screen.height-safe.yMax+12;
             if(ground.Fighting)
             {
                 float x=safe.xMax-188;
@@ -135,7 +135,7 @@ namespace PrimePro.Manhattan
         }
         void DrawRouteHud()
         {
-            if(trial==null)return;HudStyles();Rect safe=Screen.safeArea;
+            if(trial==null)return;HudStyles();Rect safe=PrimePro.Space3D.GameScreen.SafeArea;
             if(showCityMap&&safe.width>=680&&safe.height>=480)DrawMiniMap(new Rect(safe.xMax-174,Screen.height-safe.yMax+(GroundBusy?118:12),162,126));
             if(GroundActivities&&trial.Active)GUI.Label(new Rect(safe.center.x-160,Screen.height-safe.yMax+12,320,38),(trial.Next+1)+" / "+trial.Count+"  •  "+FormatTrial(trial.Total)+"\n"+NextRouteHint(),centerText);
         }

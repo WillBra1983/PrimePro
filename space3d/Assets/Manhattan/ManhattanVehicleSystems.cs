@@ -57,9 +57,9 @@ namespace PrimePro.Manhattan
             touchHandbrake=touchRear=touchHorn=false;
         }
         float AuxiliaryY => Bottom-52;
-        Rect HandbrakeRect => new Rect(Screen.safeArea.xMax-232,Bottom,64,64);
-        Rect RearRect => new Rect(Screen.safeArea.xMin+88,AuxiliaryY,64,36);
-        Rect HornRect => new Rect(Screen.safeArea.xMin+16,AuxiliaryY,64,36);
+        Rect HandbrakeRect => new Rect(PrimePro.Space3D.GameScreen.SafeArea.xMax-232,Bottom,64,64);
+        Rect RearRect => new Rect(PrimePro.Space3D.GameScreen.SafeArea.xMin+88,AuxiliaryY,64,36);
+        Rect HornRect => new Rect(PrimePro.Space3D.GameScreen.SafeArea.xMin+16,AuxiliaryY,64,36);
         void ReadAuxiliaryPointers()
         {
             if(!showDrivingControls)return;
