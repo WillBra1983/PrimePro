@@ -13,7 +13,7 @@
 @property(nonatomic,assign) NSUInteger launchNumber;
 @property(nonatomic,strong) UILabel *statusLabel;
 @property(nonatomic,strong) UITextView *errorView;
-@property(nonatomic,strong) UIButton *copyButton;
+@property(nonatomic,strong) UIButton *diagnosticButton;
 @property(nonatomic,copy) NSString *lastMessage;
 @property(nonatomic,assign) BOOL starting;
 @property(nonatomic,strong) NSDictionary *pendingRuntimeEvent;
@@ -78,12 +78,12 @@
             self.errorView.textColor=UIColor.whiteColor;self.errorView.backgroundColor=[UIColor.blackColor colorWithAlphaComponent:.9];
             self.errorView.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
             [root addSubview:self.errorView];
-            self.copyButton=[UIButton buttonWithType:UIButtonTypeSystem];
-            [self.copyButton setTitle:@"Copiar diagnóstico" forState:UIControlStateNormal];
-            self.copyButton.frame=CGRectMake(24,root.bounds.size.height-64,180,36);
-            self.copyButton.autoresizingMask=UIViewAutoresizingFlexibleTopMargin;
-            [self.copyButton addTarget:self action:@selector(copyDiagnostic) forControlEvents:UIControlEventTouchUpInside];
-            [root addSubview:self.copyButton];
+            self.diagnosticButton=[UIButton buttonWithType:UIButtonTypeSystem];
+            [self.diagnosticButton setTitle:@"Copiar diagnóstico" forState:UIControlStateNormal];
+            self.diagnosticButton.frame=CGRectMake(24,root.bounds.size.height-64,180,36);
+            self.diagnosticButton.autoresizingMask=UIViewAutoresizingFlexibleTopMargin;
+            [self.diagnosticButton addTarget:self action:@selector(copyDiagnostic) forControlEvents:UIControlEventTouchUpInside];
+            [root addSubview:self.diagnosticButton];
         }
         self.errorView.text=message;
     }
@@ -97,7 +97,7 @@
     [self.backButton removeFromSuperview];self.backButton=nil;
     [self.statusLabel removeFromSuperview];self.statusLabel=nil;
     [self.errorView removeFromSuperview];self.errorView=nil;
-    [self.copyButton removeFromSuperview];self.copyButton=nil;
+    [self.diagnosticButton removeFromSuperview];self.diagnosticButton=nil;
     self.loaded=NO;
     self.closing=NO;self.ready=NO;self.failed=NO;
     self.starting=NO;self.pendingRuntimeEvent=nil;
