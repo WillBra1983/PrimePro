@@ -28,16 +28,7 @@
                 android:resource="@xml/file_paths" />
         </provider>
         
-        <!-- Same APK, isolated game process: quitting Unity does not terminate the native app. -->
-        <activity android:name="com.unity3d.player.UnityPlayerActivity"
-            android:process=":unity"
-            android:exported="false"
-            android:screenOrientation="sensorLandscape"
-            android:hardwareAccelerated="true"
-            android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
-            tools:replace="android:exported,android:screenOrientation,android:theme" />
-
-        <activity android:name=".MainActivity"
+<activity android:name=".MainActivity"
             android:exported="true"
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:screenOrientation="portrait"

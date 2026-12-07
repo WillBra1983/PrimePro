@@ -1365,10 +1365,6 @@ public class MainActivity extends AppCompatActivity {
         card12.setLayoutParams(layoutCardMenuParams());
         menuContainer.addView(card12);
 
-        View campaignCard = criarCard("Prime War", "Uma campanha: Terra, Manhattan e espaço.", false);
-        campaignCard.setLayoutParams(layoutCardMenuParams());
-        menuContainer.addView(campaignCard);
-
         // Espaçador que empurra o rodapé para o fim
         View spacer = new View(this);
         LinearLayout.LayoutParams spacerParams = new LinearLayout.LayoutParams(
@@ -2252,25 +2248,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
 
-    private void abrirCampanhaUnity(String entry) {
-        try {
-            Class<?> player = Class.forName("com.unity3d.player.UnityPlayerActivity");
-            android.content.Intent intent = new android.content.Intent(this, player);
-            intent.putExtra("ppf_entry", entry);
-            startActivity(intent);
-        } catch (ClassNotFoundException | android.content.ActivityNotFoundException error) {
-            new AlertDialog.Builder(this).setTitle("Campanha 3D não incluída neste APK")
-                .setMessage("Este APK contém os jogos clássicos. Para incluir Manhattan, o prólogo terrestre e o voo 3D, compile usando scripts/compilar-e-atualizar.ps1 -IncluirUnityAndroid com o Unity fechado.")
-                .setPositiveButton("Entendi", null).show();
-        }
-    }
-
     private void abrirFuncao(String funcao) {
-        if ("Prime War".equals(funcao)) { abrirCampanhaUnity("campaign"); return; }
-        if ("Manhattan 3D".equals(funcao) || "Prólogo terrestre 3D".equals(funcao) || "Campanha espacial 3D".equals(funcao)) {
-            abrirCampanhaUnity("Manhattan 3D".equals(funcao) ? "city" : "Prólogo terrestre 3D".equals(funcao) ? "earth" : "space");
-            return;
-        }
         if ("Corrida Prima".equals(funcao) || "Resgate Espacial".equals(funcao)) {
             abrirArcade("Resgate Espacial".equals(funcao));
             return;

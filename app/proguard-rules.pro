@@ -2,7 +2,6 @@
 # ==================================================
 
 # Manter classes essenciais
--keep class com.unity3d.player.** { *; }
 -keep class com.primeprofast.app.MainActivity {
     public <init>(...);
     public void onCreate(...);

@@ -14,7 +14,6 @@ struct MenuView: View {
     @EnvironmentObject private var appState: AppState
     @State private var selectedGuide: MenuCard?
     @State private var selectedArcade: MenuCard?
-    @State private var unityError: String?
 
     private var cards: [MenuCard] {
         [
@@ -36,17 +35,6 @@ struct MenuView: View {
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 12) {
-                Button { openUnity("campaign") } label: {
-                    HStack(spacing: 12) {
-                        Text("🎮").font(.largeTitle)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Prime War").font(.headline)
-                            Text("Uma campanha: Terra, Manhattan e espaço").font(.caption).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                    }.padding(12).frame(maxWidth: .infinity)
-                }.buttonStyle(.plain)
-                    .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 8))
                 ForEach(cards) { card in
                     HStack(spacing: 4) {
                         Group {
@@ -80,12 +68,6 @@ struct MenuView: View {
             .padding()
         }
         .background(PPFTheme.background(appState.darkMode))
-        .alert("Campanha 3D", isPresented: Binding(get: { unityError != nil }, set: { if !$0 { unityError = nil } })) {
-            Button("Entendi", role: .cancel) { unityError = nil }
-        } message: { Text(unityError ?? "") }
-        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("PPFUnityReturned"))) { _ in
-            if let window = nativeWindow { PrimeProFastAppDelegate.setRaceOrientation(false, in: window) }
-        }
         .fullScreenCover(item: $selectedArcade) { card in
             NavigationStack { card.destination() }
                 .interactiveDismissDisabled()
@@ -102,22 +84,6 @@ struct MenuView: View {
                 .navigationTitle(card.title)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { Button("Fechar") { selectedGuide = nil } }
-            }
-        }
-    }
-
-    private var nativeWindow: UIWindow? {
-        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-            .flatMap { $0.windows }.first { $0.isKeyWindow }
-    }
-
-    private func openUnity(_ entry: String) {
-        guard let window = nativeWindow else { unityError = "Não foi possível abrir a janela do jogo."; return }
-        PrimeProFastAppDelegate.setRaceOrientation(true, in: window)
-        DispatchQueue.main.async {
-            if let error = PPFOpenUnity(entry, CommandLine.argc, CommandLine.unsafeArgv) {
-                unityError = error
-                PrimeProFastAppDelegate.setRaceOrientation(false, in: window)
             }
         }
     }
