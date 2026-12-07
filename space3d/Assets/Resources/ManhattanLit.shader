@@ -11,17 +11,20 @@ Shader "PrimePro/Manhattan Lit"
     }
     SubShader
     {
-        Tags {"RenderType"="Opaque"}
+        Tags {"RenderType"="Opaque"} LOD 180
         CGPROGRAM
-        #pragma surface surf Standard fullforwardshadows addshadow
+        #pragma surface surf BlinnPhong addshadow
         #pragma target 3.0
         #pragma multi_compile_instancing
         sampler2D _MainTex;fixed4 _Color;half _Smoothness;half _Metallic;half4 _EmissionColor;
         struct Input {float2 uv_MainTex;};
-        void surf(Input i,inout SurfaceOutputStandard o)
+        void surf(Input i,inout SurfaceOutput o)
         {
             o.Albedo=tex2D(_MainTex,i.uv_MainTex).rgb*_Color.rgb;
-            o.Metallic=_Metallic;o.Smoothness=_Smoothness;o.Emission=_EmissionColor.rgb;o.Alpha=1;
+            // Broad highlights describe the car's shape without reflection probes.
+            o.Specular=lerp(.12,.45,_Smoothness);
+            o.Gloss=lerp(.08,.35,_Smoothness)*lerp(1,1.2,_Metallic);
+            o.Emission=_EmissionColor.rgb;o.Alpha=1;
         }
         ENDCG
     }

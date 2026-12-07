@@ -6,6 +6,7 @@ namespace PrimePro.Manhattan
     {
         bool showDrivingControls,auxiliaryControls;
         int settingsPage;
+        bool showVehicleCredits;
         GUIStyle compactText,centerText;
         void HudStyles()
         {
@@ -34,6 +35,14 @@ namespace PrimePro.Manhattan
             float tab=(w-48)/3;
             for(int i=0;i<3;i++)if(ClickButton(new Rect(r.x+20+i*(tab+4),r.y+44,tab,30),new[]{"Jogo","Carro • "+GearLabel(),"Combate / imagem"}[i]))settingsPage=i;
             float x=r.x+20,y=r.y+86,c=(w-44)/2;
+            if(showVehicleCredits)
+            {
+                GUI.Label(new Rect(x,y,w-40,166),"CAR CONCEPT\nEric Chadwick / Darmstadt Graphics Group GmbH, 2024.\nLicença Creative Commons Attribution 4.0.\nFonte: Khronos glTF Sample Assets.\nAdaptações: marcas removidas, materiais, escala, controles e níveis de detalhe.\nMateriais adicionais produzidos para Prime War.",compactText);
+                if(ClickButton(new Rect(x,r.yMax-90,c,30),"Licença"))Application.OpenURL("https://creativecommons.org/licenses/by/4.0/");
+                if(ClickButton(new Rect(x+c+4,r.yMax-90,c,30),"Voltar"))showVehicleCredits=false;
+                if(ClickButton(new Rect(x,r.yMax-48,w-40,34),"RETOMAR")){showVehicleCredits=false;paused=false;ClearHeldControls();}
+                return true;
+            }
             if(settingsPage==0)
             {
                 if(ClickButton(new Rect(x,y,w-40,32),GroundActivities?"Iniciar operação":"Reiniciar operação"))StartGroundMission();
@@ -42,6 +51,7 @@ namespace PrimePro.Manhattan
                 {
                     if(GroundActivities){if(trial.Active)CancelTrial();else StartTrial();paused=false;}else CityCampaignTravel.OpenCentral();
                 }
+                if(h>=330&&ClickButton(new Rect(x,y+152,w-40,30),"Créditos dos modelos"))showVehicleCredits=true;
                 if(ClickButton(new Rect(x,y+114,c,32),"Central"))CityCampaignTravel.OpenCentral();
                 if(ClickButton(new Rect(x+c+4,y+114,c,32),"Encerrar jogo"))
                 {
@@ -72,6 +82,7 @@ namespace PrimePro.Manhattan
                 if(ClickButton(new Rect(x,y+76,c,32),"Seta esquerda")){indicator=indicator==-1?0:-1;hazards=false;}
                 if(ClickButton(new Rect(x+c+4,y+76,c,32),"Seta direita")){indicator=indicator==1?0:1;hazards=false;}
                 if(ClickButton(new Rect(x+c+4,y+114,c,32),"Arma: "+GroundWeaponName))SelectGroundWeapon((groundWeapon+1)%3);
+                if(h>=330&&ClickButton(new Rect(x,y+152,w-40,30),"Horário: "+cityHour.ToString("00.0")+"h • avançar 6h"))ApplyCityTime(cityHour+6);
                 if(ClickButton(new Rect(x,y+114,c,32),hazards?"Pisca-alerta: ON":"Pisca-alerta: OFF"))hazards=!hazards;
             }
             if(ClickButton(new Rect(x,r.yMax-48,w-40,34),"RETOMAR")){paused=false;ClearHeldControls();}
@@ -89,18 +100,23 @@ namespace PrimePro.Manhattan
             if(ground.Fighting)
             {
                 float x=safe.xMax-188;
-                MissionFill(new Rect(x-6,top-4,182,110),new Color(.01f,.02f,.03f,.24f));
+                bool immersive=detailedCockpit&&detailedCockpit.Visible;
+                if(!immersive)MissionFill(new Rect(x-6,top-4,182,110),new Color(.01f,.02f,.03f,.24f));
                 GUI.Label(new Rect(x,top,176,20),ground.Phase==GroundPhase.Commander?"COMANDANTE • "+ground.Remaining+" ALVOS":"ONDA "+(ground.Phase==GroundPhase.WaveOne?1:2)+" • "+ground.Remaining+" ALVOS",compactText);
+                if(!immersive)
+                {
                 SmallMeter(x,top+24,ground.Hull,100,new Color(.9f,.72f,.4f),"Blindagem "+Mathf.CeilToInt(ground.Hull));
                 SmallMeter(x,top+52,ground.Shield,60,new Color(.3f,.8f,1),"Escudo "+Mathf.CeilToInt(ground.Shield));
                 GUI.Label(new Rect(x,top+82,176,18),GroundWeaponName+" • "+(groundWeapons.Cooling?"RESFRIANDO":Mathf.RoundToInt(ground.Energy)+" EN"),compactText);
                 MissionFill(new Rect(x,top+102,170*Mathf.Clamp01(groundWeapons.Heat/100),2),groundWeapons.Cooling?Color.red:Color.cyan);
+                }
                 if(showDrivingControls)
                 {
                     HeldControl(GroundFireRect,GroundWeaponName,fireButton);
                     if(ClickButton(GroundPulseRect,ground.PulseCooldown>0?"PULSO "+Mathf.CeilToInt(ground.PulseCooldown):"PULSO"))pulseRequested=true;
                 }
-                Vector3 aim=groundAim&&groundTarget!=null?DriverCamera.WorldToScreenPoint(groundTarget.Body.position):new Vector3(Screen.width*.5f,Screen.height*.5f,1);
+                GUI.Label(new Rect(safe.center.x-160,top,320,24),PursuitHint(),centerText);
+                Vector3 aim=groundAim&&groundTarget!=null?DriverCamera.WorldToScreenPoint(groundTarget.Body.position):DriverCamera.WorldToScreenPoint(DriverCamera.transform.position+DriverCamera.transform.forward*80);
                 if(aim.z>0)
                 {
                     float ax=aim.x,ay=Screen.height-aim.y;Color color=groundTarget!=null?Color.cyan:new Color(1,1,1,.7f);

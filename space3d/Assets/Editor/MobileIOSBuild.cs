@@ -42,6 +42,12 @@ namespace PrimePro.Space3D
         }
         public static void ValidateRuntimeAssets()
         {
+            if(Resources.Load<GameObject>("Vehicles/PrimeConcept")==null)
+                throw new InvalidOperationException("O modelo de veículo com interior precisa estar importado antes da exportação iOS.");
+            if(Resources.Load<Texture2D>("Urban/VehicleSurfaces-v1")==null)
+                throw new InvalidOperationException("O atlas de materiais deve ser importado como textura 2D.");
+            if(Resources.Load<Texture2D>("Cockpit/TacticalInterior-v1")==null||Resources.Load<Texture2D>("Cockpit/TacticalWheel-v1")==null)
+                throw new InvalidOperationException("As camadas do cockpit detalhado precisam estar importadas.");
             const string path="Assets/Resources/Fonts/Inter-Regular.ttf";
             var font=AssetDatabase.LoadAssetAtPath<Font>(path);
             var importer=AssetImporter.GetAtPath(path) as TrueTypeFontImporter;

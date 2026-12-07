@@ -97,7 +97,7 @@ namespace PrimePro.Manhattan
         }
         public static void Validate()
         {
-            foreach(string shaderName in new[]{"CityFacade","ManhattanSurface","ManhattanSky","ManhattanMirror","ManhattanText","ManhattanLit","ManhattanWindshield"})
+            foreach(string shaderName in new[]{"VehicleFinish","CityFacade","ManhattanSurface","ManhattanSky","ManhattanMirror","ManhattanText","ManhattanLit","ManhattanWindshield"})
             {
                 var shader=Resources.Load<Shader>(shaderName);
                 if(shader==null||ShaderUtil.ShaderHasError(shader))throw new Exception("Shader inválido: "+shaderName);

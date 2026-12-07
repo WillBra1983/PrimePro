@@ -28,7 +28,8 @@ namespace PrimePro.Manhattan
         sealed class GroundEnemy
         {
             public int Id,Health,Maximum,PathIndex;
-            public bool Boss,Escort;
+            public bool Boss,Escort,Runner;
+            public int RouteNode,PreviousNode=-1;
             public Transform Body;
             public SphereCollider Hitbox;
             public float FireAt,PathAt,Phase,Radius;
@@ -49,7 +50,7 @@ namespace PrimePro.Manhattan
         {
             ground=new GroundMission();shownGroundPhase=GroundPhase.Briefing;
             combatRoot=new GameObject("Operation Manhattan • combat and rescue").transform;combatRoot.SetParent(transform,false);
-            hostilePaint=Mat("Drone armour",new Color(.12f,.15f,.18f),.55f);bossPaint=Mat("Commander armour",new Color(.3f,.07f,.045f),.65f);
+            hostilePaint=PremiumMat("Drone armour",new Color(.15f,.19f,.22f),.6f,1);bossPaint=PremiumMat("Commander armour",new Color(.38f,.095f,.06f),.65f,1);
             hostileCore=VehicleLamp("Hostile core",new Color(1,.16f,.035f));hostileCore.SetColor("_EmissionColor",new Color(1,.1f,.01f)*1.5f);
             shotPaint=VehicleLamp("Cyan bolt",new Color(.08f,.8f,1));shotPaint.SetColor("_EmissionColor",new Color(.05f,.7f,1)*2);
             enemyShotPaint=VehicleLamp("Hostile bolt",new Color(1,.2f,.03f));enemyShotPaint.SetColor("_EmissionColor",new Color(1,.1f,.02f)*2);
@@ -106,7 +107,7 @@ namespace PrimePro.Manhattan
             {
                 int count=ground.Remaining;
                 for(int i=0;i<count;i++)SpawnGroundEnemy(i,ground.Phase==GroundPhase.Commander&&i==0,ground.Phase==GroundPhase.Commander&&i>0);
-                Radio(ground.Phase==GroundPhase.WaveOne?"Lia: três sentinelas na avenida. Use a mira assistida e mantenha o carro em movimento.":ground.Phase==GroundPhase.WaveTwo?"Lia: chegaram reforços. Procure cobertura e recolha os reparos verdes.":"Ícaro: comandante detectado. Destrua as duas escoltas para romper o escudo.",8);
+                Radio(ground.Phase==GroundPhase.WaveOne?"Lia: intercepte o batedor em fuga. Ele muda de avenida nos cruzamentos; acompanhe a indicação de perseguição.":ground.Phase==GroundPhase.WaveTwo?"Lia: reforços em fuga pela cidade. Persiga os alvos e recolha reparos no caminho.":"Ícaro: o comandante está fugindo. Destrua as escoltas, rompa o escudo e intercepte-o.",8);
             }
             else if(ground.Phase==GroundPhase.Extraction)
             {
@@ -125,7 +126,8 @@ namespace PrimePro.Manhattan
             position.x=Mathf.Clamp(position.x,-265,265);position.z=Mathf.Clamp(position.z,-265,265);
             var root=new GameObject(boss?"Ground commander":escort?"Shield escort":"Sentinel").transform;root.SetParent(combatRoot,false);root.position=position;
             float size=boss?2.2f:1;root.gameObject.layer=13;
-            CombatPart(PrimitiveType.Sphere,"Armour",root,Vector3.zero,new Vector3(1.9f,.75f,2.6f)*size,boss?bossPaint:hostilePaint);
+            var hull=PrimePro.Space3D.VehicleCraft.Loft("Tactical drone airframe",new[]{new Vector3(.45f,0,-1.45f)*size,new Vector3(.95f,.05f,-.6f)*size,new Vector3(.7f,0,.75f)*size,new Vector3(.1f,-.06f,1.6f)*size},.4f*size);
+            districtMeshes.Add(hull);var armour=new GameObject("Continuous drone hull");armour.transform.SetParent(root,false);armour.AddComponent<MeshFilter>().sharedMesh=hull;armour.AddComponent<MeshRenderer>().sharedMaterial=boss?bossPaint:hostilePaint;
             CombatPart(PrimitiveType.Sphere,"Core",root,new Vector3(0,0,1.15f)*size,Vector3.one*.52f*size,hostileCore);
             foreach(float side in new[]{-1f,1f})
             {
@@ -134,7 +136,7 @@ namespace PrimePro.Manhattan
             }
             RefineGroundEnemy(root,boss,size);
             var hit=root.gameObject.AddComponent<SphereCollider>();hit.radius=boss?3:1.7f;hit.isTrigger=true;
-            groundEnemies.Add(new GroundEnemy {Id=++nextEnemyId,Body=root,Hitbox=hit,Health=boss?500:escort?110:ground.Phase==GroundPhase.WaveTwo?90:65,Maximum=boss?500:escort?110:ground.Phase==GroundPhase.WaveTwo?90:65,Boss=boss,Escort=escort,Radius=hit.radius,FireAt=ground.Time+3+slot*.8f,Phase=slot*1.7f});
+            groundEnemies.Add(new GroundEnemy {Id=++nextEnemyId,Body=root,Hitbox=hit,Health=boss?500:escort?110:ground.Phase==GroundPhase.WaveTwo?90:65,Maximum=boss?500:escort?110:ground.Phase==GroundPhase.WaveTwo?90:65,Boss=boss,Escort=escort,Runner=!escort&&(slot==0||ground.Phase==GroundPhase.WaveTwo),RouteNode=CityRoads.Node(position.x,position.z),Radius=hit.radius,FireAt=ground.Time+3+slot*.8f,Phase=slot*1.7f});
         }
         Vector3 GroundMuzzle => Car.position+Car.transform.up*.58f+Car.transform.forward*2.23f;
         bool GroundPointer(Rect rect)
@@ -184,11 +186,12 @@ namespace PrimePro.Manhattan
             foreach(var enemy in groundEnemies)
             {
                 if(enemy.Health<=0)continue;
-                Vector3 p=enemy.Body.position;Vector3 toPlayer=Car.position-p;float planar=new Vector2(toPlayer.x,toPlayer.z).magnitude;
-                if(ground.Time>=enemy.PathAt)
+                Vector3 before=enemy.Body.position;Vector3 p=before;Vector3 toPlayer=Car.position-p;float planar=new Vector2(toPlayer.x,toPlayer.z).magnitude;
+                if(!enemy.Runner&&ground.Time>=enemy.PathAt)
                 {enemy.Path=CityRoads.Path(CityRoads.Node(p.x,p.z),CityRoads.Node(Car.position.x,Car.position.z));enemy.PathIndex=0;enemy.PathAt=ground.Time+1.7f;}
                 Vector3 target=p;
-                if(planar>22)
+                if(enemy.Runner)p=AdvanceRunner(enemy,p,planar,dt);
+                else if(planar>22)
                 {
                     if(enemy.Path!=null&&enemy.PathIndex<enemy.Path.Length)
                     {
@@ -204,7 +207,7 @@ namespace PrimePro.Manhattan
                 }
                 p.y=(enemy.Boss?5:3.8f)+Mathf.Sin(ground.Time*1.6f+enemy.Phase)*.4f;enemy.Body.position=p;
                 Vector3 aim=(Car.position+Vector3.up*.35f-p).normalized;
-                Vector3 flatAim=new Vector3(aim.x,0,aim.z);
+                Vector3 flatAim=enemy.Runner?new Vector3(p.x-before.x,0,p.z-before.z):new Vector3(aim.x,0,aim.z);
                 if(flatAim.sqrMagnitude>.001f)enemy.Body.rotation=Quaternion.Slerp(enemy.Body.rotation,Quaternion.LookRotation(flatAim),dt*4);
                 if(ground.Time>=enemy.FireAt&&planar<110)
                 {

@@ -19,6 +19,7 @@ namespace PrimePro.Manhattan
         Material asphalt, concrete, paint, dark, glass;
 #if UNITY_EDITOR
         [System.NonSerialized] public bool VerificationThrottle,VerificationBrake;
+        [System.NonSerialized] public int VerificationPhysicsSteps;
 #endif
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -29,6 +30,8 @@ namespace PrimePro.Manhattan
         }
         Material Mat(string name, Color color, float smoothness = .2f)
         {
+            if(name.StartsWith("Vehicle paint")||name.StartsWith("Parked finish")||name.StartsWith("Player •")||name.StartsWith("Body •"))
+                return PremiumMat(name,color,smoothness,4);
             var shader = GraphicsSettings.currentRenderPipeline != null?Shader.Find("Universal Render Pipeline/Lit"):Resources.Load<Shader>("ManhattanLit");
             if(shader==null)shader=Shader.Find("Standard");
             var m = new Material(shader) { name = name, color = color, enableInstancing = true };
@@ -59,20 +62,22 @@ namespace PrimePro.Manhattan
             if(SystemInfo.systemMemorySize<6000||SystemInfo.graphicsMemorySize<1536)profile=0;
             CreateCity(); CreateCar(); ApplyProfile();
             FinishPresentation();
-            SetupVehicleReflections();
             SetupRoute();
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(.56f,.65f,.77f);
-            RenderSettings.ambientEquatorColor = new Color(.39f,.4f,.43f);
-            RenderSettings.ambientGroundColor = new Color(.17f,.16f,.15f);
+            RenderSettings.ambientSkyColor = new Color(.65f,.76f,.85f);
+            RenderSettings.ambientEquatorColor = new Color(.52f,.56f,.57f);
+            RenderSettings.ambientGroundColor = new Color(.28f,.29f,.27f);
             RenderSettings.fog = true; RenderSettings.fogMode = FogMode.Linear;
             RenderSettings.fogColor = new Color(.62f,.7f,.78f); RenderSettings.fogStartDistance = 150; RenderSettings.fogEndDistance = 430;
             var sun = new GameObject("Sol").AddComponent<Light>(); sun.transform.SetParent(transform);
-            sun.type = LightType.Directional; sun.intensity = 1.35f; sun.color = new Color(1,.89f,.74f);
+            sun.type = LightType.Directional; sun.intensity = 1.15f; sun.color = new Color(1,.89f,.74f);
             sun.transform.rotation = Quaternion.Euler(48,-125,0); sun.shadows = LightShadows.Soft;
             sun.shadowNormalBias=.2f; sun.shadowBias=.025f;
             Screen.orientation = ScreenOrientation.LandscapeLeft;
             SetupGroundCampaign();
+            SetupLivingCity(sun);
+            PrimePro.Space3D.PremiumVehicleSurface.Attach(gameObject);
+            SetupDetailedCockpit();
         }
         void CreateCar()
         {
@@ -87,17 +92,8 @@ namespace PrimePro.Manhattan
                 var spring=wc.suspensionSpring; spring.spring=35000; spring.damper=4500; spring.targetPosition=.5f; wc.suspensionSpring=spring;
                 wheels.Add(wc);
             }
-            Box("Capô",new Vector3(0,.25f,1.45f),new Vector3(1.8f,.25f,1.3f),dark,g.transform,false);
-            Box("Painel",new Vector3(0,.55f,.5f),new Vector3(1.75f,.38f,.55f),dark,g.transform,false);
-            Box("Teto",new Vector3(0,1.67f,-.65f),new Vector3(1.9f,.09f,2.1f),dark,g.transform,false);
-            foreach(float x in new[]{-.87f,.87f})
-            {
-                var pillar=Box("Coluna A",new Vector3(x,1.12f,.65f),new Vector3(.065f,1.3f,.075f),dark,g.transform,false);
-                pillar.transform.localRotation=Quaternion.Euler(-22,0,0);
-                Box("Porta",new Vector3(x,.45f,-.5f),new Vector3(.12f,.55f,2),dark,g.transform,false);
-            }
-            steeringWheel=Box("Volante",new Vector3(-.42f,.72f,.12f),new Vector3(.4f,.055f,.055f),concrete,g.transform,false).transform;
-            var cam=new GameObject("Visão do motorista"); cam.transform.SetParent(g.transform,false); cam.transform.localPosition=new Vector3(-.4f,1.12f,-.65f);
+            steeringWheel=new GameObject("Volante").transform;steeringWheel.SetParent(g.transform,false);
+            var cam=new GameObject("Visão do motorista"); cam.transform.SetParent(g.transform,false); cam.transform.localPosition=new Vector3(-.4f,1.17f,-.65f);
             DriverCamera=cam.AddComponent<Camera>(); DriverCamera.nearClipPlane=.06f; DriverCamera.farClipPlane=450; DriverCamera.fieldOfView=72;
             DriverCamera.backgroundColor=new Color(.62f,.7f,.78f); DriverCamera.clearFlags=CameraClearFlags.SolidColor;
             cam.AddComponent<AudioListener>();
@@ -152,16 +148,19 @@ namespace PrimePro.Manhattan
         void FixedUpdate()
         {
             if(Car==null) return;
+#if UNITY_EDITOR
+            VerificationPhysicsSteps++;
+#endif
             StepVehicle();
         }
         void ApplyProfile()
         {
             Application.targetFrameRate=profile==0?30:60; QualitySettings.vSyncCount=0;
             QualitySettings.shadows=profile==0?ShadowQuality.Disable:ShadowQuality.All;
-            QualitySettings.shadowDistance=profile==2?100:45; QualitySettings.shadowResolution=profile==2?ShadowResolution.High:ShadowResolution.Low;
+            QualitySettings.shadowDistance=profile==2?80:40; QualitySettings.shadowResolution=profile==2?ShadowResolution.Medium:ShadowResolution.Low;
             QualitySettings.antiAliasing=profile==2?4:2;
             if(DriverCamera) DriverCamera.farClipPlane=profile==0?240:450;
-            if(mirrorCamera&&profile==0) mirrorCamera.targetTexture=null;
+
         }
         void OnApplicationPause(bool value) { if(value) paused=true; ClearHeldControls(); }
         void OnApplicationFocus(bool focused) { if(!focused) {ClearHeldControls();if(Application.isMobilePlatform)paused=true;} }
@@ -186,7 +185,6 @@ namespace PrimePro.Manhattan
         void OnDestroy()
         {
             ReleaseVehicleSystems();
-            if(vehicleEnvironment)Release(vehicleEnvironment);
             foreach(var m in materials) if(m) Release(m);
             foreach(var mesh in districtMeshes) if(mesh) Release(mesh);
         }

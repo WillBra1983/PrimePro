@@ -25,7 +25,7 @@ namespace PrimePro.Manhattan
                 {
                     float carZ=z-9+bay*13;
                     Detail("Parking bay",new Vector3(side*8,.088f,carZ-3.2f),new Vector3(2.2f,.015f,.12f),white);
-                    var parked=new GameObject("Parked vehicle");parked.transform.SetParent(transform,false);parked.transform.position=new Vector3(side*8,.8f,carZ);parked.transform.rotation=Quaternion.Euler(0,side>0?0:180,0);
+                    var parked=new GameObject("Parked vehicle");parked.transform.SetParent(transform,false);parked.transform.position=new Vector3(side*8,.65f,carZ);parked.transform.rotation=Quaternion.Euler(0,side>0?0:180,0);
                     var collider=parked.AddComponent<BoxCollider>();collider.center=new Vector3(0,.15f,0);collider.size=new Vector3(1.9f,1.5f,4.4f);
                     BuildSedan(parked.transform,Mat("Parked finish",bay==0?new Color(.22f,.28f,.31f):new Color(.43f,.12f,.07f),.6f),false,bay);
                 }

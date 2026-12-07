@@ -110,3 +110,21 @@ Para conferir manualmente: complete a luta, teste derrota/reinício e pausa, alc
 Canhão concentra 25 de dano; duplo lança dois projéteis de 13; dispersão lança cinco de 6 em leque de 16 graus. Todos usam o mesmo orçamento de energia e cadência, além do aquecimento compartilhado com FlightWeapons das naves. O pulso mantém 110 de dano, custo de 36 e recarga de seis segundos. Troque em MENU > Combate / imagem > Arma, ou 1/2/3 no teclado. Mira assistida e tiro automático permanecem opcionais. Os pods no capô têm lentes de disparo animadas; drones receberam naceles, radiadores, canhões e sensores. A quantidade de inimigos e a passagem para M1 foram preservadas.
 
 Os materiais automotivos usam reflexo urbano compartilhado em cubemap de 64 pixels, sem captura em tempo real por carro. O modo Econômico continua sem sombras e sem retrovisor em tempo real; o acabamento final e o desempenho em Android/iOS precisam ser avaliados no aparelho.
+
+
+## Cidade viva e perseguições
+
+- O interior usa um painel arredondado contínuo, tela integrada, capô inclinado e portas contornadas. A carroceria dos veículos usa vidro curvo, teto baixo e retrovisores arredondados.
+- Árvores de Manhattan têm tronco, ramificações e folhas em malhas compartilhando materiais, em vez de copas esféricas. Os modelos continuam estilizados e gerados por código.
+- Há 18 pedestres e quatro cães, com movimentos simples nas calçadas e no parque. A animação é procedural; não são personagens realistas com captura de movimento. Ficam ocultos além de 110 metros, não bloqueiam tiros nem dirigem a missão e não usam simulação de multidões.
+- O relógio começa às 15h e completa um dia em 24 minutos de jogo. Nuvens se deslocam, o sol e a lua acompanham o horário e as estrelas aparecem à noite. A iluminação ambiente e os faróis ajudam na visibilidade noturna. O modo Econômico usa um farol sem sombra; os demais usam dois.
+- Para conferir a noite: Menu → Combate / imagem → Horário, que avança seis horas. Pausar interrompe o relógio e os moradores.
+- O primeiro batedor, os reforços da segunda onda e o comandante fogem por cruzamentos conectados. A direção e a distância aparecem em uma indicação curta de perseguição. Alvos distantes reduzem velocidade para continuar alcançáveis, sem teletransporte. As escoltas ainda protegem o comandante; eliminá-las permite concluir a batalha e chamar o resgate para M1.
+- Validação: `PrimePro.Manhattan.ManhattanLivingVerification.Run` no Editor em batch mode testa carro, rotas de perseguição, moradores, árvores e céu; grava capturas em `Builds/LivingCityVerification`. Desempenho e controles físicos no iPhone precisam ser conferidos no TestFlight.
+
+
+## Cockpit detalhado e veículos externos
+
+A visão frontal usa um cockpit híbrido em camadas de arte original, com para-brisa transparente, volante animado e instrumentos em tempo real. A cidade, os veículos, as armas e a física continuam em 3D; não há cenário pintado nos vidros. Ao olhar para os lados ou para trás, a câmera retorna ao interior 3D. Os carros próximos usam a adaptação licenciada de Car Concept. A suspensão, os freios e o câmbio usam a física anterior; o modelo visual acompanha esses comandos. A malha móvel usa cerca de 64 mil triângulos, ante 213 mil na fonte. Carros distantes usam a silhueta leve. Os créditos e a licença estão no menu de pausa, em Jogo → Créditos dos modelos.
+
+O importador Unity glTFast 6.21.0 prepara o prefab e seus materiais no Editor; o jogo não faz downloads em tempo de execução. O `.glb` já adaptado está versionado. A regeneração opcional da arte usa `python scripts/preparar-modelo-carro.py` a partir da raiz do repositório e requer Node/npm; não é necessária para compilar ou jogar. A fonte e a licença ficam fora de Assets em `ArtSources/CarConcept`, sem entrar no aplicativo.

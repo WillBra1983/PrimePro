@@ -1,13 +1,23 @@
-# Fachadas urbanas originais
+# Materiais urbanos estilizados
 
-`Facades-v1.png` é um atlas original gerado nesta sessão pela ferramenta integrada de imagens do ChatGPT/Codex. Não contém capturas de jogos comerciais. É uma textura aplicada à geometria da cidade; não é uma captura do jogo nem substitui os modelos 3D.
+As fachadas de Manhattan e do prólogo usam o shader procedural CityFacade e quatro cores compartilhadas. Janelas são desenhadas em escala de metros, sem atlas fotográfico e sem mapas de normal ou reflexão. O antigo Facades-v1.png e seu meta foram removidos junto com as duas referências de carregamento.
 
-Quatro materiais compartilham o atlas: vidro de escritório, pedra clara, comércio escuro e hotel em pedra. O importador limita a 1024 px, com mipmaps, BC7 no computador e ASTC 6×6 no Android/iOS. A textura não permanece legível pela CPU. As coordenadas de repetição são preparadas ao combinar a geometria; o material acompanha os prédios durante o deslocamento da estrada.
+ManhattanSurface usa cores sólidas e juntas largas de calçada. ManhattanLit usa iluminação Blinn-Phong com brilhos amplos nos veículos; a geração de cubemap e o probe exclusivo dos carros foram removidos. Os modelos dos carros, suas colisões, armas e interiores continuam em uso.
 
-## Prompt de geração
+Esta etapa altera a direção visual e reduz recursos do cenário. Não aumenta a área navegável nem comprova ganho de FPS ou tamanho final do aplicativo: esses valores precisam ser medidos no aparelho e após a compilação iOS/Android.
 
-Create a production-ready photorealistic architectural facade TEXTURE ATLAS for a Unity driving game, NOT concept art and NOT a city scene. Square 2 by 2 grid of four precisely equal square seamless facade textures, no gutters. TOP LEFT: premium blue-gray glass curtain-wall office facade, realistic mullions and layered interior blinds, subtle sky reflections, no sky visible. TOP RIGHT: warm pale limestone masonry facade with deeply framed rectangular windows, believable material weathering, no ornamental landmark. BOTTOM LEFT: contemporary dark graphite metal and glazing retail/commercial facade, mixed transparent and opaque bays, warm interior lighting, no text or logos. BOTTOM RIGHT: light travertine modern hotel facade with inset window bays and subtle ledges. All four tiles photographed perfectly front-on orthographic, zero perspective, zero street, zero cars, zero people, no roofs. Real-world scale fine details, crisp architectural surfaces, even neutral illumination suitable as reusable game albedo textures; retain local cavity shading without hard directional shadows. Each tile is a whole clean repeating facade module with multiple window columns and floors, rows align cleanly at opposite edges. Avoid cartoon shapes, paintings, borders, labels and watermark. Aim for architectural realism like the attached user's New York, Tokyo, London and Dubai city references, interpreted as original fictional buildings.
 
-## Referências de direção visual
+## Veículos e cabines
 
-As quatro imagens enviadas pelo usuário orientaram densidade, materiais, composição e sinalização. Também foram consultadas a [galeria oficial de Fast & Furious Crossroads](https://en.bandainamcoent.eu/fast-and-furious/fast-furious-crossroads/media) e a [apresentação de Need for Speed Unbound](https://www.ea.com/games/need-for-speed/need-for-speed-unbound/features). Imagens comerciais consultadas não foram incorporadas aos materiais do jogo.
+`VehicleSurfaces-v1.png` é um atlas original gerado com a ferramenta integrada de imagens em 06/12/2026, para uso nos modelos 3D do projeto. Contém couro, metal fosco, alumínio e fibra de carbono; não contém uma fotografia de cockpit aplicada sobre a câmera. A importação limita o atlas a 1024 px, com mipmaps e compressão ASTC 6x6 no celular.
+
+O cenário mantém iluminação simples; carros e superfícies selecionadas das naves usam VehicleFinish com resposta física e um ambiente de reflexão de 64 px compartilhado por cena. Não há captura de reflexos por quadro. Isso substitui a simplificação inicial de todos os materiais e concentra mais custo visual nos veículos. As costuras, armações e painéis fixos do cockpit são agrupados para reduzir chamadas de desenho; volante e controles móveis permanecem separados.
+
+O antigo shader CabinAlloy foi removido após a migração de seus chamadores. Os modelos são construídos por malhas e materiais próprios, sem modelos AAA licenciados. A referência enviada orienta modelagem e acabamento; não representa uma captura do jogo.
+
+
+## Modelo de carro com interior
+
+A versão atual usa também `Resources/Vehicles/PrimeConcept.glb`, adaptação do Car Concept de Eric Chadwick, copyright 2024 Darmstadt Graphics Group GmbH, CC BY 4.0. Consulte `Resources/Vehicles/ATTRIBUTION.txt` e os créditos no menu de pausa. A origem intacta está em `ArtSources/CarConcept`; o arquivo usado pelo jogo omite as malhas de emblema e placa e desativa a textura emissiva de marcas. O importador oficial Unity glTFast 6.21.0 gera os recursos nativos no Editor, sem baixar modelos durante o jogo. Carros próximos usam esse modelo e os distantes usam a silhueta procedural. A física do jogador mantém a configuração anterior; as rodas visuais são adaptadas à suspensão.
+
+O painel de referência enviado pelo usuário continua sendo uma direção de arte, não uma captura ou promessa de equivalência do resultado no celular.

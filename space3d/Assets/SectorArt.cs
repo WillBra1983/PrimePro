@@ -21,7 +21,7 @@ namespace PrimePro.Space3D
 
         void SetupArt()
         {
-            graphite = Paint(0.11f, 0.16f, 0.21f, 0.28f);
+            graphite = PremiumVehicleSurface.Attach(gameObject,true).Owned("Spacecraft graphite",new Color(.11f,.16f,.21f),.5f,1);
             alloy = Paint(0.41f, 0.49f, 0.55f, 0.22f);
             brass = Paint(0.61f, 0.43f, 0.23f, 0.28f);
             instrument = Paint(0.045f, 0.10f, 0.15f, 0.45f);
@@ -82,7 +82,7 @@ namespace PrimePro.Space3D
             }
             var model = Anchor("Fuselagem", body, Vector3.zero);
             model.localScale = Vector3.one * scale;
-            Material livery = role == PatrolRole.Guardian ? brass : role == PatrolRole.Interceptor ? edge : armor;
+            Material livery = role == PatrolRole.Guardian ? forgedEdge : role == PatrolRole.Interceptor ? forgedSkin : ceramicSkin;
             Loft("Casco", model, livery, new[] {
                 new Vector3(1.09f, 0, -3.38f), new Vector3(1.52f, 0.13f, -2.18f),
                 new Vector3(1.49f, 0.22f, 0.08f), new Vector3(0.76f, 0.02f, 2.1f),
@@ -112,35 +112,8 @@ namespace PrimePro.Space3D
 
         void Loft(string name, Transform parent, Material material, Vector3[] sections, float height)
         {
-            const int sides = 8;
-            var vertices = new Vector3[sections.Length * sides + 2];
-            for (int section = 0; section < sections.Length; section++)
-            {
-                var p = sections[section];
-                for (int i = 0; i < sides; i++)
-                {
-                    float angle = Mathf.PI * ((i + 0.5f) * 2f / sides);
-                    vertices[section * sides + i] = new Vector3(Mathf.Cos(angle) * p.x,
-                        p.y + Mathf.Sin(angle) * height, p.z);
-                }
-            }
-            vertices[vertices.Length - 2] = new Vector3(0, sections[0].y, sections[0].z);
-            var end = sections[sections.Length - 1];
-            vertices[vertices.Length - 1] = new Vector3(0, end.y, end.z);
-            var triangles = new List<int>(sections.Length * sides * 6);
-            for (int i = 0; i < sides; ++i)
-            {
-                int j = (i + 1) % sides;
-                triangles.AddRange(new[] { vertices.Length - 2, j, i });
-                int last = (sections.Length - 1) * sides;
-                triangles.AddRange(new[] { vertices.Length - 1, last + i, last + j });
-                for (int section = 1; section < sections.Length; section++)
-                {
-                    int a = (section - 1) * sides + i, b = (section - 1) * sides + j;
-                    triangles.AddRange(new[] { a, b, a + sides, b, b + sides, a + sides });
-                }
-            }
-            ArtMesh(name, parent, material, vertices, triangles.ToArray());
+            var mesh=VehicleCraft.Loft(name,sections,height);
+            MeshObject(name,mesh,material).SetParent(parent,false);
         }
 
         void Wing(Transform parent, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Material material, int side)

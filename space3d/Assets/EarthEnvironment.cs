@@ -123,8 +123,8 @@ namespace PrimePro.Space3D
                     if(filter.GetComponent<Renderer>().sharedMaterial!=mat) continue;
                     var matrix=piece.worldToLocalMatrix*filter.transform.localToWorldMatrix;
                     Mesh geometry=filter.sharedMesh;
-                    if(mat.HasProperty("_AtlasRect")||mat==roadPaint)
-                    {geometry=SceneUV(filter,matrix,mat.HasProperty("_AtlasRect"));temporaryMeshes.Add(geometry);}
+                    if(mat==roadPaint)
+                    {geometry=SceneUV(filter,matrix);temporaryMeshes.Add(geometry);}
                     parts.Add(new CombineInstance { mesh=geometry,transform=matrix });
                 }
                 if(parts.Count==0) continue;

@@ -12,13 +12,12 @@ namespace PrimePro.Space3D
             if(facades!=null) return;
             var shader=Resources.Load<Shader>("CityFacade");
             facades=new Material[4];
-            var atlas=Resources.Load<Texture2D>("Urban/Facades-v1");
-            Vector4[] tiles={new Vector4(0,.5f,.5f,.5f),new Vector4(.5f,.5f,.5f,.5f),new Vector4(0,0,.5f,.5f),new Vector4(.5f,0,.5f,.5f)};
+            Color[] palette={new Color(.42f,.65f,.7f),new Color(.83f,.67f,.45f),new Color(.39f,.52f,.56f),new Color(.65f,.43f,.34f)};
             for(int i=0;i<4;i++)
             {
                 facades[i]=new Material(shader!=null?shader:Resources.Load<Shader>("TerraSurface"));
-                facades[i].color=Color.white;facades[i].mainTexture=atlas;facades[i].SetVector("_AtlasRect",tiles[i]);
-                facades[i].SetFloat("_Smoothness",i==0?.82f:.45f);ownedMaterials.Add(facades[i]);
+                facades[i].color=palette[i];if(facades[i].HasProperty("_Style"))facades[i].SetFloat("_Style",i);
+                ownedMaterials.Add(facades[i]);
             }
             pavement=PaintTerra(new Color(.43f,.44f,.42f));
         }
@@ -37,7 +36,7 @@ namespace PrimePro.Space3D
             Part(PrimitiveType.Cube,building,"Cobertura recuada",new Vector3(x,height+1,z),new Vector3(width*.64f,1.6f,depth*.6f),metalPaint);
             Part(PrimitiveType.Cube,building,"Marquise",new Vector3(x-side*(width*.5f+.65f),3.4f,z),new Vector3(2.5f,.18f,depth*.7f),metalPaint);
             Part(PrimitiveType.Cube,building,"Entrada de vidro",new Vector3(x-side*(width*.5f+.625f),1.3f,z),new Vector3(.05f,2.6f,3),glassPaint);
-            for(int floor=1;floor<height/3.2f;floor++)
+            for(int floor=1;floor<height/3.2f;floor+=2)
                 Part(PrimitiveType.Cube,building,"Friso entre pavimentos",new Vector3(x,floor*3.2f,z),new Vector3(width+.08f,.09f,depth+.08f),pavement);
             if(index%2==0)
             {

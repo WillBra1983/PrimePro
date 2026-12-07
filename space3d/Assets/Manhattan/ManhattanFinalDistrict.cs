@@ -17,8 +17,7 @@ namespace PrimePro.Manhattan
             {
                 Detail("Landing corner",new Vector3(x+a*10,.36f,z+b*10),new Vector3(2,.06f,.25f),lamp);
                 Detail("Park seating",new Vector3(x+a*20,.8f,z+b*18),new Vector3(4,.35f,1),wood);
-                CylinderDetail("Park tree",new Vector3(x+a*21,2,z+b*21),new Vector3(.35f,1.8f,.35f),wood);
-                var canopy=GameObject.CreatePrimitive(PrimitiveType.Sphere);canopy.name="Park tree crown";canopy.transform.SetParent(districtRoot,false);canopy.transform.localPosition=new Vector3(x+a*21,5,z+b*21);canopy.transform.localScale=new Vector3(6,6,6);canopy.GetComponent<Renderer>().sharedMaterial=leaf;RemoveCollider(canopy.GetComponent<Collider>());
+                BuildBranchTree(new Vector3(x+a*21,.3f,z+b*21),1.15f,a*7+b);
             }
             // The wedge reaches sidewalk height before its edge; the gap is eight metres wide.
             var mesh=new Mesh {name="Driveway ramp"};

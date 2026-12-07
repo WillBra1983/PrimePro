@@ -10,7 +10,6 @@ namespace PrimePro.Manhattan
         Material[] districtFacades;
         Material curb,metal,leaf,wood,white,storeSign,lamp;
         Transform districtRoot;
-        TextMesh speedDisplay,modeDisplay;
         Material readableTextMaterial;
         Font districtFont;
         static void Release(Object obj)
@@ -32,27 +31,24 @@ namespace PrimePro.Manhattan
         }
         void SetupDistrictMaterials()
         {
-            asphalt=Surface("Asfalto • agregado e reparos",new Color(.16f,.17f,.18f),0);
-            concrete=Surface("Calçada • juntas e variação",new Color(.55f,.54f,.5f),1);
+            asphalt=Surface("Asfalto estilizado",new Color(.18f,.24f,.29f),0);
+            concrete=Surface("Calçada estilizada",new Color(.66f,.65f,.55f),1);
             curb=Mat("Granito",new Color(.48f,.48f,.46f));
             metal=Mat("Ferro pintado",new Color(.065f,.08f,.083f),.45f);
-            leaf=Mat("Folhagem",new Color(.22f,.31f,.12f));
+            leaf=Mat("Folhagem",new Color(.24f,.48f,.32f));
             wood=Mat("Madeira",new Color(.27f,.17f,.09f));
             white=Mat("Sinalização branca",new Color(.87f,.88f,.82f));
             storeSign=Mat("Letreiro verde",new Color(.035f,.15f,.12f));
             lamp=Mat("Luminária",new Color(.9f,.87f,.67f));
             lamp.EnableKeyword("_EMISSION");lamp.SetColor("_EmissionColor",new Color(.6f,.5f,.27f));
             districtFacades=new Material[4];
-            var atlas=Resources.Load<Texture2D>("Urban/Facades-v1");
             var shader=Resources.Load<Shader>("CityFacade");
-            Vector4[] tiles={new Vector4(0,.5f,.5f,.5f),new Vector4(.5f,.5f,.5f,.5f),new Vector4(0,0,.5f,.5f),new Vector4(.5f,0,.5f,.5f)};
+            Color[] palette={new Color(.42f,.65f,.7f),new Color(.83f,.67f,.45f),new Color(.39f,.52f,.56f),new Color(.65f,.43f,.34f)};
             for(int i=0;i<4;i++)
             {
-                // The existing photo atlas is original project artwork; no third-party game imagery.
                 var m=shader!=null&&GraphicsSettings.currentRenderPipeline==null?new Material(shader):new Material(glass);
-                m.name="Fachada atlas "+i; m.color=Color.white;m.mainTexture=atlas;
-                if(m.HasProperty("_AtlasRect")) m.SetVector("_AtlasRect",tiles[i]);
-                else {m.mainTextureScale=new Vector2(.5f,.5f);m.mainTextureOffset=new Vector2(tiles[i].x,tiles[i].y);}
+                m.name="Fachada estilizada "+i;m.color=palette[i];
+                if(m.HasProperty("_Style"))m.SetFloat("_Style",i);
                 m.enableInstancing=true;materials.Add(m);districtFacades[i]=m;
             }
         }
@@ -151,13 +147,13 @@ namespace PrimePro.Manhattan
             Box("Cornice",new Vector3(0,height+.1f,0),new Vector3(width+.7f,.45f,depth+.7f),curb,building,false);
             Box("Setback roof",new Vector3(0,height+1.5f,0),new Vector3(width*.65f,2.6f,depth*.65f),curb,building,false);
             if(!detailed) return;
-            for(float y=4.2f;y<height;y+=4)
+            for(float y=4.2f;y<height;y+=8)
                 Box("Stone stringcourse",new Vector3(0,y,0),new Vector3(width+.25f,.13f,depth+.25f),curb,building,false);
             foreach(int side in new[]{-1,1})
             {
                 for(float offset=-9;offset<=9;offset+=6)
                 {
-                    // Keep the photographic shop bays visible; opaque blue slabs hid the atlas.
+                    // Keep entrances and shop silhouettes clear from the driving lane.
                     if(Mathf.Abs(offset)<1)Box("Entrance door",new Vector3(side*(width/2+.08f),1.5f,offset),new Vector3(.07f,2.4f,1.15f),glass,building,false);
                     Box("Shop transom",new Vector3(side*(width/2+.17f),2.95f,offset),new Vector3(.16f,.08f,3.95f),metal,building,false);
                     Box("Door jamb",new Vector3(side*(width/2+.17f),1.7f,offset+1.95f),new Vector3(.16f,3,.12f),metal,building,false);
@@ -186,8 +182,8 @@ namespace PrimePro.Manhattan
                 uv.Add(Vector2.zero);uv.Add(new Vector2(u,0));uv.Add(new Vector2(0,v));uv.Add(new Vector2(u,v));
                 triangles.AddRange(new[]{n,n+2,n+1,n+2,n+3,n+1});
             }
-            var mesh=new Mesh {name="Facade UV • 12m modules"};mesh.SetVertices(vertices);mesh.SetUVs(0,uv);mesh.SetTriangles(triangles,0);mesh.RecalculateNormals();mesh.RecalculateBounds();districtMeshes.Add(mesh);
-            var shell=new GameObject("Textured architecture");shell.transform.SetParent(parent,false);shell.AddComponent<MeshFilter>().sharedMesh=mesh;shell.AddComponent<MeshRenderer>().sharedMaterial=material;
+            var mesh=new Mesh {name="Facade • shared procedural material"};mesh.SetVertices(vertices);mesh.SetUVs(0,uv);mesh.SetTriangles(triangles,0);mesh.RecalculateNormals();mesh.RecalculateBounds();districtMeshes.Add(mesh);
+            var shell=new GameObject("Stylized architecture");shell.transform.SetParent(parent,false);shell.AddComponent<MeshFilter>().sharedMesh=mesh;shell.AddComponent<MeshRenderer>().sharedMaterial=material;
         }
         void StreetCorner(float x,float z)
         {
@@ -210,8 +206,7 @@ namespace PrimePro.Manhattan
             Detail("Lamp arm",new Vector3(x-side*1.3f,7.3f,z),new Vector3(2.6f,.12f,.12f),metal);
             Detail("Lamp head",new Vector3(x-side*2.5f,7.2f,z),new Vector3(.9f,.16f,.4f),lamp);
             Detail("Tree planter",new Vector3(side*13,.35f,z+7),new Vector3(1.8f,.2f,2.2f),metal);
-            Detail("Tree trunk",new Vector3(side*13,2,z+7),new Vector3(.24f,3.6f,.24f),wood);
-            var crown=GameObject.CreatePrimitive(PrimitiveType.Sphere);crown.name="Tree canopy";crown.transform.SetParent(districtRoot,false);crown.transform.localPosition=new Vector3(side*13,4.5f,z+7);crown.transform.localScale=new Vector3(3.4f,4,3.4f);crown.GetComponent<Renderer>().sharedMaterial=leaf;RemoveCollider(crown.GetComponent<Collider>());
+            BuildBranchTree(new Vector3(side*13,.45f,z+7),.85f,Mathf.RoundToInt(z)+side);
             Detail("Bench seat",new Vector3(side*15,.75f,z+3),new Vector3(.65f,.12f,2),wood);
             Detail("Bench back",new Vector3(side*15.3f,1.1f,z+3),new Vector3(.12f,.65f,2),wood);
             foreach(float offset in new[]{-.7f,.7f}) Detail("Bench leg",new Vector3(side*15,.45f,z+3+offset),new Vector3(.5f,.6f,.1f),metal);
@@ -222,7 +217,7 @@ namespace PrimePro.Manhattan
         {
             for(int i=0;i<10;i++)
             {
-                var g=new GameObject("Traffic • sedan");g.transform.SetParent(transform,false);g.transform.position=new Vector3((i%5-2)*80+(i<5?4:-4),.8f,-130+i%5*43);
+                var g=new GameObject("Traffic • sedan");g.transform.SetParent(transform,false);g.transform.position=new Vector3((i%5-2)*80+(i<5?4:-4),.65f,-130+i%5*43);
                 var body=g.AddComponent<BoxCollider>();body.center=new Vector3(0,.15f,0);body.size=new Vector3(1.9f,1.5f,4.4f);
                 var color=Mat("Vehicle paint",i%3==0?new Color(.85f,.52f,.055f):new Color(.18f+i*.025f,.23f,.28f),.65f);
                 BuildSedan(g.transform,color,false,i%3);
@@ -237,9 +232,10 @@ namespace PrimePro.Manhattan
             if(shader!=null) {var sky=new Material(shader);materials.Add(sky);RenderSettings.skybox=sky;DriverCamera.clearFlags=CameraClearFlags.Skybox;}
             DriverCamera.allowHDR=false;DriverCamera.allowMSAA=true;
         }
-        void UpgradeCockpit(Transform car) => BuildRefinedCockpit(car);
+        void UpgradeCockpit(Transform car) {if(!BuildAuthoredCockpit(car))throw new System.InvalidOperationException("Modelo de veículo não importado.");}
         void LateUpdate()
         {
+            UpdateLivingCity();
             UpdateVehiclePresentation();
             UpdateRoute();
             UpdateGroundCampaign();

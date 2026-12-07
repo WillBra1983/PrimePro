@@ -15,11 +15,8 @@ namespace PrimePro.Space3D
 
         Material AirframePaint(Color tint, float gloss)
         {
-            var shader = Resources.Load<Shader>("CabinAlloy");
-            if (shader == null) return Paint(tint.r, tint.g, tint.b, .35f);
-            var coating = new Material(shader) { color = tint };
-            coating.SetFloat("_Polish", gloss);
-            return coating;
+            var finishes=PremiumVehicleSurface.Attach(gameObject,true);
+            return finishes.Owned("Spacecraft forged surface",tint,gloss,gloss>.6f?2:1);
         }
 
         void BuildAirframe(Transform view)

@@ -9,8 +9,8 @@ namespace PrimePro.Manhattan
         void VehicleMaterials()
         {
             if(automotiveGlass)return;
-            automotiveGlass=Mat("Automotive smoked glass",new Color(.055f,.105f,.14f),.92f);
-            alloy=Mat("Machined aluminium",new Color(.54f,.57f,.6f),.8f);
+            automotiveGlass=PremiumMat("Automotive smoked glass",new Color(.055f,.105f,.14f),.92f,4);
+            alloy=PremiumMat("Machined aluminium",new Color(.54f,.57f,.6f),.8f,2);
             vehicleRubber=Mat("Tyre sidewalls",new Color(.025f,.029f,.032f),.12f);
             signatureRed=VehicleLamp("LED red signature",new Color(.65f,.015f,.006f));signatureRed.SetColor("_EmissionColor",new Color(.7f,.015f,.005f));
             alloy.SetFloat("_Metallic",.82f);
@@ -19,24 +19,41 @@ namespace PrimePro.Manhattan
         {
             CockpitMesh(name,root,new List<Vector3>{a,b,c,d},new List<int>{0,2,1,0,3,2},material);
         }
+        void CurvedVehicleGlazing(string name,Transform root,Material material,Vector3 a,Vector3 b,Vector3 c,Vector3 d)
+        {
+            var v=new List<Vector3>();var t=new List<int>();const int cols=16,rows=6;
+            var normal=Vector3.Cross(d-a,b-a).normalized;
+            for(int row=0;row<=rows;row++)for(int col=0;col<=cols;col++)
+            {
+                float f=(float)row/rows,u=(float)col/cols;
+                var p=Vector3.Lerp(Vector3.Lerp(a,d,u),Vector3.Lerp(b,c,u),f);
+                p+=normal*(Mathf.Sin(u*Mathf.PI)*Mathf.Sin(f*Mathf.PI)*.055f);
+                if(Mathf.Abs(normal.z)>.5f)p.y+=.075f*(1-(u*2-1)*(u*2-1))*f;
+                v.Add(p);if(row==0||col==0)continue;
+                int n=row*(cols+1)+col,k=n-cols-2;t.AddRange(new[]{k,k+1,n-1,k+1,n,n-1});
+            }
+            CockpitMesh(name,root,v,t,material);
+        }
         void BuildCoachwork(Transform root,Material finish,int variant)
         {
             VehicleMaterials();
-            float roof=variant==1?1.02f:.83f;
+            float roof=variant==1?.86f:.74f;
             Vector3 fl=new Vector3(-.64f,roof,.4f),fr=new Vector3(.64f,roof,.4f),
                 rl=new Vector3(-.66f,roof,-.83f),rr=new Vector3(.66f,roof,-.83f),
                 bl=new Vector3(-.84f,.3f,1.13f),br=new Vector3(.84f,.3f,1.13f),
                 tl=new Vector3(-.85f,.32f,-1.52f),tr=new Vector3(.85f,.32f,-1.52f);
-            VehicleQuad("Raked front glazing",root,automotiveGlass,bl,fl,fr,br);
-            VehicleQuad("Raked rear glazing",root,automotiveGlass,tr,rr,rl,tl);
-            VehicleQuad("Left side glazing",root,automotiveGlass,tl,rl,fl,bl);
-            VehicleQuad("Right side glazing",root,automotiveGlass,br,fr,rr,tr);
-            // Shallow crowned roof: three curved strips instead of a rectangular slab.
-            for(int strip=0;strip<8;strip++)
+            CurvedVehicleGlazing("Raked front glazing",root,automotiveGlass,bl,fl,fr,br);
+            CurvedVehicleGlazing("Raked rear glazing",root,automotiveGlass,tr,rr,rl,tl);
+            CurvedVehicleGlazing("Left side glazing",root,automotiveGlass,tl,rl,fl,bl);
+            CurvedVehicleGlazing("Right side glazing",root,automotiveGlass,br,fr,rr,tr);
+            var roofVertices=new List<Vector3>();var roofTriangles=new List<int>();
+            for(int row=0;row<=8;row++)for(int col=0;col<=16;col++)
             {
-                float a=-1+strip*.25f,b=a+.25f;
-                VehicleQuad("Crowned painted roof",root,finish,new Vector3(a*.66f,roof+.055f*(1-a*a),-.85f),new Vector3(b*.66f,roof+.055f*(1-b*b),-.85f),new Vector3(b*.64f,roof+.055f*(1-b*b),.42f),new Vector3(a*.64f,roof+.055f*(1-a*a),.42f));
+                float f=row/8f,u=-1+col/8f;
+                roofVertices.Add(new Vector3(u*Mathf.Lerp(.66f,.64f,f),roof+.075f*(1-u*u),Mathf.Lerp(-.85f,.42f,f)));
+                if(row==0||col==0)continue;int n=row*17+col,k=n-18;roofTriangles.AddRange(new[]{k,n-1,k+1,k+1,n-1,n});
             }
+            CockpitMesh("Crowned painted roof",root,roofVertices,roofTriangles,finish);
             foreach(int side in new[]{-1,1})
             {
                 CockpitBeam("Windscreen surround",root,new Vector3(side*.84f,.3f,1.13f),new Vector3(side*.64f,roof,.4f),.055f,finish);

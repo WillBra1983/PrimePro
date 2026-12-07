@@ -113,6 +113,8 @@ namespace PrimePro.Manhattan
         }
         void SetupVehicleSystems(Transform car)
         {
+            if(!authoredCockpit)
+            {
             var bodyPaint=Mat("Player • midnight blue",new Color(.055f,.15f,.24f),.72f);
             bodyPaint.SetFloat("_Metallic",.65f);
             BuildSedan(car,bodyPaint,true);
@@ -127,6 +129,12 @@ namespace PrimePro.Manhattan
             gearLever=Box("Gear selector",new Vector3(.05f,.36f,-.25f),new Vector3(.065f,.22f,.065f),concrete,car,false).transform;
             gasPedal=Box("Accelerator pedal",new Vector3(-.26f,-.13f,.53f),new Vector3(.1f,.18f,.025f),metal,car,false).transform;
             brakePedal=Box("Brake pedal",new Vector3(-.48f,-.13f,.53f),new Vector3(.15f,.14f,.025f),metal,car,false).transform;
+            }
+            else
+            {
+                gearLever=new GameObject("Gear selector state").transform;gearLever.SetParent(car,false);
+                gasPedal=FindModelPart(authoredBody,"InteriorPedalAccel");brakePedal=FindModelPart(authoredBody,"InteriorPedalBrake");
+            }
             foreach(var part in car.GetComponentsInChildren<Transform>())if(part.name=="Windshield wiper")wiperBlades.Add(part);
             stopLamp=VehicleLamp("Player brake lamps",new Color(.35f,.015f,.008f));
             reverseLamp=VehicleLamp("Player reverse lamps",new Color(.3f,.3f,.27f));
@@ -137,16 +145,16 @@ namespace PrimePro.Manhattan
             {
                 Box("Brake lamp",new Vector3(side*.64f,.12f,-2.18f),new Vector3(.38f,.13f,.035f),stopLamp,car,false);
                 Box("Reverse lamp",new Vector3(side*.4f,.12f,-2.19f),new Vector3(.12f,.1f,.035f),reverseLamp,car,false);
-                Box("Headlamp",new Vector3(side*.64f,.13f,2.15f),new Vector3(.4f,.14f,.035f),headLamp,car,false);
+                Box("Headlamp",new Vector3(side*.64f,.065f,2.15f),new Vector3(.4f,.14f,.035f),headLamp,car,false);
                 foreach(float z in new[]{-2.2f,2.17f})
                 {
-                    var signal=Box("Turn signal",new Vector3(side*.83f,.13f,z),new Vector3(.1f,.11f,.04f),indicatorLamp,car,false).GetComponent<Renderer>();
+                    var signal=Box("Turn signal",new Vector3(side*.72f,z>0?.065f:.13f,z),new Vector3(.1f,.11f,.04f),indicatorLamp,car,false).GetComponent<Renderer>();
                     (side<0?leftIndicators:rightIndicators).Add(signal);
                 }
                 var light=new GameObject("Low beam").AddComponent<Light>();light.transform.SetParent(car,false);light.transform.localPosition=new Vector3(side*.64f,.14f,2.2f);
                 light.transform.localRotation=Quaternion.Euler(4,side*5,0);light.type=LightType.Spot;light.range=35;light.spotAngle=65;light.intensity=2.3f;light.shadows=LightShadows.None;light.enabled=false;headlightBeams[index++]=light;
             }
-            foreach(var wheel in wheels) playerWheelVisuals.Add(CreateWheel(car,wheel.transform.localPosition-Vector3.up*.1f));
+            foreach(var wheel in wheels) playerWheelVisuals.Add(authoredCockpit?AuthoredWheel(car,wheel):CreateWheel(car,wheel.transform.localPosition-Vector3.up*.1f));
             CreateMirror(car);
             motorAudio=car.gameObject.AddComponent<AudioSource>();motorAudio.loop=true;motorAudio.spatialBlend=0;motorAudio.volume=.08f;motorAudio.clip=MakeTone("Engine synthesized",90,true);motorAudio.Play();
             hornAudio=car.gameObject.AddComponent<AudioSource>();hornAudio.loop=true;hornAudio.spatialBlend=0;hornAudio.volume=.15f;hornAudio.clip=MakeTone("Horn synthesized",330,false);
@@ -162,12 +170,25 @@ namespace PrimePro.Manhattan
         void CreateMirror(Transform car)
         {
             var shader=Resources.Load<Shader>("ManhattanMirror");if(shader==null)return;
-            mirrorTexture=new RenderTexture(256,128,16) {name="Rearview 256x128",antiAliasing=1};mirrorTexture.Create();
+            mirrorTexture=new RenderTexture(320,80,16) {name="Shared rearview 320x80",antiAliasing=1};mirrorTexture.Create();
             var material=new Material(shader);materials.Add(material);material.mainTexture=mirrorTexture;
-            mirrorScreen=Box("Live rearview display",RearMirrorCenter+Vector3.back*.023f,new Vector3(.275f,.075f,.002f),material,car,false).GetComponent<Renderer>();
+            var mirrorPosition=authoredCockpit?authoredEye+new Vector3(.3f,.19f,.48f):RearMirrorCenter;
+            if(authoredCockpit)BeveledPart("Rearview mirror frame",car,mirrorPosition,new Vector3(.3f,.095f,.035f),.015f,dark);
+            mirrorScreen=Box("Live rearview display",mirrorPosition+Vector3.back*.023f,new Vector3(.275f,.075f,.002f),material,car,false).GetComponent<Renderer>();
             var go=new GameObject("Rearview camera");go.transform.SetParent(car,false);go.transform.localPosition=new Vector3(0,1,-2.25f);go.transform.localRotation=Quaternion.Euler(0,180,0);
             mirrorCamera=go.AddComponent<Camera>();mirrorCamera.enabled=false;mirrorCamera.cullingMask=~(1<<12);mirrorCamera.fieldOfView=65;mirrorCamera.farClipPlane=90;mirrorCamera.nearClipPlane=.15f;
             mirrorCamera.clearFlags=CameraClearFlags.Skybox;mirrorCamera.allowHDR=false;mirrorCamera.allowMSAA=false;mirrorCamera.targetTexture=mirrorTexture;
+        }
+        void UpdateHeadlightState()
+        {
+            bool enabled=headlights||cityHour>=18||cityHour<6;
+            if(headLamp)headLamp.SetColor("_EmissionColor",enabled?Color.white*1.5f:Color.black);
+            if(headlightBeams==null)return;
+            for(int i=0;i<headlightBeams.Length;i++)
+            {
+                headlightBeams[i].enabled=enabled&&(profile>0||i==0);
+                headlightBeams[i].range=profile==0?24:35;
+            }
         }
         void UpdateVehiclePresentation()
         {
@@ -181,19 +202,15 @@ namespace PrimePro.Manhattan
             foreach(var r in rightIndicators) r.enabled=blink&&(hazards||indicator>0);
             if(stopLamp)stopLamp.SetColor("_EmissionColor",Color.red*(brake>.05f||Handbrake||Selector==DriveSelector.Park?1.8f:.1f));
             if(reverseLamp)reverseLamp.SetColor("_EmissionColor",Selector==DriveSelector.Reverse?Color.white*1.4f:Color.black);
-            if(headLamp)headLamp.SetColor("_EmissionColor",headlights?Color.white*1.5f:Color.black);
+            UpdateHeadlightState();
             if(indicatorLamp)indicatorLamp.SetColor("_EmissionColor",new Color(1,.35f,.01f)*1.3f);
-            if(headlightBeams!=null)foreach(var light in headlightBeams)light.enabled=headlights&&profile>0;
             if(mirrorScreen)mirrorScreen.enabled=profile>0;
-            if(speedDisplay)speedDisplay.text=Mathf.RoundToInt(Mathf.Abs(SignedSpeed)*3.6f)+" km/h  "+GearLabel()+"\n"+Mathf.RoundToInt(EngineRpm)+" rpm";
-            if(speedNeedle)speedNeedle.localRotation=Quaternion.Euler(0,0,140-Mathf.Clamp01(Mathf.Abs(SignedSpeed)*3.6f/180)*280);
-            if(rpmNeedle)rpmNeedle.localRotation=Quaternion.Euler(0,0,140-Mathf.Clamp01(EngineRpm/7000)*280);
-            if(modeDisplay)modeDisplay.text=GroundActivities?"MANHATTAN\nFREE DRIVE":ground!=null&&ground.Fighting?"DEFESA ATIVA\nOP. MANHATTAN":"EXTRAÇÃO\nRIVERSIDE PARK";
+            UpdateDigitalCockpit();
             lookBack=touchRear||rearButton.Sample()||Input.GetKey(KeyCode.B);
             float look=lookBack?180:Input.GetKey(KeyCode.Z)?-65:Input.GetKey(KeyCode.X)?65:0;
             if(!GroundCinematic)
             {
-                DriverCamera.transform.localRotation=Quaternion.Slerp(DriverCamera.transform.localRotation,Quaternion.Euler(0,look,0),Time.deltaTime*9);
+                DriverCamera.transform.localRotation=Quaternion.Slerp(DriverCamera.transform.localRotation,Quaternion.Euler(detailedCockpit?0:authoredCockpit?4:0,look,0),Time.deltaTime*9);
                 DriverCamera.transform.localPosition=Vector3.Lerp(DriverCamera.transform.localPosition,lookBack?new Vector3(0,1.25f,-.75f):new Vector3(-.4f,1.12f,-.65f),Time.deltaTime*9);
             }
             if(gearLever)gearLever.localRotation=Quaternion.Euler(Selector==DriveSelector.Reverse?-18:Selector==DriveSelector.Drive?18:0,0,0);

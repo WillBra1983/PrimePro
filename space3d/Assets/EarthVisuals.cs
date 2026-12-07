@@ -78,14 +78,14 @@ namespace PrimePro.Space3D
             whitePaint.SetFloat("_Metallic",.25f);whitePaint.SetFloat("_Smoothness",.58f);
             tirePaint.SetFloat("_Smoothness",.12f);
         }
-        Mesh SceneUV(MeshFilter source,Matrix4x4 matrix,bool facade)
+        Mesh SceneUV(MeshFilter source,Matrix4x4 matrix)
         {
-            var copy=Instantiate(source.sharedMesh);var vertices=copy.vertices;var normals=copy.normals;
+            var copy=Instantiate(source.sharedMesh);var vertices=copy.vertices;
             var uv=new Vector2[vertices.Length];
             for(int i=0;i<vertices.Length;i++)
             {
-                var p=matrix.MultiplyPoint3x4(vertices[i]);var n=matrix.MultiplyVector(normals[i]).normalized;
-                uv[i]=facade?new Vector2((Mathf.Abs(n.x)>.5f?p.z:p.x)/8f,p.y/12.8f):new Vector2(p.x,p.z)*.25f;
+                var p=matrix.MultiplyPoint3x4(vertices[i]);
+                uv[i]=new Vector2(p.x,p.z)*.25f;
             }
             copy.uv=uv;return copy;
         }

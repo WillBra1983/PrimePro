@@ -27,24 +27,26 @@ namespace PrimePro.Manhattan
             if(sedanBodyMesh)return sedanBodyMesh;
             float[] z={-2.2f,-2.05f,-1.8f,-1.55f,-1.35f,-1.15f,-.9f,-.3f,.55f,.9f,1.15f,1.35f,1.55f,1.8f,2.05f,2.2f},width={.67f,.81f,.89f,.93f,.95f,.95f,.94f,.94f,.94f,.94f,.94f,.95f,.94f,.87f,.76f,.62f},height={.06f,.2f,.29f,.33f,.34f,.34f,.34f,.32f,.3f,.28f,.27f,.26f,.25f,.22f,.17f,.08f};
             var vertices=new List<Vector3>();var triangles=new List<int>();
-            for(int ring=0;ring<z.Length;ring++)
+            const int rings=65,sides=40;
+            for(int ring=0;ring<rings;ring++)
             {
-                float w=width[ring],h=height[ring];
-                float wheelDistance=Mathf.Abs(Mathf.Abs(z[ring])-1.35f);
+                float at=(float)ring/(rings-1)*(z.Length-1);int k=Mathf.Min((int)at,z.Length-2);float t=at-k;
+                Vector3 point=PrimePro.Space3D.VehicleCraft.Curve(new Vector3(width[Mathf.Max(0,k-1)],height[Mathf.Max(0,k-1)],z[Mathf.Max(0,k-1)]),new Vector3(width[k],height[k],z[k]),new Vector3(width[k+1],height[k+1],z[k+1]),new Vector3(width[Mathf.Min(z.Length-1,k+2)],height[Mathf.Min(z.Length-1,k+2)],z[Mathf.Min(z.Length-1,k+2)]),t);
+                float w=point.x,h=point.y,wheelDistance=Mathf.Abs(Mathf.Abs(point.z)-1.35f);
                 float sill=wheelDistance<.43f?-.3f+.44f*Mathf.Sqrt(1-wheelDistance*wheelDistance/(.43f*.43f)):-.3f;
-                Vector2[] section={new Vector2(-w*.65f,-.38f),new Vector2(-w*.93f,sill),new Vector2(-w,sill+.025f),new Vector2(-w,.16f),new Vector2(-w*.92f,h-.035f),new Vector2(-w*.65f,h),new Vector2(0,h+.025f),new Vector2(w*.65f,h),new Vector2(w*.92f,h-.035f),new Vector2(w,.16f),new Vector2(w,sill+.025f),new Vector2(w*.93f,sill),new Vector2(w*.65f,-.38f)};
-                foreach(var p in section)vertices.Add(new Vector3(p.x,p.y,z[ring]));
-                if(ring==0)continue;
-                for(int j=0;j<13;j++)
+                Vector3[] section={new Vector3(-w*.65f,-.38f,0),new Vector3(-w*.93f,sill,0),new Vector3(-w,sill+.025f,0),new Vector3(-w,.16f,0),new Vector3(-w*.92f,h-.035f,0),new Vector3(-w*.65f,h,0),new Vector3(0,h+.025f,0),new Vector3(w*.65f,h,0),new Vector3(w*.92f,h-.035f,0),new Vector3(w,.16f,0),new Vector3(w,sill+.025f,0),new Vector3(w*.93f,sill,0),new Vector3(w*.65f,-.38f,0)};
+                for(int j=0;j<sides;j++)
                 {
-                    int a=(ring-1)*13+j,b=ring*13+j,c=(ring-1)*13+(j+1)%13,d=ring*13+(j+1)%13;
-                    triangles.AddRange(new[]{a,b,c,c,b,d});
+                    float u=(float)j/sides*section.Length;int n=(int)u;
+                    var p=PrimePro.Space3D.VehicleCraft.Curve(section[(n+section.Length-1)%section.Length],section[n],section[(n+1)%section.Length],section[(n+2)%section.Length],u-n);
+                    p.z=point.z;vertices.Add(p);if(ring==0)continue;
+                    int v=(ring-1)*sides+j,vn=(ring-1)*sides+(j+1)%sides;triangles.AddRange(new[]{v,v+sides,vn,vn,v+sides,vn+sides});
                 }
             }
-            for(int j=1;j<12;j++) {triangles.AddRange(new[]{0,j,j+1});int last=(z.Length-1)*13;triangles.AddRange(new[]{last,last+j+1,last+j});}
+            for(int j=1;j<sides-1;j++){triangles.AddRange(new[]{0,j,j+1});int last=(rings-1)*sides;triangles.AddRange(new[]{last,last+j+1,last+j});}
             sedanBodyMesh=new Mesh {name="Sedan • shaped body"};sedanBodyMesh.SetVertices(vertices);sedanBodyMesh.SetTriangles(triangles,0);sedanBodyMesh.RecalculateNormals();sedanBodyMesh.RecalculateBounds();districtMeshes.Add(sedanBodyMesh);return sedanBodyMesh;
         }
-        void BuildSedan(Transform root,Material finish,bool player,int variant=0)
+        void BuildProceduralSedan(Transform root,Material finish,bool player,int variant=0)
         {
             finish.SetFloat("_Metallic",.58f);
             var shape=new GameObject("Sculpted body");shape.transform.SetParent(root,false);shape.AddComponent<MeshFilter>().sharedMesh=SedanHull();shape.AddComponent<MeshRenderer>().sharedMaterial=finish;
@@ -55,8 +57,8 @@ namespace PrimePro.Manhattan
             {
                 Box("Beltline",new Vector3(side*.93f,.19f,-.1f),new Vector3(.035f,.035f,2.9f),metal,root,false);
                 foreach(float z in new[]{-.65f,.65f}) Box("Door handle",new Vector3(side*.951f,.21f,z),new Vector3(.025f,.035f,.17f),white,root,false);
-                Box("Side mirror housing",new Vector3(side*1.02f,.53f,.82f),new Vector3(.22f,.15f,.3f),finish,root,false);
-                Box("Side mirror glass",new Vector3(side*1.02f,.53f,.655f),new Vector3(.17f,.11f,.015f),glass,root,false);
+                CombatPart(PrimitiveType.Sphere,"Side mirror housing",root,new Vector3(side*1.02f,.53f,.82f),new Vector3(.25f,.14f,.34f),finish);
+                CombatPart(PrimitiveType.Sphere,"Side mirror glass",root,new Vector3(side*1.02f,.53f,.655f),new Vector3(.18f,.1f,.016f),glass);
             }
             if(player)return;
             BuildCoachwork(root,finish,variant);

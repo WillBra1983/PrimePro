@@ -28,7 +28,7 @@ namespace PrimePro.Manhattan
             }
             else
             {
-                string description=ground.Phase==GroundPhase.Defeat?"A operação pode ser reiniciada. Cidade, controles e recordes foram preservados.":"Lia: precisamos retomar a rede da cidade.\n\nEnfrente duas ondas de sentinelas e o comandante. Destrua as escoltas para abrir seu escudo. Depois, alcance a praça do Riverside Park e aguarde a nave de Ícaro.\n\nCtrl: disparar • J: pulso • T: mira assistida.\n1: canhão • 2: duplo • 3: dispersão. No celular, use os botões de combate e o tiro automático.";
+                string description=ground.Phase==GroundPhase.Defeat?"A operação pode ser reiniciada. Cidade, controles e recordes foram preservados.":"Lia: precisamos retomar a rede da cidade.\n\nPersiga os batedores pelas avenidas e combata duas ondas de sentinelas. O comandante tenta fugir pelos cruzamentos. Destrua as escoltas para abrir seu escudo. Depois, alcance a praça do Riverside Park e aguarde a nave de Ícaro.\n\nCtrl: disparar • J: pulso • T: mira assistida.\n1: canhão • 2: duplo • 3: dispersão. No celular, use os botões de combate e o tiro automático.";
                 GUI.Label(new Rect(rect.x+22,rect.y+66,w-44,h-174),description,text);
                 if(ClickButton(new Rect(rect.x+22,rect.y+h-102,(w-52)/2,40),ground.Phase==GroundPhase.Defeat?"Reiniciar operação":"Iniciar operação"))StartGroundMission();
                 if(ClickButton(new Rect(rect.x+w/2+4,rect.y+h-102,(w-52)/2,40),"Explorar cidade"))EnterFreeDrive();

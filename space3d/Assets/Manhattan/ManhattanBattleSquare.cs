@@ -23,8 +23,7 @@ namespace PrimePro.Manhattan
                 {
                     Detail("Stone planter",p+Vector3.up*.55f,new Vector3(7,1.1f,7),curb,true);
                     Detail("Planted bed",p+Vector3.up*1.12f,new Vector3(6.6f,.1f,6.6f),leaf);
-                    CylinderDetail("Square tree trunk",p+Vector3.up*2.9f,new Vector3(.4f,1.8f,.4f),wood);
-                    var tree=GameObject.CreatePrimitive(PrimitiveType.Sphere);tree.name="Square tree canopy";tree.transform.SetParent(districtRoot,false);tree.transform.localPosition=p+Vector3.up*5;tree.transform.localScale=new Vector3(6,5,6);tree.GetComponent<Renderer>().sharedMaterial=leaf;RemoveCollider(tree.GetComponent<Collider>());
+                    BuildBranchTree(p+Vector3.up*1.15f,1.1f,side*13+end);
                 }
                 Detail("Square lamp",p+new Vector3(-side*5,3.5f,0),new Vector3(.14f,7,.14f),metal);
                 Detail("Square light head",p+new Vector3(-side*5,7,0),new Vector3(1.1f,.12f,.6f),lamp);

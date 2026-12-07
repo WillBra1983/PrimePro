@@ -63,7 +63,7 @@ namespace PrimePro.Manhattan
             EditorSceneManager.OpenScene("Assets/Manhattan/ManhattanDrive.unity");Attach();EditorApplication.isPlaying=true;
         }
         static void SetStage(int stage)
-        {SessionState.SetInt("ppf.verify.stage",stage);SessionState.SetFloat("ppf.verify.stageTime",(float)EditorApplication.timeSinceStartup);}
+        {SessionState.SetInt("ppf.verify.stage",stage);SessionState.SetFloat("ppf.verify.stageTime",(float)EditorApplication.timeSinceStartup);SessionState.SetFloat("ppf.verify.stageSimTime",Time.time);}
         static object Field(object owner,string name) => owner.GetType().GetField(name,Access).GetValue(owner);
         static void Set(object owner,string name,object value) => owner.GetType().GetField(name,Access).SetValue(owner,value);
         static void Call(object owner,string name,params object[] args) => owner.GetType().GetMethod(name,Access).Invoke(owner,args);
@@ -108,23 +108,27 @@ namespace PrimePro.Manhattan
                 if(stage==0)
                 {
                     Call(game,"EnterFreeDrive");Set(game,"profile",0);Call(game,"ApplyProfile");
-                    SessionState.SetFloat("ppf.verify.startZ",game.Car.position.z);Set(game,"VerificationThrottle",true);SetStage(1);Log("Driving test started");
+                    SessionState.SetFloat("ppf.verify.startZ",game.Car.position.z);Set(game,"VerificationThrottle",true);SessionState.SetInt("ppf.verify.stepStart",game.VerificationPhysicsSteps);SetStage(1);Log("Driving test started");
                 }
-                else if(stage==1&&elapsed>3)
+                else if(stage==1&&game.VerificationPhysicsSteps-SessionState.GetInt("ppf.verify.stepStart",0)>=150)
                 {
                     Require(game.Car.position.z>SessionState.GetFloat("ppf.verify.startZ",0)+3,"Vehicle did not move forward");
+                    SaveFrame(game.DriverCamera,"08-Cockpit-Driving.png");
                     float speed=game.Car.linearVelocity.magnitude;Require(speed>1,"No forward speed");SessionState.SetFloat("ppf.verify.speed",speed);
-                    Set(game,"VerificationThrottle",false);Set(game,"VerificationBrake",true);SetStage(2);Log("PASS: driving at "+speed.ToString("0.00")+" m/s");
+                    Set(game,"VerificationThrottle",false);Set(game,"VerificationBrake",true);SessionState.SetInt("ppf.verify.stepStart",game.VerificationPhysicsSteps);SetStage(2);Log("PASS: driving at "+speed.ToString("0.00")+" m/s");
                 }
-                else if(stage==2&&elapsed>2)
+                else if(stage==2&&game.VerificationPhysicsSteps-SessionState.GetInt("ppf.verify.stepStart",0)>=150)
                 {
-                    Require(game.Car.linearVelocity.magnitude<SessionState.GetFloat("ppf.verify.speed",1)*.5f,"Brakes did not slow vehicle");
+                    Require(game.Car.linearVelocity.magnitude<SessionState.GetFloat("ppf.verify.speed",1)*.5f,"Brakes did not slow vehicle: speed="+game.Car.linearVelocity.magnitude+" initial="+SessionState.GetFloat("ppf.verify.speed",1)+" steps="+game.VerificationPhysicsSteps);
                     Set(game,"VerificationBrake",false);SaveFrame(game.DriverCamera,"01-City.png");
                     VerifyWeaponPatterns(game);CaptureVisualChanges(game);Call(game,"StartGroundMission",false);
                     Set(game,"autoGroundFire",true);SetStage(3);Log("PASS: braking; combat begun with real projectiles");
                 }
                 else if(stage==3)
                 {
+                    // Weapon/mission regression follows mobile targets; physical driving
+                    // is covered in stages 1/2/4 and route continuity in LivingVerification.
+                    FollowCombatTarget(game,now);
                     if(elapsed>2&&!SessionState.GetBool("ppf.verify.battleCapture",false))
                     {SaveFrame(game.DriverCamera,"02-Battle.png");SessionState.SetBool("ppf.verify.battleCapture",true);}
                     Require(run.Phase!=GroundPhase.Defeat,"Autofire battle was lost; inspect balance/targeting");
@@ -159,6 +163,22 @@ namespace PrimePro.Manhattan
                 }
             }
             catch(Exception error) {Finish(2,error.ToString());}
+        }
+        static void FollowCombatTarget(ManhattanDrive game,double now)
+        {
+            if(now-SessionState.GetFloat("ppf.verify.follow",0)<1.5)return;
+            var enemies=(System.Collections.IList)Field(game,"groundEnemies");object target=null;
+            foreach(var enemy in enemies)
+            {
+                if((int)Field(enemy,"Health")<=0)continue;
+                if(target==null||((bool)Field(target,"Boss")&&!(bool)Field(enemy,"Boss")))target=enemy;
+            }
+            if(target==null)return;SessionState.SetFloat("ppf.verify.follow",(float)now);
+            Vector3 p=((Transform)Field(target,"Body")).position;
+            float x=Mathf.Round(p.x/80)*80,z=Mathf.Round(p.z/80)*80;
+            var seat=Mathf.Abs(p.x-x)<Mathf.Abs(p.z-z)?new Vector3(x+4,1,p.z-22):new Vector3(p.x-22,1,z+4);
+            game.Car.position=seat;game.Car.rotation=Quaternion.LookRotation(new Vector3(p.x-seat.x,0,p.z-seat.z));
+            game.Car.linearVelocity=Vector3.zero;game.Car.angularVelocity=Vector3.zero;Physics.SyncTransforms();
         }
         static void VerifyWeaponPatterns(ManhattanDrive game)
         {

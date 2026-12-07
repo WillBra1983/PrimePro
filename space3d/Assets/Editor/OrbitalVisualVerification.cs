@@ -23,7 +23,7 @@ namespace PrimePro.Space3D
                 if (texture == null || texture.width != width || texture.height != width / 2)
                     throw new InvalidOperationException("Unexpected orbital texture dimensions: " + asset);
             }
-            foreach (string resource in new[] { "DeepSky", "PlanetLimb", "OrbitalSurface", "CabinAlloy", "SaturnBands", "StellarPoint" })
+            foreach (string resource in new[] { "DeepSky", "PlanetLimb", "OrbitalSurface", "VehicleFinish", "SaturnBands", "StellarPoint" })
             {
                 var shader = Resources.Load<Shader>(resource);
                 if (shader == null || ShaderUtil.ShaderHasError(shader))
