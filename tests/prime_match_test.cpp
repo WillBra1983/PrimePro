@@ -55,7 +55,14 @@ int main() {
     assert(ppf_match_resolve_generation(nullptr,group,13).blast_mask==0);
     assert(ppf_match_resolve_generation(colors.data(),group,-1).blast_mask==0);
 
-    assert(ppf_match_level_target(1) == 900 && ppf_match_level_target(24) == 4120);
+    assert(ppf_match_phase_state(899,900,1)==PPF_MATCH_PLAYING);
+    assert(ppf_match_phase_state(900,900,5)==PPF_MATCH_BONUS_PLAY);
+    assert(ppf_match_phase_state(1700,900,1)==PPF_MATCH_BONUS_PLAY);
+    assert(ppf_match_phase_state(1700,900,0)==PPF_MATCH_FINISHED_SUCCESS);
+    assert(ppf_match_phase_state(899,900,0)==PPF_MATCH_FINISHED_PARTIAL);
+    assert(ppf_match_phase_state(900,900,-1)==PPF_MATCH_FINISHED_SUCCESS);
+
+    assert(ppf_match_level_target(1) == 1800 && ppf_match_level_target(24) == 8240);
     assert(ppf_match_level_moves(1) == 22 && ppf_match_level_moves(24) == 16);
     assert(ppf_match_stars(296, 900) == 0 && ppf_match_stars(297, 900) == 1);
     assert(ppf_match_stars(594, 900) == 2 && ppf_match_stars(899, 900) == 2);

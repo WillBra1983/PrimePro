@@ -75,6 +75,9 @@ jobs:
           set -euo pipefail
           missing=0
           for asset in shared/primeprofast-tutorials.json \
+            tests/shooter_campaign_test.cpp \
+            app/src/main/cpp/ppf_shooter.inc \
+            shared/arcade/shooter/{player,scout,interceptor,gunship,boss_core,boss_wing,coast,city,orbit,cloud}.png \
             shared/arcade/{airplane,cockpit,rocket,spaceship}.png \
             shared/arcade/rival-{0,1,2,3}.png \
             shared/arcade/{flight-cockpit,flight-commander,flight-enemy,race-driver}.png \
