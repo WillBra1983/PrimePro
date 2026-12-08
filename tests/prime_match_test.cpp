@@ -10,53 +10,50 @@ uint64_t bit(int position) { return UINT64_C(1) << position; }
 int main() {
     std::array<int32_t, PPF_MATCH_CELLS> colors{};
     std::array<uint64_t, PPF_MATCH_MAX_GROUPS> masks{};
-    colors[0] = 0;
-    colors[1] = PPF_MATCH_BLACK;
-    colors[2] = colors[3] = 1;
-    assert(ppf_match_groups(colors.data(), 15, masks.data()) == 1);
-    assert(masks[0] == (bit(1) | bit(2) | bit(3)));
-    assert(ppf_match_groups(colors.data(), 0, masks.data()) == 0);
-    for (int i = 0; i < PPF_MATCH_CELLS; ++i) {
-        colors[i] = (i / PPF_MATCH_SIDE / 3 + i % PPF_MATCH_SIDE / 3) % 2;
-    }
-    assert(ppf_match_groups(colors.data(), bit(PPF_MATCH_CELLS) - 1, masks.data()) == PPF_MATCH_MAX_GROUPS);
+    colors[0]=0;colors[1]=PPF_MATCH_BLACK;colors[2]=colors[3]=1;
+    assert(ppf_match_groups(colors.data(),15,masks.data())==0); // no wildcards
+    colors[0]=colors[1]=colors[2]=PPF_MATCH_BLACK;colors[3]=100;
+    assert(ppf_match_groups(colors.data(),15,masks.data())==1);
+    assert(masks[0]==(bit(0)|bit(1)|bit(2)));
+    assert(ppf_match_groups(colors.data(),0,masks.data())==0);
+    for(int i=0;i<PPF_MATCH_CELLS;i++)colors[i]=(i/PPF_MATCH_SIDE/3+i%PPF_MATCH_SIDE/3)%2;
+    assert(ppf_match_groups(colors.data(),bit(PPF_MATCH_CELLS)-1,masks.data())==PPF_MATCH_MAX_GROUPS);
 
-    std::array<int32_t, PPF_MATCH_CELLS> values{};
-    const auto group = bit(0) | bit(1) | bit(2);
-    const auto next_group = bit(6) | bit(7) | bit(8);
-    values[0] = 5;
-    values[1] = 7;
-    values[2] = 11;
-    values[7] = 5;
-    auto event = ppf_match_resolve(values.data(), bit(1), group, group, 0, 23);
-    assert(event.points == 23 && event.black_value == 23);
-    assert(event.blast_kind == 1 && event.blast_mask == (group | bit(7)) && event.credited_mask == 0);
-
-    values[7] = 6;
-    event = ppf_match_resolve(values.data(), bit(1), group, group, 0, 23);
-    assert(event.points == 29 && event.black_value == 29 && event.credited_mask == bit(7));
-    event = ppf_match_resolve(values.data(), bit(1), group, group | next_group, 0, 23);
-    assert(event.points == 23 && event.credited_mask == 0);
-
-    values[2] = 19;
-    values[35] = 11;
-    const auto two_black = bit(0) | bit(1);
-    event = ppf_match_resolve(values.data(), two_black, group, group, 0, 31);
-    assert(event.blast_kind == 2 && event.points == 42 && event.black_value == 31);
-    assert(event.credited_mask == bit(35) && (event.blast_mask & bit(7)) == 0);
-    event = ppf_match_resolve(values.data(), two_black, group, group, bit(35), 31);
-    assert(event.points == 31 && event.credited_mask == 0);
-
-    values[35] = 0;
-    values[2] = 11;
-    event = ppf_match_resolve(values.data(), group, group, group, 0, 23);
-    assert(event.blast_kind == 3 && event.points == 29 && event.black_value == 29);
-    event = ppf_match_resolve(values.data(), group, group, group, 0, 58);
-    assert(event.blast_mask == group && event.blast_kind == 0 && event.points == 0 && event.black_value == 0);
-
-    const auto separate_a = ppf_match_resolve(values.data(), 0, group, group | next_group, 0, 31);
-    const auto separate_b = ppf_match_resolve(values.data(), 0, next_group, group | next_group, 0, 31);
-    assert(separate_a.points + separate_b.points == 62);
+    std::array<int32_t,PPF_MATCH_CELLS> values{};
+    const auto group=bit(0)|bit(1)|bit(2);
+    colors.fill(0);
+    auto event=ppf_match_resolve_generation(colors.data(),group,13);
+    assert(event.points==13&&event.black_value==13&&event.output_color==99&&event.blast_mask==group);
+    assert(event.blast_kind==0&&event.credited_mask==0);
+    event=ppf_match_resolve_generation(colors.data(),group,15);
+    assert(event.points==0&&event.black_value==0&&event.output_color==-1&&event.blast_mask==group);
+    colors.fill(99);
+    event=ppf_match_resolve_generation(colors.data(),group,9); // 3+3+3
+    assert(event.points==0&&event.black_value==9&&event.output_color==99&&event.blast_mask==group);
+    event=ppf_match_resolve_generation(colors.data(),group,17); // retained 9 + 3 + 5
+    assert(event.points==17&&event.black_value==17&&event.output_color==100);
+    event=ppf_match_resolve_generation(colors.data(),group|bit(3),28); // four odd primes
+    assert(event.points==0&&event.black_value==28&&event.output_color==99);
+    // A retained even composite can combine with three odd primes: 3+5+7+4=19.
+    event=ppf_match_resolve_generation(colors.data(),group|bit(3),19);
+    assert(event.points==19&&event.black_value==19&&event.output_color==100);
+    assert(event.blast_mask==(group|bit(3)));
+    event=ppf_match_resolve_generation(colors.data(),group|bit(3)|bit(4),19);
+    assert(event.points==19&&event.black_value==19&&event.output_color==100);
+    colors.fill(100);
+    event=ppf_match_resolve_generation(colors.data(),group,53); // 13+17+23
+    assert(event.points==53&&event.output_color==101);
+    event=ppf_match_resolve_generation(colors.data(),group,49); // 13+17+19
+    assert(event.points==0&&event.black_value==49&&event.output_color==100);
+    colors.fill(101);event=ppf_match_resolve_generation(colors.data(),group,71);
+    assert(event.output_color==102&&event.points==71&&event.blast_mask==group); // no other generations blasted
+    colors[1]=100;event=ppf_match_resolve_generation(colors.data(),group,71);
+    assert(event.blast_mask==0&&event.points==0&&event.black_value==0);
+    colors.fill(999);event=ppf_match_resolve_generation(colors.data(),group,INT64_C(4294967291));
+    assert(event.points==INT64_C(4294967291)&&event.black_value==INT64_C(4294967291)&&event.output_color==1000);
+    assert(ppf_match_resolve_generation(colors.data(),bit(0)|bit(1),13).blast_mask==0);
+    assert(ppf_match_resolve_generation(nullptr,group,13).blast_mask==0);
+    assert(ppf_match_resolve_generation(colors.data(),group,-1).blast_mask==0);
 
     assert(ppf_match_level_target(1) == 900 && ppf_match_level_target(24) == 4120);
     assert(ppf_match_level_moves(1) == 22 && ppf_match_level_moves(24) == 16);
@@ -82,4 +79,5 @@ int main() {
     assert(ppf_match_polished_value(20, 1, 1) == 21);
     assert(ppf_match_polished_value(149, 1, 1) == 0);
     assert(ppf_match_polished_value(13, PPF_MATCH_BLACK, 1) == 0);
+    assert(ppf_match_polished_value(53, 100, -1) == 0);
 }
