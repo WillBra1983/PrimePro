@@ -226,13 +226,15 @@ typedef struct {
     uint64_t credited_mask;
     int64_t points;
     int64_t black_value;
-    int blast_kind; /* 0: none, 1: neighbours, 2: board primes, 3: full board */
+    int blast_kind; /* legacy: generation matches never clear neighbours */
+    int output_color; /* -1: no retained tile; 99: G1; 100: G2; etc. */
 } PPFMatchResult;
 
 int ppf_match_groups(const int32_t* colors, uint64_t occupied, uint64_t* masks);
 PPFMatchResult ppf_match_resolve(const int32_t* values, uint64_t black,
                                  uint64_t group, uint64_t matched,
                                  uint64_t already_credited, int64_t sum);
+PPFMatchResult ppf_match_resolve_generation(const int32_t* colors, uint64_t group, int64_t sum);
 int ppf_match_level_target(int level);
 int ppf_match_level_moves(int level);
 int ppf_match_percent(int score, int target);

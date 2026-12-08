@@ -138,7 +138,7 @@ public class MainActivity extends AppCompatActivity {
         KEY_PM_ROW_RAY, KEY_PM_COL_RAY, KEY_PM_HINT, KEY_PM_COMBO_MULT
     };
     private static final String[] PRIME_MATCH_POWER_LABELS = {
-        "Martelo", "+1", "+2", "+3", "Reorganizar", "Troca livre", "Coringa", "Lapidar +1",
+        "Martelo", "+1", "+2", "+3", "Reorganizar", "Troca livre", "Copiar cor", "Lapidar +1",
         "Lapidar -1", "Raio linha", "Raio coluna", "Dica prima", "Combo x2"
     };
     private static final int PRIME_MATCH_HISTORY_MAX = 50;
@@ -184,7 +184,7 @@ public class MainActivity extends AppCompatActivity {
     private LinearLayout arcadeHost;
     private Button btnTema;
     private final SecureRandom primeMatchRandom = new SecureRandom();
-    private int[][] primeMatchValues;
+    private long[][] primeMatchValues;
     private int[][] primeMatchColors;
     private TextView[][] primeMatchCells;
     private final ArrayList<Integer> primeMatchSelection = new ArrayList<>();
@@ -268,11 +268,11 @@ public class MainActivity extends AppCompatActivity {
     private static class PrimeMatchGrupo {
         final long mascara;
         final boolean[][] marcadas;
-        final int soma;
+        final long soma;
         final int removidas;
         final int pretas;
 
-        PrimeMatchGrupo(long mascara, boolean[][] marcadas, int soma, int removidas, int pretas) {
+        PrimeMatchGrupo(long mascara, boolean[][] marcadas, long soma, int removidas, int pretas) {
             this.mascara = mascara;
             this.marcadas = marcadas;
             this.soma = soma;
@@ -284,9 +284,9 @@ public class MainActivity extends AppCompatActivity {
     private static class PrimeMatchResultadoGrupo {
         final PrimeMatchGrupo grupo;
         final boolean[][] explosaoMarcada;
-        final int somaCalculada;
-        final int somaFinal;
-        final int valorPreta;
+        final long somaCalculada;
+        final long somaFinal;
+        final long valorPreta;
         final int saldo;
         final int ancora;
         final boolean primo;
@@ -295,13 +295,14 @@ public class MainActivity extends AppCompatActivity {
         final boolean multiplicadorUsado;
         final int especialTipo;
         final int especialExtra;
+        int corResultado = -1;
 
         PrimeMatchResultadoGrupo(
                 PrimeMatchGrupo grupo,
                 boolean[][] explosaoMarcada,
-                int somaCalculada,
-                int somaFinal,
-                int valorPreta,
+                long somaCalculada,
+                long somaFinal,
+                long valorPreta,
                 int saldo,
                 int ancora,
                 boolean primo,
@@ -420,7 +421,7 @@ public class MainActivity extends AppCompatActivity {
     private static native boolean arcadeCollidesNativo(int first, double x1, double y1, int second, double x2, double y2);
     private static native int arcadeFlightContactNativo(boolean prime, boolean shield, boolean invulnerable);
     private static native long[] matchGroupsNativo(int[] colors, long occupied);
-    private static native long[] matchResolveNativo(int[] values, long black, long group, long matched, long credited, long sum);
+    private static native long[] matchResolveGeracaoNativo(int[] colors, long group, long sum);
     private static native int matchLevelTargetNativo(int level);
     private static native int matchLevelMovesNativo(int level);
     private static native int matchPercentNativo(int score, int target);
@@ -3262,7 +3263,7 @@ public class MainActivity extends AppCompatActivity {
         appHeader.setVisibility(View.GONE);
         contentContainer.removeAllViews();
 
-        primeMatchValues = new int[PRIME_MATCH_ROWS][PRIME_MATCH_COLS];
+        primeMatchValues = new long[PRIME_MATCH_ROWS][PRIME_MATCH_COLS];
         primeMatchColors = new int[PRIME_MATCH_ROWS][PRIME_MATCH_COLS];
         primeMatchCells = new TextView[PRIME_MATCH_ROWS][PRIME_MATCH_COLS];
         primeMatchSelection.clear();
@@ -3914,7 +3915,7 @@ public class MainActivity extends AppCompatActivity {
             primeMatchFreeSwapButton = adicionarPrimeMatchBotaoPoder("Troca livre", Color.parseColor("#2B6CB0"), v -> alternarPrimeMatchPoder(PRIME_MATCH_POWER_FREE_SWAP));
         }
         if (primeMatchPoderAtivoNaFase(KEY_PM_COLOR_COPY)) {
-            primeMatchColorCopyButton = adicionarPrimeMatchBotaoPoder("Coringa", Color.parseColor("#0F9F8F"), v -> alternarPrimeMatchPoder(PRIME_MATCH_POWER_COLOR_COPY));
+            primeMatchColorCopyButton = adicionarPrimeMatchBotaoPoder("Copiar cor", Color.parseColor("#0F9F8F"), v -> alternarPrimeMatchPoder(PRIME_MATCH_POWER_COLOR_COPY));
         }
         if (primeMatchPoderAtivoNaFase(KEY_PM_POLISH_UP)) {
             primeMatchPolishUpButton = adicionarPrimeMatchBotaoPoder("Lapidar +1", Color.parseColor("#6B8E23"), v -> alternarPrimeMatchPoder(PRIME_MATCH_POWER_POLISH_UP));
@@ -4003,12 +4004,24 @@ public class MainActivity extends AppCompatActivity {
         };
     }
 
+    private int primeMatchGeracao(int cor) { return cor >= PRIME_MATCH_COR_PRETA ? cor - PRIME_MATCH_COR_PRETA + 1 : 0; }
+    private int primeMatchCorPeca(int cor) {
+        int generation=primeMatchGeracao(cor);
+        if(generation==0)return primeMatchPaleta()[Math.max(0,cor)%primeMatchPaleta().length];
+        if(generation==1)return Color.parseColor("#101217");
+        String[] tiers={"#007D88","#B64C00","#596D88","#A5158B","#557B00"};
+        if(generation<=6)return Color.parseColor(tiers[generation-2]);
+        return Color.HSVToColor(new float[]{(float)((generation*137.508)%360),.78f,.64f});
+    }
+    private String primeMatchNomeGeracao(int cor) {return "G"+primeMatchGeracao(cor);}
+    private long somarPrimeMatchSeguro(long a,long b) {return a<0||b<0||a>Long.MAX_VALUE-b?-1:a+b;}
+
     private boolean primeMatchEhCorPreta(int cor) {
-        return cor == PRIME_MATCH_COR_PRETA;
+        return cor >= PRIME_MATCH_COR_PRETA;
     }
 
     private boolean primeMatchCoresConectam(int corA, int corB) {
-        return corA == corB || primeMatchEhCorPreta(corA) || primeMatchEhCorPreta(corB);
+        return corA == corB;
     }
 
     private void carregarPrimeMatchPoderes() {
@@ -4179,7 +4192,7 @@ public class MainActivity extends AppCompatActivity {
         adicionarPrimeMatchItemInventario(sb, "+3", primeMatchPlus3Count);
         adicionarPrimeMatchItemInventario(sb, "Reorganizar", primeMatchReshuffleCount);
         adicionarPrimeMatchItemInventario(sb, "Troca livre", primeMatchFreeSwapCount);
-        adicionarPrimeMatchItemInventario(sb, "Coringa", primeMatchColorCopyCount);
+        adicionarPrimeMatchItemInventario(sb, "Copiar cor", primeMatchColorCopyCount);
         adicionarPrimeMatchItemInventario(sb, "Lapidar +1", primeMatchPolishUpCount);
         adicionarPrimeMatchItemInventario(sb, "Lapidar -1", primeMatchPolishDownCount);
         adicionarPrimeMatchItemInventario(sb, "Raio linha", primeMatchRowRayCount);
@@ -4343,7 +4356,7 @@ public class MainActivity extends AppCompatActivity {
         atualizarPrimeMatchBotoesPoder();
         atualizarPrimeMatchCelulas();
         primeMatchStatusView.setText("Dica prima: troque as bolinhas destacadas. Soma provável: "
-                + dica[2] + " com " + dica[3] + " bolinhas.");
+                + "com " + dica[3] + " bolinhas.");
     }
 
     private int[] encontrarPrimeMatchDicaPrima() {
@@ -4374,7 +4387,7 @@ public class MainActivity extends AppCompatActivity {
         trocarPrimeMatchPecas(primeiro, segundo);
         for (PrimeMatchGrupo grupo : grupos) {
             if (grupo.removidas >= PRIME_MATCH_MIN_CHAIN && ehPrimo(grupo.soma)) {
-                return new int[]{primeiro, segundo, grupo.soma, grupo.removidas};
+                return new int[]{primeiro, segundo, (int)Math.min(Integer.MAX_VALUE,grupo.soma), grupo.removidas};
             }
         }
         return null;
@@ -4408,7 +4421,7 @@ public class MainActivity extends AppCompatActivity {
             case PRIME_MATCH_POWER_FREE_SWAP:
                 return "Troca livre armada. Toque em duas bolinhas quaisquer.";
             case PRIME_MATCH_POWER_COLOR_COPY:
-                return "Coringa armado. Toque na bolinha e depois na cor que deseja copiar.";
+                return "Copiar cor ativado. Toque na bolinha e depois na cor que deseja copiar.";
             case PRIME_MATCH_POWER_POLISH_UP:
                 return "Lapidador +1 armado. Toque em uma bolinha para aumentar o valor.";
             case PRIME_MATCH_POWER_POLISH_DOWN:
@@ -4432,7 +4445,7 @@ public class MainActivity extends AppCompatActivity {
         configurarPrimeMatchBotaoPoder(primeMatchPlus3Button, "+3", primeMatchPlus3Count, primeMatchPendingModifier == 3, Color.parseColor("#8A67D6"));
         configurarPrimeMatchBotaoPoder(primeMatchReshuffleButton, "Reorganizar", primeMatchReshuffleCount, false, Color.parseColor("#D65087"));
         configurarPrimeMatchBotaoPoder(primeMatchFreeSwapButton, "Troca livre", primeMatchFreeSwapCount, primeMatchPowerMode == PRIME_MATCH_POWER_FREE_SWAP, Color.parseColor("#2B6CB0"));
-        configurarPrimeMatchBotaoPoder(primeMatchColorCopyButton, "Coringa", primeMatchColorCopyCount, primeMatchPowerMode == PRIME_MATCH_POWER_COLOR_COPY, Color.parseColor("#0F9F8F"));
+        configurarPrimeMatchBotaoPoder(primeMatchColorCopyButton, "Copiar cor", primeMatchColorCopyCount, primeMatchPowerMode == PRIME_MATCH_POWER_COLOR_COPY, Color.parseColor("#0F9F8F"));
         configurarPrimeMatchBotaoPoder(primeMatchPolishUpButton, "Lapidar +1", primeMatchPolishUpCount, primeMatchPowerMode == PRIME_MATCH_POWER_POLISH_UP, Color.parseColor("#6B8E23"));
         configurarPrimeMatchBotaoPoder(primeMatchPolishDownButton, "Lapidar -1", primeMatchPolishDownCount, primeMatchPowerMode == PRIME_MATCH_POWER_POLISH_DOWN, Color.parseColor("#805AD5"));
         configurarPrimeMatchBotaoPoder(primeMatchRowRayButton, "Raio linha", primeMatchRowRayCount, primeMatchPowerMode == PRIME_MATCH_POWER_ROW_RAY, Color.parseColor("#DD6B20"));
@@ -4599,7 +4612,7 @@ public class MainActivity extends AppCompatActivity {
         int[] valores = new int[PRIME_MATCH_ROWS * PRIME_MATCH_COLS];
         int[] cores = new int[valores.length];
         for (int r = 0; r < PRIME_MATCH_ROWS; r++) {
-            System.arraycopy(primeMatchValues[r], 0, valores, r * PRIME_MATCH_COLS, PRIME_MATCH_COLS);
+            for(int c=0;c<PRIME_MATCH_COLS;c++) valores[r*PRIME_MATCH_COLS+c]=(int)Math.min(Integer.MAX_VALUE,primeMatchValues[r][c]);
             System.arraycopy(primeMatchColors[r], 0, cores, r * PRIME_MATCH_COLS, PRIME_MATCH_COLS);
         }
         return matchLocalPatternNativo(valores, cores, row * PRIME_MATCH_COLS + col, valor, cor);
@@ -4868,6 +4881,7 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
 
+        if(primeMatchEhCorPreta(primeMatchColors[idx/PRIME_MATCH_COLS][idx%PRIME_MATCH_COLS])){primeMatchStatusView.setText("Peças de geração só estouram com sua geração.");return;}
         consumirPrimeMatchPoder(PRIME_MATCH_POWER_HAMMER);
         primeMatchPowerMode = PRIME_MATCH_POWER_NONE;
         primeMatchPowerFirstSelection = -1;
@@ -4934,13 +4948,13 @@ public class MainActivity extends AppCompatActivity {
         }
         int corEscolhida = primeMatchColors[idx / PRIME_MATCH_COLS][idx % PRIME_MATCH_COLS];
         if (primeMatchEhCorPreta(corEscolhida)) {
-            primeMatchStatusView.setText("Peças pretas não podem copiar nem emprestar a cor.");
+            primeMatchStatusView.setText("Peças de geração não podem copiar nem emprestar a cor.");
             return;
         }
         if (primeMatchPowerFirstSelection < 0) {
             primeMatchPowerFirstSelection = idx;
             destacarPrimeMatchIndicePoder(idx);
-            primeMatchStatusView.setText("Coringa: agora toque na bolinha com a cor desejada.");
+            primeMatchStatusView.setText("Copiar cor: agora toque na bolinha com a cor desejada.");
             return;
         }
         if (primeMatchPowerFirstSelection == idx) {
@@ -4961,9 +4975,9 @@ public class MainActivity extends AppCompatActivity {
         primeMatchPowerMode = PRIME_MATCH_POWER_NONE;
         primeMatchPowerFirstSelection = -1;
         primeMatchSelection.clear();
-        primeMatchStatusView.setText("Coringa aplicado. A bolinha copiou a cor escolhida.");
+        primeMatchStatusView.setText("Cor copiada. A bolinha copiou a cor escolhida.");
         atualizarPrimeMatchCelulas();
-        resolverPrimeMatchAposPoder("Coringa aplicado.");
+        resolverPrimeMatchAposPoder("Cor copiada.");
     }
 
     private void usarPrimeMatchLapidadorEm(int idx, int delta) {
@@ -4974,7 +4988,7 @@ public class MainActivity extends AppCompatActivity {
         }
         int row = idx / PRIME_MATCH_COLS;
         int col = idx % PRIME_MATCH_COLS;
-        int novoValor = matchPolishedValueNativo(primeMatchValues[row][col], primeMatchColors[row][col], delta);
+        int novoValor = matchPolishedValueNativo((int)Math.min(Integer.MAX_VALUE,primeMatchValues[row][col]), primeMatchColors[row][col], delta);
         if (novoValor == 0) {
             primeMatchStatusView.setText("Escolha uma peça colorida cujo valor possa ficar entre 1 e 149.");
             return;
@@ -5002,14 +5016,15 @@ public class MainActivity extends AppCompatActivity {
         int col = idx % PRIME_MATCH_COLS;
         if (linha) {
             for (int c = 0; c < PRIME_MATCH_COLS; c++) {
-                marcadas[row][c] = true;
+                marcadas[row][c] = !primeMatchEhCorPreta(primeMatchColors[row][c]);
             }
         } else {
             for (int r = 0; r < PRIME_MATCH_ROWS; r++) {
-                marcadas[r][col] = true;
+                marcadas[r][col] = !primeMatchEhCorPreta(primeMatchColors[r][col]);
             }
         }
 
+        if(contarPrimeMatchMarcadas(marcadas)==0){primeMatchStatusView.setText("Nenhuma peça comum para este raio.");return;}
         consumirPrimeMatchPoder(poder);
         primeMatchPowerMode = PRIME_MATCH_POWER_NONE;
         primeMatchPowerFirstSelection = -1;
@@ -5097,7 +5112,7 @@ public class MainActivity extends AppCompatActivity {
         int row2 = segundo / PRIME_MATCH_COLS;
         int col2 = segundo % PRIME_MATCH_COLS;
 
-        int valor = primeMatchValues[row1][col1];
+        long valor = primeMatchValues[row1][col1];
         int cor = primeMatchColors[row1][col1];
         primeMatchValues[row1][col1] = primeMatchValues[row2][col2];
         primeMatchColors[row1][col1] = primeMatchColors[row2][col2];
@@ -5136,7 +5151,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void atualizarPrimeMatchSelecao() {
         atualizarPrimeMatchCelulas();
-        int soma = somaPrimeMatchSelecao();
+        long soma = somaPrimeMatchSelecao();
         if (primeMatchSelection.isEmpty()) {
             return;
         }
@@ -5147,46 +5162,28 @@ public class MainActivity extends AppCompatActivity {
         primeMatchStatusView.setText(status);
     }
 
-    private int somaPrimeMatchSelecao() {
-        int soma = 0;
+    private long somaPrimeMatchSelecao() {
+        long soma = 0;
         for (int idx : primeMatchSelection) {
-            soma += primeMatchValues[idx / PRIME_MATCH_COLS][idx % PRIME_MATCH_COLS];
+            soma = somarPrimeMatchSeguro(soma,primeMatchValues[idx / PRIME_MATCH_COLS][idx % PRIME_MATCH_COLS]);
         }
         return soma;
     }
 
     private void finalizarPrimeMatchSelecao() {
-        if (!primeMatchActive) {
-            primeMatchSelection.clear();
-            atualizarPrimeMatchCelulas();
-            return;
+        if(!primeMatchActive||primeMatchSelection.size()<PRIME_MATCH_MIN_CHAIN){primeMatchSelection.clear();atualizarPrimeMatchCelulas();return;}
+        long sum=somaPrimeMatchSelecao();if(sum<0){primeMatchStatusView.setText("Soma acima do limite numérico. Peças preservadas.");return;}
+        long mask=0;int generated=0;boolean[][] marked=new boolean[PRIME_MATCH_ROWS][PRIME_MATCH_COLS];
+        int color=primeMatchColors[primeMatchSelection.get(0)/PRIME_MATCH_COLS][primeMatchSelection.get(0)%PRIME_MATCH_COLS];
+        for(int index:primeMatchSelection){int r=index/PRIME_MATCH_COLS,c=index%PRIME_MATCH_COLS;
+            if(primeMatchColors[r][c]!=color){primeMatchStatusView.setText("Combine somente a mesma cor e geração.");return;}
+            mask|=1L<<index;marked[r][c]=true;if(primeMatchEhCorPreta(color))generated++;
         }
-        if (primeMatchSelection.size() < PRIME_MATCH_MIN_CHAIN) {
-            primeMatchSelection.clear();
-            atualizarPrimeMatchCelulas();
-            primeMatchStatusView.setText("Selecione 3, 4 ou 5 bolinhas vizinhas da mesma cor.");
-            return;
-        }
-
-        int tamanho = primeMatchSelection.size();
-        int soma = somaPrimeMatchSelecao();
-        boolean primo = ehPrimo(soma);
-        primeMatchMoves--;
-
-        if (primo) {
-            int pontos = soma;
-            primeMatchScore += pontos;
-            removerPrimeMatchSelecao();
-            primeMatchStatusView.setText("Soma " + soma + " é prima. +" + pontos + " pontos.");
-        } else {
-            removerPrimeMatchSelecao();
-            primeMatchStatusView.setText("Soma " + soma + " é composta. As bolinhas abriram espaço, sem desconto.");
-        }
-
-        primeMatchSelection.clear();
-        atualizarPrimeMatchPlacar();
-        atualizarPrimeMatchCelulas();
-        verificarPrimeMatchFimFase();
+        List<PrimeMatchGrupo> groups=new ArrayList<>();groups.add(new PrimeMatchGrupo(mask,marked,sum,primeMatchSelection.size(),generated));
+        List<PrimeMatchResultadoGrupo> results=prepararPrimeMatchResultados(groups,0,0,false);
+        primeMatchMoves--;primeMatchScore=(int)Math.min(Integer.MAX_VALUE,(long)primeMatchScore+somarPrimeMatchSaldoResultados(results));
+        registrarPrimeMatchHistorico(results,1);aplicarPrimeMatchResultados(results);primeMatchSelection.clear();
+        primeMatchStatusView.setText(formatarPrimeMatchResumoResultado(results.get(0)));atualizarPrimeMatchPlacar();atualizarPrimeMatchCelulas();verificarPrimeMatchFimFase();
     }
 
     private void removerPrimeMatchSelecao() {
@@ -5247,7 +5244,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void reorganizarPrimeMatchTabuleiroInteiro() {
         int total = PRIME_MATCH_ROWS * PRIME_MATCH_COLS;
-        int[] valores = new int[total];
+        long[] valores = new long[total];
         int[] cores = new int[total];
         int pos = 0;
         for (int r = 0; r < PRIME_MATCH_ROWS; r++) {
@@ -5261,7 +5258,7 @@ public class MainActivity extends AppCompatActivity {
         for (int tentativa = 0; tentativa < 80; tentativa++) {
             for (int i = total - 1; i > 0; i--) {
                 int j = primeMatchRandom.nextInt(i + 1);
-                int valorTemp = valores[i];
+                long valorTemp = valores[i];
                 int corTemp = cores[i];
                 valores[i] = valores[j];
                 cores[i] = cores[j];
@@ -5275,13 +5272,12 @@ public class MainActivity extends AppCompatActivity {
             }
         }
 
-        preencherPrimeMatchTabuleiroBasico();
         if (!primeMatchTemJogadaPossivel()) {
             forcarPrimeMatchJogadaPossivel();
         }
     }
 
-    private void aplicarPrimeMatchOrdem(int[] valores, int[] cores) {
+    private void aplicarPrimeMatchOrdem(long[] valores, int[] cores) {
         int pos = 0;
         for (int r = 0; r < PRIME_MATCH_ROWS; r++) {
             for (int c = 0; c < PRIME_MATCH_COLS; c++) {
@@ -5345,7 +5341,7 @@ public class MainActivity extends AppCompatActivity {
                 continue;
             }
 
-            int[] valoresAntigos = new int[pontos.length];
+            long[] valoresAntigos = new long[pontos.length];
             int[] coresAntigas = new int[pontos.length];
             for (int i = 0; i < pontos.length; i++) {
                 valoresAntigos[i] = primeMatchValues[pontos[i][0]][pontos[i][1]];
@@ -5405,8 +5401,8 @@ public class MainActivity extends AppCompatActivity {
             );
             int saldoRodada = somarPrimeMatchSaldoResultados(resultados);
             int removidasRodada = contarPrimeMatchCelulasResultados(resultados);
-            primeMatchScore += saldoRodada;
-            saldoTotal += saldoRodada;
+            primeMatchScore = (int)Math.min(Integer.MAX_VALUE,(long)primeMatchScore+saldoRodada);
+            saldoTotal = (int)Math.min(Integer.MAX_VALUE,(long)saldoTotal+saldoRodada);
             removidasTotal += removidasRodada;
             combos++;
             aplicarPrimeMatchResultados(resultados);
@@ -5471,7 +5467,7 @@ public class MainActivity extends AppCompatActivity {
                 primeMatchGrid.postDelayed(() -> resolverPrimeMatchCombinacoesAnimadas(
                         combos + 1,
                         removidasTotal + removidas,
-                        saldoTotal + saldoResolvido
+                        (int)Math.min(Integer.MAX_VALUE,(long)saldoTotal + saldoResolvido)
                 ), 260);
             });
         });
@@ -5593,32 +5589,19 @@ public class MainActivity extends AppCompatActivity {
         boolean multiplicadorConsumido = false;
         long todasGruposMarcadas = 0;
         for (PrimeMatchGrupo grupo : grupos) todasGruposMarcadas |= grupo.mascara;
-        long extrasPontuadas = 0;
-        long pretas = 0;
-        int[] valores = new int[PRIME_MATCH_ROWS * PRIME_MATCH_COLS];
-        for (int r = 0; r < PRIME_MATCH_ROWS; r++) {
-            for (int c = 0; c < PRIME_MATCH_COLS; c++) {
-                if (!primeMatchCelulaOcupada(r, c)) continue;
-                int index = r * PRIME_MATCH_COLS + c;
-                valores[index] = primeMatchValues[r][c];
-                if (primeMatchEhCorPreta(primeMatchColors[r][c])) pretas |= 1L << index;
-            }
-        }
-
+        int[] cores=new int[PRIME_MATCH_ROWS*PRIME_MATCH_COLS];
+        for(int r=0;r<PRIME_MATCH_ROWS;r++)for(int c=0;c<PRIME_MATCH_COLS;c++)cores[r*PRIME_MATCH_COLS+c]=primeMatchColors[r][c];
         for (int i = 0; i < grupos.size(); i++) {
             PrimeMatchGrupo grupo = grupos.get(i);
             boolean usaAjuste = ajusteUsado > 0 && i == indiceAjuste;
-            int somaCalculada = (int) Math.min(Integer.MAX_VALUE, (long) grupo.soma + (usaAjuste ? ajusteUsado : 0));
-            long[] evento = matchResolveNativo(valores, pretas, grupo.mascara, todasGruposMarcadas,
-                extrasPontuadas, somaCalculada);
-            boolean[][] explosaoMarcada = decodificarPrimeMatchMascara(evento[0]);
-            extrasPontuadas |= evento[1];
-            int saldo = (int) Math.min(Integer.MAX_VALUE, evento[2]);
-            int valorPreta = (int) Math.min(Integer.MAX_VALUE, evento[3]);
-            boolean primo = valorPreta > 0;
-            int somaFinal = primo ? saldo : somaCalculada;
-            int especialExtra = Math.max(0, somaFinal - somaCalculada);
-            int especialTipo = (int) evento[4];
+            long somaCalculada = somarPrimeMatchSeguro(grupo.soma,usaAjuste?ajusteUsado:0);
+            long[] evento=matchResolveGeracaoNativo(cores,grupo.mascara,somaCalculada);
+            boolean[][] explosaoMarcada=decodificarPrimeMatchMascara(evento[0]);
+            int saldo=(int)Math.min(Integer.MAX_VALUE,evento[2]);
+            long valorPreta=evento[3];
+            boolean primo=evento[2]>0;
+            long somaFinal=somaCalculada;
+            int especialExtra=0,especialTipo=0;
             boolean multiplicadorUsado = false;
 
             if (aplicarPoderes
@@ -5635,7 +5618,7 @@ public class MainActivity extends AppCompatActivity {
                 multiplicadorConsumido = true;
             }
 
-            resultados.add(new PrimeMatchResultadoGrupo(
+            PrimeMatchResultadoGrupo resolvido=new PrimeMatchResultadoGrupo(
                     grupo,
                     explosaoMarcada,
                     somaCalculada,
@@ -5649,7 +5632,8 @@ public class MainActivity extends AppCompatActivity {
                     multiplicadorUsado,
                     especialTipo,
                     especialExtra
-            ));
+            );
+            resolvido.corResultado=(int)evento[5];resultados.add(resolvido);
         }
 
         return resultados;
@@ -5678,7 +5662,7 @@ public class MainActivity extends AppCompatActivity {
     private int somarPrimeMatchSaldoResultados(List<PrimeMatchResultadoGrupo> resultados) {
         int total = 0;
         for (PrimeMatchResultadoGrupo resultado : resultados) {
-            total += resultado.saldo;
+            total = (int)Math.min(Integer.MAX_VALUE,(long)total+resultado.saldo);
         }
         return total;
     }
@@ -5774,13 +5758,14 @@ public class MainActivity extends AppCompatActivity {
         limparPrimeMatchMarcadas(limpar);
 
         for (PrimeMatchResultadoGrupo resultado : resultados) {
-            if (!resultado.primo || resultado.ancora < 0) {
+            if (resultado.valorPreta <= 0 || resultado.ancora < 0) {
                 continue;
             }
             int row = resultado.ancora / PRIME_MATCH_COLS;
             int col = resultado.ancora % PRIME_MATCH_COLS;
-            primeMatchValues[row][col] = Math.max(primeMatchValues[row][col], resultado.valorPreta);
-            primeMatchColors[row][col] = PRIME_MATCH_COR_PRETA;
+            if(!fixas[row][col]||resultado.corResultado>primeMatchColors[row][col]||(resultado.corResultado==primeMatchColors[row][col]&&resultado.valorPreta>primeMatchValues[row][col])){
+                primeMatchValues[row][col]=resultado.valorPreta;primeMatchColors[row][col]=resultado.corResultado;
+            }
             fixas[row][col] = true;
         }
 
@@ -5847,13 +5832,13 @@ public class MainActivity extends AppCompatActivity {
             calculo += "; ajuste +" + resultado.ajusteValor + " => " + resultado.somaCalculada;
         }
         if (!resultado.primo) {
-            return calculo + ". Soma composta: explodiu tudo, sem desconto";
+            return calculo + (resultado.valorPreta>0?". Composto: mantém "+resultado.valorPreta+" em "+primeMatchNomeGeracao(resultado.corResultado)+", sem pontos":". Soma composta: grupo estoura, sem pontos");
         }
 
         if (resultado.especialExtra > 0) {
             calculo += "; efeito preto +" + resultado.especialExtra + " => " + resultado.somaFinal;
         }
-        String texto = calculo + ". Soma prima: vira peça preta " + resultado.valorPreta
+        String texto = calculo + ". Soma prima: forma "+primeMatchNomeGeracao(resultado.corResultado)+" de valor " + resultado.valorPreta
                 + " e soma +" + resultado.saldo;
         if (resultado.especialTipo != PRIME_MATCH_SPECIAL_NONE) {
             texto += " (" + nomePrimeMatchEspecialPreto(resultado.especialTipo) + ")";
@@ -5901,9 +5886,9 @@ public class MainActivity extends AppCompatActivity {
                             .append(" => ").append(resultado.somaFinal);
                 }
                 linha.append(" | primo, +").append(resultado.saldo)
-                        .append(", virou preta ").append(resultado.valorPreta);
+                        .append(", formou ").append(primeMatchNomeGeracao(resultado.corResultado)).append(" de valor ").append(resultado.valorPreta);
             } else {
-                linha.append(" | composto, explodiu tudo, sem desconto");
+                linha.append(" | composto, 0 pontos");if(resultado.valorPreta>0)linha.append(", mantém ").append(resultado.valorPreta).append(" em ").append(primeMatchNomeGeracao(resultado.corResultado));
             }
             primeMatchHistory.add(0, linha.toString());
         }
@@ -6058,7 +6043,7 @@ public class MainActivity extends AppCompatActivity {
         if (!resultado.primo) {
             return (destaque ? "COMPOSTO\n" : "")
                     + calculo
-                    + (destaque ? "\n0 pontos • as peças explodem" : " • composto");
+                    + (resultado.valorPreta>0?" • mantém "+resultado.valorPreta+" em "+primeMatchNomeGeracao(resultado.corResultado)+" • 0 pontos":(destaque ? "\n0 pontos • as peças explodem" : " • composto"));
         }
 
         if (resultado.especialExtra > 0) {
@@ -6073,7 +6058,7 @@ public class MainActivity extends AppCompatActivity {
         return (destaque ? "PRIMO\n" : "")
                 + calculo
                 + (destaque
-                ? "\n" + saldo + " pontos • vira peça preta " + resultado.valorPreta
+                ? "\n" + saldo + " pontos • "+primeMatchNomeGeracao(resultado.corResultado)+" de valor " + resultado.valorPreta
                 : " • " + saldo);
     }
 
@@ -6426,9 +6411,7 @@ public class MainActivity extends AppCompatActivity {
                 }
                 TextView cell = primeMatchCells[r][c];
                 boolean preta = primeMatchEhCorPreta(primeMatchColors[r][c]);
-                int cor = preta
-                        ? Color.parseColor("#101217")
-                        : paleta[Math.max(0, primeMatchColors[r][c]) % paleta.length];
+                int cor = primeMatchCorPeca(primeMatchColors[r][c]);
                 int atraso = (r + c) * 28;
 
                 cell.animate().cancel();
@@ -6467,9 +6450,7 @@ public class MainActivity extends AppCompatActivity {
                     continue;
                 }
                 TextView cell = primeMatchCells[r][c];
-                int cor = primeMatchEhCorPreta(primeMatchColors[r][c])
-                        ? Color.parseColor("#101217")
-                        : paleta[Math.max(0, primeMatchColors[r][c]) % paleta.length];
+                int cor = primeMatchCorPeca(primeMatchColors[r][c]);
                 int corExplosao = misturarPrimeMatchCor(cor, Color.WHITE, 0.28f);
                 int atraso = (r + c) * 18;
                 maiorAtraso = Math.max(maiorAtraso, atraso);
@@ -6653,7 +6634,7 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         for (PrimeMatchResultadoGrupo resultado : resultados) {
-            if (!resultado.primo || resultado.ancora < 0) {
+            if (resultado.valorPreta <= 0 || resultado.ancora < 0) {
                 continue;
             }
             int row = resultado.ancora / PRIME_MATCH_COLS;
@@ -6843,15 +6824,16 @@ public class MainActivity extends AppCompatActivity {
         ArrayList<PrimeMatchGrupo> grupos = new ArrayList<>();
         for (long mascara : mascarasPrimeMatchCombinacoes()) {
             boolean[][] marcadas = decodificarPrimeMatchMascara(mascara);
-            int soma = 0;
+            long soma = 0;
             int pretas = 0;
             for (long bits = mascara; bits != 0; bits &= bits - 1) {
                 int cell = Long.numberOfTrailingZeros(bits);
                 int row = cell / PRIME_MATCH_COLS;
                 int col = cell % PRIME_MATCH_COLS;
-                soma = (int) Math.min(Integer.MAX_VALUE, (long) soma + primeMatchValues[row][col]);
+                soma = somarPrimeMatchSeguro(soma,primeMatchValues[row][col]);
                 if (primeMatchEhCorPreta(primeMatchColors[row][col])) pretas++;
             }
+            if(soma<0)continue;
             grupos.add(new PrimeMatchGrupo(mascara, marcadas, soma, Long.bitCount(mascara), pretas));
         }
         return grupos;
@@ -6910,15 +6892,15 @@ public class MainActivity extends AppCompatActivity {
                 int idx = r * PRIME_MATCH_COLS + c;
                 boolean selecionada = primeMatchSelection.contains(idx);
                 boolean preta = primeMatchEhCorPreta(primeMatchColors[r][c]);
-                int cor = preta
-                        ? Color.parseColor("#101217")
-                        : paleta[Math.max(0, primeMatchColors[r][c]) % paleta.length];
-                int valor = primeMatchValues[r][c];
+                int cor = primeMatchCorPeca(primeMatchColors[r][c]);
+                long valor = primeMatchValues[r][c];
                 cell.animate().cancel();
                 cell.setBackground(criarPrimeMatchBolinhaVidro(cor, selecionada || preta));
-                cell.setText(valor == 0 ? "" : String.valueOf(valor));
+                cell.setText(valor==0?"":String.valueOf(valor)+(preta?"\n"+primeMatchNomeGeracao(primeMatchColors[r][c]):""));
+                cell.setMaxLines(2);
+                cell.setContentDescription(valor+", "+(preta?"geração "+primeMatchGeracao(primeMatchColors[r][c]):"peça comum"));
                 cell.setTextColor(preta ? Color.parseColor("#F8E5A0") : Color.WHITE);
-                cell.setTextSize(valor >= 1000 ? 11 : (valor >= 100 ? 13 : 17));
+                cell.setTextSize(Math.max(6,Math.min(preta?14:17,40f/Math.max(2,String.valueOf(valor).length()))));
                 cell.setAlpha(primeMatchActive ? 1.0f : 0.62f);
                 float escala = selecionada ? 1.12f : (preta ? 1.08f : 1.0f);
                 cell.setScaleX(escala);

@@ -475,11 +475,26 @@ struct PrimeMatchView: View {
     }
 
     private func isBlack(_ colorIndex: Int) -> Bool {
-        colorIndex == blackColorIndex
+        colorIndex >= blackColorIndex
+    }
+
+    private func generation(_ color: Int) -> Int { isBlack(color) ? color - blackColorIndex + 1 : 0 }
+    private func generationColor(_ color: Int) -> Color {
+        let g = generation(color)
+        if g == 0 { return colors[max(0, color) % colors.count] }
+        if g == 1 { return Color(red: 0.04, green: 0.05, blue: 0.07) }
+        let palette: [Color] = [Color(red: 0, green: 0.49, blue: 0.53), Color(red: 0.71, green: 0.30, blue: 0), Color(red: 0.35, green: 0.43, blue: 0.53), Color(red: 0.65, green: 0.08, blue: 0.55), Color(red: 0.33, green: 0.48, blue: 0)]
+        if g <= 6 { return palette[g - 2] }
+        return Color(hue: (Double(g) * 137.508).truncatingRemainder(dividingBy: 360) / 360, saturation: 0.78, brightness: 0.64)
+    }
+    private func checkedTotal(_ values: [Int]) -> Int? {
+        var total = 0
+        for value in values { let next = total.addingReportingOverflow(value); if next.overflow { return nil }; total = next.partialValue }
+        return total
     }
 
     private func colorsConnect(_ first: Int, _ second: Int) -> Bool {
-        first == second || isBlack(first) || isBlack(second)
+        first == second
     }
 
     private func tileView(row: Int, col: Int, size: CGFloat) -> some View {
@@ -488,10 +503,13 @@ struct PrimeMatchView: View {
         let black = isBlack(tile.colorIndex)
         let exploding = effectCells.contains(row * cols + col)
         let index = max(0, tile.colorIndex) % colors.count
-        let color = black ? Color(red: 0.04, green: 0.05, blue: 0.07) : colors[index]
+        let color = generationColor(tile.colorIndex)
         return VStack(spacing: 0) {
-            Image(systemName: black ? "star.fill" : colorSymbols[index])
-                .font(.system(size: max(4, size * 0.16), weight: .bold))
+            if black {
+                Text("G\(generation(tile.colorIndex))").font(.system(size: max(5, size * 0.17), weight: .bold))
+            } else {
+                Image(systemName: colorSymbols[index]).font(.system(size: max(4, size * 0.16), weight: .bold))
+            }
             Text(tile.value == 0 ? "" : "\(tile.value)")
                 .font(.system(size: max(6, size * 0.36), weight: .heavy, design: .rounded))
                 .lineLimit(1)
@@ -515,7 +533,7 @@ struct PrimeMatchView: View {
             .scaleEffect(selected ? 1.05 : 1)
             .contentShape(Rectangle())
             .onTapGesture { tapTile(row: row, col: col) }
-            .accessibilityLabel("\(tile.value), \(black ? "especial" : colorNames[index])")
+            .accessibilityLabel("\(tile.value), \(black ? "geração \(generation(tile.colorIndex))" : colorNames[index])")
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { tapTile(row: row, col: col) }
     }
@@ -596,7 +614,7 @@ struct PrimeMatchView: View {
         moves = Int(ppf_match_level_moves(Int32(level)))
         active = true
         rewardGranted = false
-        status = "Meta: acumule \(target) pontos. Tente criar primos cada vez maiores."
+        status = "Meta: \(target) pontos. G1 preta só combina com G1; soma prima avança a geração, composta mantém a cor e o total."
         ensurePlayableBoard()
     }
 
@@ -712,6 +730,7 @@ struct PrimeMatchView: View {
         var removed: Set<Int> = []
         switch power {
         case .hammer:
+            guard !isBlack(board[tile.row][tile.col].colorIndex) else { status = "Peças de geração só combinam com a mesma geração."; return }
             removed.insert(tile.row * cols + tile.col)
         case .rowRay:
             removed = Set((0..<cols).map { tile.row * cols + $0 })
@@ -728,7 +747,7 @@ struct PrimeMatchView: View {
             board[tile.row][tile.col].value = Int(newValue)
         case .swap, .copyColor:
             if power == .copyColor && isBlack(board[tile.row][tile.col].colorIndex) {
-                status = "Peças pretas não podem copiar nem emprestar a cor."
+                status = "Peças de geração não podem copiar nem emprestar a cor."
                 return
             }
             guard let first = tapSource else {
@@ -750,6 +769,8 @@ struct PrimeMatchView: View {
         default:
             return
         }
+        removed = Set(removed.filter { !isBlack(board[$0 / cols][$0 % cols].colorIndex) })
+        if (power == .rowRay || power == .columnRay) && removed.isEmpty { status = "Nenhuma peça comum nesta linha."; return }
         count.wrappedValue -= 1
         let first = tapSource
         tilePower = nil
@@ -851,7 +872,11 @@ struct PrimeMatchView: View {
                     return
                 }
             }
-            // A-B-A over C-A-D guarantees a vertical swap that creates a horizontal trio.
+            // Never replace accumulated generations with a fresh board.
+            if pieces.contains(where: { isBlack($0.colorIndex) }) {
+                status = "Gerações preservadas. Reorganize para buscar uma combinação da mesma geração."
+                return
+            }
             let palette = colors.indices.shuffled()
             board = (0..<rows).map { row in
                 (0..<cols).map { col in
@@ -885,16 +910,10 @@ struct PrimeMatchView: View {
             for chain in 0..<12 {
                 let groups = findMatchGroups()
                 guard !groups.isEmpty else { break }
-                let matched = groups.reduce(UInt64(0)) { $0 | $1.mask }
-                var removed = matched
-                var countedExtras: UInt64 = 0
-                var black: UInt64 = 0
+                var removed: UInt64 = 0
                 let tiles = board.flatMap { $0 }
-                let values = tiles.map { Int32(clamping: $0.value) }
-                for (index, tile) in tiles.enumerated() where tile.value > 0 && isBlack(tile.colorIndex) {
-                    black |= UInt64(1) << index
-                }
-                var creations: [Int: Int] = [:]
+                let indices = tiles.map { Int32(clamping: $0.colorIndex) }
+                var creations: [Int: PrimeMatchTile] = [:]
                 var delta = 0
                 var previews: [(text: String, cells: Set<Int>, prime: Bool)] = []
                 let adjustmentGroup = groups.firstIndex { group in
@@ -910,40 +929,39 @@ struct PrimeMatchView: View {
                         stock(for: power).wrappedValue -= 1
                         pendingAddition = nil
                     }
-                    let sum = group.sum + adjustment
-                    let event = values.withUnsafeBufferPointer {
-                        ppf_match_resolve($0.baseAddress, black, group.mask, matched, countedExtras, Int64(sum))
+                    guard let sum = checkedTotal([group.sum, adjustment]) else { continue }
+                    let event = indices.withUnsafeBufferPointer {
+                        ppf_match_resolve_generation($0.baseAddress, group.mask, Int64(sum))
                     }
-                    let prime = event.black_value > 0
-                    let extra = prime ? Int(event.points) - sum : 0
-                    var points = Int(event.points)
+                    let prime = event.points > 0
+                    var points = Int(min(event.points, Int64(Int32.max)))
                     var doubled = false
                     removed |= event.blast_mask
-                    countedExtras |= event.credited_mask
-                    if prime {
-                        if chain > 0, comboMultiplier, comboMultCount > 0 {
-                            points *= 2
-                            doubled = true
-                            comboMultCount -= 1
-                            comboMultiplier = false
-                        }
+                    if prime, chain > 0, comboMultiplier, comboMultCount > 0 {
+                        points = min(Int(Int32.max), points * 2)
+                        doubled = true; comboMultCount -= 1; comboMultiplier = false
+                    }
+                    if event.black_value > 0 {
                         let position = anchorFor(group: group, preferred: chain == 0 ? anchor : nil,
                                                  fallback: chain == 0 ? fallback : nil)
                         let key = position.row * cols + position.col
-                        creations[key] = max(creations[key] ?? 0, Int(event.black_value))
+                        let piece = PrimeMatchTile(value: Int(event.black_value), colorIndex: Int(event.output_color))
+                        if let previous = creations[key] {
+                            if piece.colorIndex > previous.colorIndex || (piece.colorIndex == previous.colorIndex && piece.value > previous.value) { creations[key] = piece }
+                        } else { creations[key] = piece }
                     }
                     let numbers = group.cells.map { String(board[$0.row][$0.col].value) }.joined(separator: " + ")
                     let equation = numbers + (adjustment > 0 ? " + \(adjustment)" : "") + " = \(sum)"
-                    let detail = prime
-                        ? equation + (extra > 0 ? " · efeito +\(extra)" : "")
-                            + " · preta \(event.black_value) · +\(points) pontos" + (doubled ? " (×2)" : "")
-                        : equation + " · composto"
+                    let retained = event.black_value > 0 ? " · G\(generation(Int(event.output_color))): \(event.black_value)" : ""
+                    let detail = equation + (prime ? " · primo" : " · composto") + retained
+                        + " · +\(points) pontos" + (doubled ? " (×2)" : "")
                     historyCounter += 1
                     history.insert("\(historyCounter). \(detail)", at: 0)
                     if history.count > Int(PPF_MATCH_HISTORY_MAX) { history.removeLast() }
                     previews.append((detail, Set(cellIndices(in: event.blast_mask)), prime))
                     delta += points
                 }
+                if removed == 0 { status = "A soma excede o limite numérico. As peças foram preservadas."; break }
                 for (index, preview) in previews.enumerated() {
                     effectCells = preview.cells
                     effectText = previews.count > 1
@@ -955,12 +973,12 @@ struct PrimeMatchView: View {
                 var fixed = emptyMask()
                 withAnimation(.easeInOut(duration: 0.22)) {
                     remove(Set(cellIndices(in: removed)))
-                    for (key, value) in creations {
-                        board[key / cols][key % cols] = PrimeMatchTile(value: value, colorIndex: blackColorIndex)
+                    for (key, piece) in creations {
+                        board[key / cols][key % cols] = piece
                         fixed[key / cols][key % cols] = true
                     }
                     compactBoard(fixed: fixed)
-                    score += delta
+                    score = min(Int(Int32.max), score + delta)
                     effectCells = []
                 }
                 try? await Task.sleep(nanoseconds: 220_000_000)
@@ -994,10 +1012,11 @@ struct PrimeMatchView: View {
                 ppf_match_groups(colorBuffer.baseAddress, occupied, maskBuffer.baseAddress)
             }
         }
-        return masks.prefix(Int(count)).map { mask in
+        return masks.prefix(Int(count)).compactMap { mask -> PrimeMatchGroup? in
             let ids = cellIndices(in: mask)
             let cells = ids.map { (row: $0 / cols, col: $0 % cols) }
-            return PrimeMatchGroup(mask: mask, cells: cells, sum: ids.reduce(0) { $0 + tiles[$1].value })
+            guard let sum = checkedTotal(ids.map { tiles[$0].value }) else { return nil }
+            return PrimeMatchGroup(mask: mask, cells: cells, sum: sum)
         }
     }
 

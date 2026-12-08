@@ -28,17 +28,15 @@ int ppf_match_groups(const int32_t* colors, uint64_t occupied, uint64_t* masks) 
                 for (; end < PPF_MATCH_SIDE; ++end) {
                     const int cell = cell_id(axis, line, end);
                     if ((occupied & bit(cell)) == 0 || colors[cell] < 0) break;
-                    if (colors[cell] != PPF_MATCH_BLACK) {
-                        if (base >= 0 && base != colors[cell]) break;
-                        base = colors[cell];
-                    }
+                    if (base >= 0 && base != colors[cell]) break;
+                    base = colors[cell];
                     group |= bit(cell);
                 }
                 if (end - start >= 3) {
                     masks[count++] = group;
                     start = end;
                 } else {
-                    // A wild tile at the end of a short run can start the next colour.
+                    // Every generation and ordinary colour is matched separately.
                     ++start;
                 }
             }
@@ -47,51 +45,37 @@ int ppf_match_groups(const int32_t* colors, uint64_t occupied, uint64_t* masks) 
     return count;
 }
 
-PPFMatchResult ppf_match_resolve(const int32_t* values, uint64_t black,
-                                uint64_t group, uint64_t matched,
-                                uint64_t already_credited, int64_t sum) {
+PPFMatchResult ppf_match_resolve_generation(const int32_t* colors, uint64_t group, int64_t sum) {
     const uint64_t board_mask = bit(PPF_MATCH_CELLS) - 1;
     group &= board_mask;
-    PPFMatchResult result{group, 0, 0, 0, 0};
-    if (values == nullptr || group == 0 || sum < 2 || !ppf_is_prime_u64(sum)) return result;
-
-    result.points = result.black_value = sum;
-    const uint64_t match_black = black & group;
-    const int black_count = __builtin_popcountll(match_black);
-    result.blast_kind = std::min(3, black_count);
-    if (black_count == 0) return result;
-
+    PPFMatchResult result{0, 0, 0, 0, 0, -1};
+    if (!colors || __builtin_popcountll(group) < 3 || sum <= 0) return result;
+    int color = -1;
     for (int i = 0; i < PPF_MATCH_CELLS; ++i) {
-        if (values[i] <= 0) continue;
-        if (black_count >= 3 || (black_count == 2 && ppf_is_prime_u64(values[i]))) {
-            result.blast_mask |= bit(i);
-        } else if (black_count == 1) {
-            for (int b = 0; b < PPF_MATCH_CELLS; ++b) {
-                if ((match_black & bit(b)) != 0
-                    && std::abs(b / PPF_MATCH_SIDE - i / PPF_MATCH_SIDE) <= 1
-                    && std::abs(b % PPF_MATCH_SIDE - i % PPF_MATCH_SIDE) <= 1) {
-                    result.blast_mask |= bit(i);
-                    break;
-                }
-            }
-        }
+        if (!(group & bit(i))) continue;
+        if (colors[i] < 0 || (color >= 0 && color != colors[i])) return result;
+        color = colors[i];
     }
-
-    const uint64_t extra_mask = result.blast_mask & ~(matched | group | already_credited);
-    int64_t extra = 0;
-    for (int i = 0; i < PPF_MATCH_CELLS; ++i) {
-        if ((extra_mask & bit(i)) != 0) extra += values[i];
+    const bool prime = sum >= 2 && ppf_is_prime_u64(static_cast<uint64_t>(sum));
+    if (prime && color == std::numeric_limits<int32_t>::max()) return result;
+    result.blast_mask = group;
+    if (prime) {
+        result.points = result.black_value = sum;
+        result.output_color = color >= PPF_MATCH_BLACK ? color + 1 : PPF_MATCH_BLACK;
+    } else if (color >= PPF_MATCH_BLACK) {
+        // A composite does not score or promote, but the exact total remains in this generation.
+        result.black_value = sum;
+        result.output_color = color;
     }
-    if (extra == 0 || sum > std::numeric_limits<int64_t>::max() - extra) return result;
-    const int64_t combined = sum + extra;
-    const bool combined_prime = ppf_is_prime_u64(combined);
-    if (black_count == 2 || combined_prime) {
-        result.points = combined;
-        result.credited_mask = extra_mask;
-    }
-    // Even when two black pieces award every extra, the new black tile stays prime.
-    if (combined_prime) result.black_value = combined;
     return result;
+}
+
+PPFMatchResult ppf_match_resolve(const int32_t* values, uint64_t black,
+                                uint64_t group, uint64_t, uint64_t, int64_t sum) {
+    if (!values) return PPFMatchResult{0,0,0,0,0,-1};
+    int32_t colors[PPF_MATCH_CELLS]{};
+    for (int i=0; i<PPF_MATCH_CELLS; ++i) colors[i]=(black & bit(i))?PPF_MATCH_BLACK:0;
+    return ppf_match_resolve_generation(colors,group,sum);
 }
 
 int ppf_match_level_target(int level) {
@@ -174,7 +158,7 @@ bool ppf_match_local_pattern(const int32_t* values, const int32_t* colors, int i
 }
 
 int ppf_match_polished_value(int value, int color, int delta) {
-    if (color < 0 || color == PPF_MATCH_BLACK || (delta != 1 && delta != -1)) return 0;
+    if (color < 0 || color >= PPF_MATCH_BLACK || (delta != 1 && delta != -1)) return 0;
     if (value < 1 || value > PPF_MATCH_TILE_VALUE_MAX) return 0;
     const int polished = value + delta;
     return polished >= 1 && polished <= PPF_MATCH_TILE_VALUE_MAX ? polished : 0;

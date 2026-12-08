@@ -391,6 +391,17 @@ Java_com_primeprofast_app_MainActivity_matchResolveNativo(
     return result;
 }
 
+extern "C" JNIEXPORT jlongArray JNICALL
+Java_com_primeprofast_app_MainActivity_matchResolveGeracaoNativo(
+    JNIEnv* env, jclass, jintArray colors, jlong group, jlong sum) {
+    if (!colors || env->GetArrayLength(colors)!=PPF_MATCH_CELLS) return nullptr;
+    jint inputs[PPF_MATCH_CELLS];env->GetIntArrayRegion(colors,0,PPF_MATCH_CELLS,inputs);
+    if (env->ExceptionCheck()) return nullptr;
+    const auto entry=ppf_match_resolve_generation(inputs,group,sum);
+    const jlong output[]={static_cast<jlong>(entry.blast_mask),static_cast<jlong>(entry.credited_mask),entry.points,entry.black_value,entry.blast_kind,entry.output_color};
+    auto result=env->NewLongArray(6);if(result)env->SetLongArrayRegion(result,0,6,output);return result;
+}
+
 extern "C" JNIEXPORT jint JNICALL
 Java_com_primeprofast_app_MainActivity_matchLevelTargetNativo(JNIEnv*, jclass, jint level) {
     return ppf_match_level_target(level);

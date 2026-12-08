@@ -115,6 +115,10 @@ jobs:
             exit 1
           fi
           "$RUNNER_TEMP/arcade_rules_test"
+          xcrun clang++ -std=c++17 tests/prime_match_test.cpp \
+            app/src/main/cpp/ppf_match.cpp app/src/main/cpp/ppf_prime_cards.cpp \
+            -o "$RUNNER_TEMP/prime_match_test"
+          "$RUNNER_TEMP/prime_match_test"
 
       - name: Cache GMP iOS (libgmp + libgmpxx)
         uses: actions/cache@v4
