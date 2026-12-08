@@ -235,6 +235,8 @@ PPFMatchResult ppf_match_resolve(const int32_t* values, uint64_t black,
                                  uint64_t group, uint64_t matched,
                                  uint64_t already_credited, int64_t sum);
 PPFMatchResult ppf_match_resolve_generation(const int32_t* colors, uint64_t group, int64_t sum);
+enum { PPF_MATCH_PLAYING, PPF_MATCH_BONUS_PLAY, PPF_MATCH_FINISHED_SUCCESS, PPF_MATCH_FINISHED_PARTIAL };
+int ppf_match_phase_state(int64_t score, int64_t target, int moves);
 int ppf_match_level_target(int level);
 int ppf_match_level_moves(int level);
 int ppf_match_percent(int score, int target);
@@ -253,6 +255,19 @@ const char* ppf_obter_resultado_job(void);
 void ppf_cancelar_job(void);
 
 void ppf_release_string(const char* ptr);
+
+// Native vertical shooter. Coordinates: 360 x 640, Y down. Independent per view.
+// Snapshot header documented in docs/RESGATE_ARCADE.md; entities are 8 floats each.
+enum { PPF_SHOOTER_STAGES = 3, PPF_SHOOTER_CAPACITY = 256,
+       PPF_SHOOTER_HEADER = 64, PPF_SHOOTER_SNAPSHOT = 64 + 256 * 8 };
+typedef struct PPFShooter PPFShooter;
+PPFShooter* ppf_shooter_create(int stage, uint32_t seed);
+void ppf_shooter_destroy(PPFShooter* game);
+void ppf_shooter_step(PPFShooter* game, double seconds);
+void ppf_shooter_move(PPFShooter* game, float x, float y);
+// 0 start/resume, 1 pause, 2 pulse, 3..5 weapon, 6 retry, 7 next (win only).
+void ppf_shooter_action(PPFShooter* game, int action);
+void ppf_shooter_snapshot(const PPFShooter* game, float* output, int count);
 
 #ifdef __cplusplus
 }

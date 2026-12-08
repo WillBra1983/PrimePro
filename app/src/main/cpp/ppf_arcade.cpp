@@ -5,6 +5,7 @@
 #include <cmath>
 #include <limits>
 #include <random>
+#include "ppf_shooter.inc"
 
 namespace {
 constexpr PPFArcadeRules rules = {

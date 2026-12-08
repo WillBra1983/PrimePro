@@ -78,8 +78,14 @@ PPFMatchResult ppf_match_resolve(const int32_t* values, uint64_t black,
     return ppf_match_resolve_generation(colors,group,sum);
 }
 
+int ppf_match_phase_state(int64_t score, int64_t target, int moves) {
+    const bool reached = target > 0 && score >= target;
+    if (moves > 0) return reached ? PPF_MATCH_BONUS_PLAY : PPF_MATCH_PLAYING;
+    return reached ? PPF_MATCH_FINISHED_SUCCESS : PPF_MATCH_FINISHED_PARTIAL;
+}
+
 int ppf_match_level_target(int level) {
-    return 760 + 140 * level_in_range(level);
+    return 2 * (760 + 140 * level_in_range(level));
 }
 
 int ppf_match_level_moves(int level) {

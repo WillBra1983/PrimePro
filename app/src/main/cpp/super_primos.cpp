@@ -5,6 +5,32 @@
 #include <algorithm>
 #include <cmath>
 
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_primeprofast_app_ArcadeShooterView_create(JNIEnv*, jclass, jint stage, jint seed) {
+    return reinterpret_cast<jlong>(ppf_shooter_create(stage, static_cast<uint32_t>(seed)));
+}
+extern "C" JNIEXPORT void JNICALL
+Java_com_primeprofast_app_ArcadeShooterView_release(JNIEnv*, jclass, jlong handle) {
+    ppf_shooter_destroy(reinterpret_cast<PPFShooter*>(handle));
+}
+extern "C" JNIEXPORT void JNICALL
+Java_com_primeprofast_app_ArcadeShooterView_update(JNIEnv* env, jclass, jlong handle, jdouble dt, jfloatArray output) {
+    if (!handle || env->GetArrayLength(output) < PPF_SHOOTER_SNAPSHOT) return;
+    auto* game = reinterpret_cast<PPFShooter*>(handle);
+    ppf_shooter_step(game, dt);
+    float snapshot[PPF_SHOOTER_SNAPSHOT];
+    ppf_shooter_snapshot(game, snapshot, PPF_SHOOTER_SNAPSHOT);
+    env->SetFloatArrayRegion(output, 0, PPF_SHOOTER_SNAPSHOT, snapshot);
+}
+extern "C" JNIEXPORT void JNICALL
+Java_com_primeprofast_app_ArcadeShooterView_move(JNIEnv*, jclass, jlong handle, jfloat x, jfloat y) {
+    ppf_shooter_move(reinterpret_cast<PPFShooter*>(handle), x, y);
+}
+extern "C" JNIEXPORT void JNICALL
+Java_com_primeprofast_app_ArcadeShooterView_action(JNIEnv*, jclass, jlong handle, jint code) {
+    ppf_shooter_action(reinterpret_cast<PPFShooter*>(handle), code);
+}
+
 namespace {
 constexpr int drive_rival_offset = 25;
 constexpr int drive_state_size = drive_rival_offset + PPF_DRIVE_RIVALS * 6;
@@ -400,6 +426,11 @@ Java_com_primeprofast_app_MainActivity_matchResolveGeracaoNativo(
     const auto entry=ppf_match_resolve_generation(inputs,group,sum);
     const jlong output[]={static_cast<jlong>(entry.blast_mask),static_cast<jlong>(entry.credited_mask),entry.points,entry.black_value,entry.blast_kind,entry.output_color};
     auto result=env->NewLongArray(6);if(result)env->SetLongArrayRegion(result,0,6,output);return result;
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_primeprofast_app_MainActivity_matchPhaseStateNativo(JNIEnv*, jclass, jlong score, jlong target, jint moves) {
+    return ppf_match_phase_state(score,target,moves);
 }
 
 extern "C" JNIEXPORT jint JNICALL

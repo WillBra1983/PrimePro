@@ -115,6 +115,10 @@ jobs:
             exit 1
           fi
           "$RUNNER_TEMP/arcade_rules_test"
+          xcrun clang++ -std=c++17 tests/shooter_campaign_test.cpp \
+            app/src/main/cpp/ppf_arcade.cpp app/src/main/cpp/ppf_prime_cards.cpp \
+            -o "$RUNNER_TEMP/shooter_campaign_test"
+          "$RUNNER_TEMP/shooter_campaign_test"
           xcrun clang++ -std=c++17 tests/prime_match_test.cpp \
             app/src/main/cpp/ppf_match.cpp app/src/main/cpp/ppf_prime_cards.cpp \
             -o "$RUNNER_TEMP/prime_match_test"

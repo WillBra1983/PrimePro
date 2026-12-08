@@ -41,6 +41,27 @@
 		A10000010000000000000035 /* ppf_pm_power.wav in Resources */ = {isa = PBXBuildFile; fileRef = A20000010000000000000035 /* ppf_pm_power.wav */; };
 		A10000010000000000000036 /* ppf_pm_black.wav in Resources */ = {isa = PBXBuildFile; fileRef = A20000010000000000000036 /* ppf_pm_black.wav */; };
 		A10000010000000000000037 /* ppf_pm_victory.wav in Resources */ = {isa = PBXBuildFile; fileRef = A20000010000000000000037 /* ppf_pm_victory.wav */; };
+		A10000020000000000000000 /* ppf_pm_black_v1.wav in Resources */ = {isa = PBXBuildFile; fileRef = A20000020000000000000000; };
+		A10000020000000000000001 /* ppf_pm_black_v2.wav in Resources */ = {isa = PBXBuildFile; fileRef = A20000020000000000000001; };
+		A10000020000000000000002 /* ppf_pm_black_v3.wav in Resources */ = {isa = PBXBuildFile; fileRef = A20000020000000000000002; };
+		A10000020000000000000003 /* ppf_pm_combo_v1.wav in Resources */ = {isa = PBXBuildFile; fileRef = A20000020000000000000003; };
+		A10000020000000000000004 /* ppf_pm_combo_v2.wav in Resources */ = {isa = PBXBuildFile; fileRef = A20000020000000000000004; };
+		A10000020000000000000005 /* ppf_pm_combo_v3.wav in Resources */ = {isa = PBXBuildFile; fileRef = A20000020000000000000005; };
+		A10000020000000000000006 /* ppf_pm_composite_v1.wav in Resources */ = {isa = PBXBuildFile; fileRef = A20000020000000000000006; };
+		A10000020000000000000007 /* ppf_pm_composite_v2.wav in Resources */ = {isa = PBXBuildFile; fileRef = A20000020000000000000007; };
+		A10000020000000000000008 /* ppf_pm_composite_v3.wav in Resources */ = {isa = PBXBuildFile; fileRef = A20000020000000000000008; };
+		A10000020000000000000009 /* ppf_pm_power_v1.wav in Resources */ = {isa = PBXBuildFile; fileRef = A20000020000000000000009; };
+		A1000002000000000000000A /* ppf_pm_power_v2.wav in Resources */ = {isa = PBXBuildFile; fileRef = A2000002000000000000000A; };
+		A1000002000000000000000B /* ppf_pm_power_v3.wav in Resources */ = {isa = PBXBuildFile; fileRef = A2000002000000000000000B; };
+		A1000002000000000000000C /* ppf_pm_prime_v1.wav in Resources */ = {isa = PBXBuildFile; fileRef = A2000002000000000000000C; };
+		A1000002000000000000000D /* ppf_pm_prime_v2.wav in Resources */ = {isa = PBXBuildFile; fileRef = A2000002000000000000000D; };
+		A1000002000000000000000E /* ppf_pm_prime_v3.wav in Resources */ = {isa = PBXBuildFile; fileRef = A2000002000000000000000E; };
+		A1000002000000000000000F /* ppf_pm_tap_v1.wav in Resources */ = {isa = PBXBuildFile; fileRef = A2000002000000000000000F; };
+		A10000020000000000000010 /* ppf_pm_tap_v2.wav in Resources */ = {isa = PBXBuildFile; fileRef = A20000020000000000000010; };
+		A10000020000000000000011 /* ppf_pm_tap_v3.wav in Resources */ = {isa = PBXBuildFile; fileRef = A20000020000000000000011; };
+		A10000020000000000000012 /* ppf_pm_victory_v1.wav in Resources */ = {isa = PBXBuildFile; fileRef = A20000020000000000000012; };
+		A10000020000000000000013 /* ppf_pm_victory_v2.wav in Resources */ = {isa = PBXBuildFile; fileRef = A20000020000000000000013; };
+		A10000020000000000000014 /* ppf_pm_victory_v3.wav in Resources */ = {isa = PBXBuildFile; fileRef = A20000020000000000000014; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -81,6 +102,27 @@
 		A20000010000000000000036 /* ppf_pm_black.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = ppf_pm_black.wav; sourceTree = "<group>"; };
 		A20000010000000000000037 /* ppf_pm_victory.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = ppf_pm_victory.wav; sourceTree = "<group>"; };
 		A30000010000000000000001 /* PrimeProFast.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PrimeProFast.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A20000020000000000000000 /* ppf_pm_black_v1.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = ppf_pm_black_v1.wav; sourceTree = "<group>"; };
+		A20000020000000000000001 /* ppf_pm_black_v2.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = ppf_pm_black_v2.wav; sourceTree = "<group>"; };
+		A20000020000000000000002 /* ppf_pm_black_v3.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = ppf_pm_black_v3.wav; sourceTree = "<group>"; };
+		A20000020000000000000003 /* ppf_pm_combo_v1.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = ppf_pm_combo_v1.wav; sourceTree = "<group>"; };
+		A20000020000000000000004 /* ppf_pm_combo_v2.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = ppf_pm_combo_v2.wav; sourceTree = "<group>"; };
+		A20000020000000000000005 /* ppf_pm_combo_v3.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = ppf_pm_combo_v3.wav; sourceTree = "<group>"; };
+		A20000020000000000000006 /* ppf_pm_composite_v1.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = ppf_pm_composite_v1.wav; sourceTree = "<group>"; };
+		A20000020000000000000007 /* ppf_pm_composite_v2.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = ppf_pm_composite_v2.wav; sourceTree = "<group>"; };
+		A20000020000000000000008 /* ppf_pm_composite_v3.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = ppf_pm_composite_v3.wav; sourceTree = "<group>"; };
+		A20000020000000000000009 /* ppf_pm_power_v1.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = ppf_pm_power_v1.wav; sourceTree = "<group>"; };
+		A2000002000000000000000A /* ppf_pm_power_v2.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = ppf_pm_power_v2.wav; sourceTree = "<group>"; };
+		A2000002000000000000000B /* ppf_pm_power_v3.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = ppf_pm_power_v3.wav; sourceTree = "<group>"; };
+		A2000002000000000000000C /* ppf_pm_prime_v1.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = ppf_pm_prime_v1.wav; sourceTree = "<group>"; };
+		A2000002000000000000000D /* ppf_pm_prime_v2.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = ppf_pm_prime_v2.wav; sourceTree = "<group>"; };
+		A2000002000000000000000E /* ppf_pm_prime_v3.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = ppf_pm_prime_v3.wav; sourceTree = "<group>"; };
+		A2000002000000000000000F /* ppf_pm_tap_v1.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = ppf_pm_tap_v1.wav; sourceTree = "<group>"; };
+		A20000020000000000000010 /* ppf_pm_tap_v2.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = ppf_pm_tap_v2.wav; sourceTree = "<group>"; };
+		A20000020000000000000011 /* ppf_pm_tap_v3.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = ppf_pm_tap_v3.wav; sourceTree = "<group>"; };
+		A20000020000000000000012 /* ppf_pm_victory_v1.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = ppf_pm_victory_v1.wav; sourceTree = "<group>"; };
+		A20000020000000000000013 /* ppf_pm_victory_v2.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = ppf_pm_victory_v2.wav; sourceTree = "<group>"; };
+		A20000020000000000000014 /* ppf_pm_victory_v3.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = ppf_pm_victory_v3.wav; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -199,6 +241,27 @@
 			isa = PBXGroup;
 			children = (
 				A20000010000000000000031 /* ppf_pm_tap.wav */,
+				A20000020000000000000014 /* ppf_pm_victory_v3.wav */,
+				A20000020000000000000013 /* ppf_pm_victory_v2.wav */,
+				A20000020000000000000012 /* ppf_pm_victory_v1.wav */,
+				A20000020000000000000011 /* ppf_pm_tap_v3.wav */,
+				A20000020000000000000010 /* ppf_pm_tap_v2.wav */,
+				A2000002000000000000000F /* ppf_pm_tap_v1.wav */,
+				A2000002000000000000000E /* ppf_pm_prime_v3.wav */,
+				A2000002000000000000000D /* ppf_pm_prime_v2.wav */,
+				A2000002000000000000000C /* ppf_pm_prime_v1.wav */,
+				A2000002000000000000000B /* ppf_pm_power_v3.wav */,
+				A2000002000000000000000A /* ppf_pm_power_v2.wav */,
+				A20000020000000000000009 /* ppf_pm_power_v1.wav */,
+				A20000020000000000000008 /* ppf_pm_composite_v3.wav */,
+				A20000020000000000000007 /* ppf_pm_composite_v2.wav */,
+				A20000020000000000000006 /* ppf_pm_composite_v1.wav */,
+				A20000020000000000000005 /* ppf_pm_combo_v3.wav */,
+				A20000020000000000000004 /* ppf_pm_combo_v2.wav */,
+				A20000020000000000000003 /* ppf_pm_combo_v1.wav */,
+				A20000020000000000000002 /* ppf_pm_black_v3.wav */,
+				A20000020000000000000001 /* ppf_pm_black_v2.wav */,
+				A20000020000000000000000 /* ppf_pm_black_v1.wav */,
 				A20000010000000000000032 /* ppf_pm_prime.wav */,
 				A20000010000000000000033 /* ppf_pm_composite.wav */,
 				A20000010000000000000034 /* ppf_pm_combo.wav */,
@@ -274,6 +337,27 @@
 				A10000010000000000000040 /* primeprofast-tutorials.json in Resources */,
 				A10000010000000000000041 /* arcade in Resources */,
 				A10000010000000000000031 /* ppf_pm_tap.wav in Resources */,
+				A10000020000000000000014 /* ppf_pm_victory_v3.wav in Resources */,
+				A10000020000000000000013 /* ppf_pm_victory_v2.wav in Resources */,
+				A10000020000000000000012 /* ppf_pm_victory_v1.wav in Resources */,
+				A10000020000000000000011 /* ppf_pm_tap_v3.wav in Resources */,
+				A10000020000000000000010 /* ppf_pm_tap_v2.wav in Resources */,
+				A1000002000000000000000F /* ppf_pm_tap_v1.wav in Resources */,
+				A1000002000000000000000E /* ppf_pm_prime_v3.wav in Resources */,
+				A1000002000000000000000D /* ppf_pm_prime_v2.wav in Resources */,
+				A1000002000000000000000C /* ppf_pm_prime_v1.wav in Resources */,
+				A1000002000000000000000B /* ppf_pm_power_v3.wav in Resources */,
+				A1000002000000000000000A /* ppf_pm_power_v2.wav in Resources */,
+				A10000020000000000000009 /* ppf_pm_power_v1.wav in Resources */,
+				A10000020000000000000008 /* ppf_pm_composite_v3.wav in Resources */,
+				A10000020000000000000007 /* ppf_pm_composite_v2.wav in Resources */,
+				A10000020000000000000006 /* ppf_pm_composite_v1.wav in Resources */,
+				A10000020000000000000005 /* ppf_pm_combo_v3.wav in Resources */,
+				A10000020000000000000004 /* ppf_pm_combo_v2.wav in Resources */,
+				A10000020000000000000003 /* ppf_pm_combo_v1.wav in Resources */,
+				A10000020000000000000002 /* ppf_pm_black_v3.wav in Resources */,
+				A10000020000000000000001 /* ppf_pm_black_v2.wav in Resources */,
+				A10000020000000000000000 /* ppf_pm_black_v1.wav in Resources */,
 				A10000010000000000000032 /* ppf_pm_prime.wav in Resources */,
 				A10000010000000000000033 /* ppf_pm_composite.wav in Resources */,
 				A10000010000000000000034 /* ppf_pm_combo.wav in Resources */,

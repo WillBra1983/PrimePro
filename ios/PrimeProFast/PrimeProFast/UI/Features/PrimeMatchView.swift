@@ -28,6 +28,21 @@ private enum PrimeMatchPower: String, CaseIterable {
     case hint = "Dica prima"
     case multiplier = "Combo ×2"
 
+    var usage: String {
+        switch self {
+        case .hammer: return "Escolha Martelo e toque em uma peça comum para quebrá-la."
+        case .plus1, .plus2, .plus3: return "Ative e faça uma combinação: o ajuste será somado ao cálculo desse grupo."
+        case .shuffle: return "Embaralha o tabuleiro imediatamente, preservando os valores e as gerações."
+        case .swap: return "Toque na primeira peça e depois na segunda para trocar suas posições."
+        case .copyColor: return "Toque na peça comum que será alterada e depois em outra peça comum para copiar a cor."
+        case .polishUp, .polishDown: return "Toque em uma peça comum para alterar seu valor em uma unidade."
+        case .rowRay: return "Toque em uma peça: o raio remove as peças comuns daquela linha."
+        case .columnRay: return "Toque em uma peça: o raio remove as peças comuns daquela coluna."
+        case .hint: return "Destaca duas peças cuja troca pode formar uma soma prima. Depois faça a troca."
+        case .multiplier: return "Dobra a pontuação do próximo combo primo em cascata."
+        }
+    }
+
     var nativeMask: UInt32 {
         let id: Int32
         switch self {
@@ -51,6 +66,16 @@ private enum PrimeMatchPower: String, CaseIterable {
 
 final class PrimeMatchSoundPlayer: ObservableObject {
     private var players: [String: AVAudioPlayer] = [:]
+    private var lastCheer = Date.distantPast
+    private var lastVariants: [String: Int] = [:]
+    func cheer(_ text: String, enabled: Bool) {
+        guard enabled, Date().timeIntervalSince(lastCheer) >= 4 else { return }
+        let name = text.hasPrefix("Sensacional") ? "ppf_voice_sensacional" : text.hasPrefix("Incrível") ? "ppf_voice_incrivel" : "ppf_voice_uau"
+        guard let player = players[name], !players.filter({ $0.key.hasPrefix("ppf_voice_") }).values.contains(where: { $0.isPlaying }) else { return }
+        lastCheer = Date(); player.currentTime = 0; player.volume = 0.85; player.play()
+    }
+    func stop() { players.values.forEach { $0.stop() } }
+    func stopVoices() { players.filter { $0.key.hasPrefix("ppf_voice_") }.values.forEach { $0.stop() } }
 
     init() {
         [
@@ -60,14 +85,22 @@ final class PrimeMatchSoundPlayer: ObservableObject {
             "ppf_pm_combo",
             "ppf_pm_power",
             "ppf_pm_black",
-            "ppf_pm_victory"
-        ].forEach(load)
+            "ppf_pm_victory",
+            "ppf_voice_uau", "ppf_voice_incrivel", "ppf_voice_sensacional"
+        ].forEach { name in
+            load(name)
+            if name.hasPrefix("ppf_pm_") { (1...3).forEach { load("\(name)_v\($0)") } }
+        }
     }
 
     func play(_ name: String, enabled: Bool) {
-        guard enabled, let player = players[name] else { return }
+        guard enabled else { return }
+        let choices = (1...3).filter { $0 != lastVariants[name] }
+        let variant = choices.randomElement() ?? 1
+        lastVariants[name] = variant
+        guard let player = players["\(name)_v\(variant)"] ?? players[name] else { return }
         player.currentTime = 0
-        player.volume = 0.58
+        player.volume = 0.48
         player.play()
     }
 
@@ -113,6 +146,13 @@ struct PrimeMatchView: View {
     @State private var dragOffset = CGSize.zero
     @State private var tapSource: (row: Int, col: Int)?
     @State private var showHistory = false
+    @State private var showPowers = false
+    @State private var goalAnnounced = false
+    @State private var lightningCells: Set<Int> = []
+    @State private var lightningSeed = 0
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("prime_match_level_records_v1") private var levelRecords = Data()
     @State private var showLevels = false
     @State private var level = 1
     @State private var score = 0
@@ -131,6 +171,7 @@ struct PrimeMatchView: View {
     @State private var effectText: String?
     @StateObject private var soundPlayer = PrimeMatchSoundPlayer()
     @AppStorage("prime_match_sound_enabled") private var soundEnabled = true
+    @AppStorage("prime_match_voice_enabled") private var voiceEnabled = true
     @AppStorage("prime_match_best_score") private var bestScore = 0
     @AppStorage("prime_match_wins") private var wins = 0
     @AppStorage("prime_match_level_stars") private var levelStars = Data()
@@ -150,61 +191,24 @@ struct PrimeMatchView: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let side = max(1, min(geometry.size.width - 12, geometry.size.height - 142, 540))
-            VStack(spacing: 8) {
-                HStack(spacing: 10) {
-                    metric(title: "Valor", value: "\(score) / \(target)")
-                    metric(title: "Jogadas", value: "\(max(0, moves))")
-                }
-                .padding(.horizontal, 10)
-
-                if board.count == rows && board.allSatisfy({ $0.count == cols }) {
+            if geometry.size.width > geometry.size.height * 1.2 {
+                let side = max(1, min(540, geometry.size.height - 16, geometry.size.width * 0.60))
+                HStack(alignment: .top, spacing: 12) {
                     gameBoard(side: side)
-                }
-
-                HStack {
-                    Button {
-                        soundEnabled.toggle()
-                        soundPlayer.play("ppf_pm_tap", enabled: soundEnabled)
-                    } label: {
-                        Image(systemName: soundEnabled ? "speaker.wave.2.fill" : "speaker.slash.fill")
-                            .frame(minWidth: 36, minHeight: 32)
-                    }
-                    .accessibilityLabel(soundEnabled ? "Desligar som" : "Ligar som")
-                    Button {
-                        showHistory = true
-                    } label: {
-                        Image(systemName: "clock.arrow.circlepath")
-                            .frame(minWidth: 36, minHeight: 32)
-                    }
-                    .accessibilityLabel("Histórico")
-                    powerMenu
-                    Spacer()
-                    Button {
-                        cancelDrag()
-                        showLevels = true
-                    } label: {
-                        Label("Fases", systemImage: "square.grid.2x2")
-                    }
-                    .disabled(resolving)
-                    Button("Rejogar") { reset() }
-                        .disabled(resolving)
-                }
-                .buttonStyle(.bordered)
-                .padding(.horizontal, 10)
-
+                    ScrollView { VStack(spacing: 10) { matchHeader; matchControls; activePowerBanner; matchStatus } }
+                        .frame(maxWidth: .infinity)
+                }.padding(8)
+            } else {
+                let reserve: CGFloat = tilePower != nil || pendingAddition != nil || comboMultiplier ? 286 : 232
+                let side = max(1, min(540, geometry.size.width - 16, geometry.size.height - reserve))
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(status)
-                            .font(.subheadline.weight(.semibold))
-                        if totalSavedPowers > 0 {
-                            Text(inventoryText())
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 12)
+                    VStack(spacing: 8) {
+                        matchHeader
+                        activePowerBanner
+                        gameBoard(side: side)
+                        matchControls
+                        matchStatus
+                    }.frame(maxWidth: .infinity).padding(8)
                 }
             }
         }
@@ -218,33 +222,85 @@ struct PrimeMatchView: View {
             }
         }
         .sheet(isPresented: $showLevels) { levelPicker }
+        .sheet(isPresented: $showPowers) { powersPanel }
         .onAppear {
             if board.isEmpty {
                 reset()
                 showLevels = true
             }
         }
-        .onDisappear { resolutionTask?.cancel() }
+        .onDisappear { resolutionTask?.cancel(); soundPlayer.stop() }
+        .onChange(of: scenePhase) { phase in if phase != .active { soundPlayer.stop() } }
         .navigationTitle("Prime Match · Fase \(level)")
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    private var powerMenu: some View {
-        let available = availablePowers
-        return Menu {
-            ForEach(available, id: \.self) { power in
-                Button("\(power.rawValue) · \(stock(for: power).wrappedValue)") { arm(power) }
-            }
-            if tilePower != nil || pendingAddition != nil || comboMultiplier {
-                Button("Cancelar poderes armados") { clearPowers() }
-            }
-        } label: {
-            Image(systemName: "bolt.fill")
-                .frame(minWidth: 32, minHeight: 32)
-                .foregroundStyle(tilePower != nil || pendingAddition != nil || comboMultiplier ? .orange : .primary)
+    private var phaseRecord: Int {
+        let values = (try? JSONDecoder().decode([Int].self, from: levelRecords)) ?? []
+        return level <= values.count ? values[level - 1] : 0
+    }
+    private var matchHeader: some View {
+        HStack(spacing: 6) {
+            metric(title: score >= target ? "Meta atingida" : "Pontos / meta", value: "\(score) / \(target)")
+            metric(title: "Jogadas", value: "\(max(0, moves))")
+            metric(title: "Recorde da fase", value: "\(phaseRecord)")
         }
-        .accessibilityLabel("Poderes")
-        .disabled(!active || resolving || available.isEmpty)
+    }
+    private var matchControls: some View {
+        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 6) {
+            powerMenu
+            Button { showHistory = true } label: { Label("Histórico", systemImage: "clock.arrow.circlepath").frame(maxWidth: .infinity, minHeight: 44) }
+            Button { cancelDrag(); showLevels = true } label: { Label("Fases", systemImage: "square.grid.2x2").frame(maxWidth: .infinity, minHeight: 44) }.disabled(resolving)
+            Button { reset() } label: { Label("Rejogar", systemImage: "arrow.counterclockwise").frame(maxWidth: .infinity, minHeight: 44) }.disabled(resolving)
+        }.buttonStyle(.bordered).font(.subheadline)
+    }
+    private var matchStatus: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(status).font(.footnote).fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Button { soundEnabled.toggle(); if !soundEnabled { soundPlayer.stop() } } label: {
+                    Label(soundEnabled ? "Efeitos ligados" : "Efeitos desligados", systemImage: soundEnabled ? "speaker.wave.2.fill" : "speaker.slash.fill")
+                }.frame(minHeight: 44)
+                Button { voiceEnabled.toggle(); if !voiceEnabled { soundPlayer.stopVoices() } } label: {
+                    Label(voiceEnabled ? "Voz ligada" : "Voz desligada", systemImage: "waveform")
+                }.frame(minHeight: 44)
+            }.font(.caption)
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+    @ViewBuilder private var activePowerBanner: some View {
+        if tilePower != nil || pendingAddition != nil || comboMultiplier {
+            HStack(alignment: .top) {
+                Text(tilePower?.usage ?? pendingAddition?.usage ?? PrimeMatchPower.multiplier.usage).font(.footnote.weight(.semibold))
+                Spacer(minLength: 4)
+                Button("Cancelar") { clearPowers(); status = "Poder cancelado. Nenhum item consumido." }.frame(minHeight: 44)
+            }.padding(8).background(Color.orange.opacity(0.16), in: RoundedRectangle(cornerRadius: 8))
+        }
+    }
+    private var powerMenu: some View {
+        Button { showPowers = true } label: {
+            Label("Poderes", systemImage: "hammer.fill").frame(maxWidth: .infinity, minHeight: 44)
+        }.disabled(resolving)
+    }
+    private var powersPanel: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("Escolha um item com estoque e siga a instrução no tabuleiro. Um alvo inválido não gasta o poder.").font(.subheadline)
+                    ForEach(PrimeMatchPower.allCases.filter { ($0.nativeMask & ppf_match_level_powers(Int32(level))) != 0 }, id: \.self) { power in
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack { Text(power.rawValue).font(.headline); Spacer(); Text("×\(stock(for: power).wrappedValue)").monospacedDigit() }
+                            Text(power.usage).font(.subheadline)
+                            Button(stock(for: power).wrappedValue > 0 ? "Usar \(power.rawValue)" : "Sem estoque") { arm(power); showPowers = false }
+                                .buttonStyle(.borderedProminent).frame(minHeight: 44)
+                                .disabled(!active || resolving || stock(for: power).wrappedValue <= 0)
+                        }.padding().background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
+                    }
+                    Text("G1, G2 e superiores são protegidas. Receba mais ferramentas ao concluir fases. Quantidade zero significa que esse item ainda não está disponível.").font(.footnote)
+                    if totalSavedPowers > 0 { Text(inventoryText()).font(.caption) }
+                }.padding()
+            }.navigationTitle("Como usar os poderes").navigationBarTitleDisplayMode(.inline)
+                .toolbar { Button("Fechar") { showPowers = false } }
+        }
     }
 
     private var availablePowers: [PrimeMatchPower] {
@@ -391,8 +447,16 @@ struct PrimeMatchView: View {
                 .allowsHitTesting(false)
             }
         }
+        .overlay {
+            if !lightningCells.isEmpty { PrimeMatchLightning(cells: lightningCells, rows: rows, cols: cols, seed: lightningSeed, reduceMotion: reduceMotion).id(lightningSeed).allowsHitTesting(false) }
+        }
+        .task(id: lightningSeed) {
+            guard !lightningCells.isEmpty else { return }
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            if !Task.isCancelled { lightningCells = [] }
+        }
         .contentShape(Rectangle())
-        .gesture(
+        .highPriorityGesture(
             DragGesture(minimumDistance: 7)
                 .onChanged { value in
                     guard active, let start = cell(at: value.startLocation, inset: inset, pitch: pitch) else { return }
@@ -418,10 +482,10 @@ struct PrimeMatchView: View {
     private func metric(title: String, value: String) -> some View {
         VStack(spacing: 3) {
             Text(title).font(.caption).foregroundStyle(.secondary)
-            Text(value).font(.headline)
+            Text(value).font(.headline).lineLimit(1).minimumScaleFactor(0.55)
         }
         .frame(maxWidth: .infinity)
-        .padding(10)
+        .padding(8)
         .background(Color(.secondarySystemBackground))
         .clipShape(RoundedRectangle(cornerRadius: 8))
     }
@@ -614,6 +678,7 @@ struct PrimeMatchView: View {
         moves = Int(ppf_match_level_moves(Int32(level)))
         active = true
         rewardGranted = false
+        goalAnnounced = false; lightningCells = []; soundPlayer.stop()
         status = "Meta: \(target) pontos. G1 preta só combina com G1; soma prima avança a geração, composta mantém a cor e o total."
         ensurePlayableBoard()
     }
@@ -901,6 +966,7 @@ struct PrimeMatchView: View {
             if !startingRemoval.isEmpty {
                 effectCells = startingRemoval
                 effectText = "Poder aplicado"
+                if startingRemoval.count > 1 { lightningCells = startingRemoval; lightningSeed += 1 }
                 try? await Task.sleep(nanoseconds: 450_000_000)
                 guard !Task.isCancelled else { return }
                 remove(startingRemoval)
@@ -966,10 +1032,12 @@ struct PrimeMatchView: View {
                     effectCells = preview.cells
                     effectText = previews.count > 1
                         ? "\(index + 1)/\(previews.count) · \(preview.text)" : preview.text
+                    if preview.prime { soundPlayer.cheer(chain > 0 ? "Incrível!" : "Uau!", enabled: voiceEnabled) }
                     soundPlayer.play(preview.prime ? (chain > 0 ? "ppf_pm_combo" : "ppf_pm_prime") : "ppf_pm_composite", enabled: soundEnabled)
                     try? await Task.sleep(nanoseconds: UInt64(PPF_MATCH_PREVIEW_MS) * 1_000_000)
                     guard !Task.isCancelled else { return }
                 }
+                if chain > 0 && delta > 0 { lightningCells = Set(cellIndices(in: removed)); lightningSeed += 1 }
                 var fixed = emptyMask()
                 withAnimation(.easeInOut(duration: 0.22)) {
                     remove(Set(cellIndices(in: removed)))
@@ -1090,23 +1158,30 @@ struct PrimeMatchView: View {
     }
 
     private func checkEnd() {
-        if score >= target {
-            withAnimation(.easeOut(duration: 0.35)) { active = false }
-            recordLevelStars(3)
-            bestScore = max(bestScore, score)
-            let rewards = grantVictoryRewards()
-            soundPlayer.play("ppf_pm_victory", enabled: soundEnabled)
-            status = "Fase concluída: \(starsText(for: 3)) 100% da meta com \(score) pontos."
-            if !rewards.isEmpty {
-                status += "\n\(rewards)."
+        guard active else { return }
+        bestScore = max(bestScore, score)
+        var records = (try? JSONDecoder().decode([Int].self, from: levelRecords)) ?? []
+        records += Array(repeating: 0, count: max(0, levelCount - records.count))
+        if score > records[level - 1] { records[level - 1] = score; levelRecords = (try? JSONEncoder().encode(records)) ?? levelRecords }
+        let state = Int(ppf_match_phase_state(Int64(score), Int64(target), Int32(clamping: moves)))
+        if state == Int(PPF_MATCH_PLAYING) || state == Int(PPF_MATCH_BONUS_PLAY) {
+            if state == Int(PPF_MATCH_BONUS_PLAY) && !goalAnnounced {
+                goalAnnounced = true
+                recordLevelStars(3); let rewards = grantVictoryRewards()
+                status = "Meta atingida! Você ainda tem \(moves) jogadas para superar o recorde."
+                if !rewards.isEmpty { status += "\n\(rewards)." }
+                soundPlayer.cheer("Sensacional!", enabled: voiceEnabled)
             }
-        } else if moves <= 0 {
-            active = false
-            bestScore = max(bestScore, score)
-            let percent = progressPercent(for: score)
-            let earned = stars(for: score)
-            recordLevelStars(earned)
-            status = "Fim da fase: \(starsText(for: earned)) \(percent)% da meta. Valor: \(score). Melhor tentativa: \(bestScore)."
+            return
+        }
+        withAnimation(.easeOut(duration: 0.35)) { active = false }
+        let earned = stars(for: score); recordLevelStars(earned)
+        let rewards = state == Int(PPF_MATCH_FINISHED_SUCCESS) ? grantVictoryRewards() : ""
+        status = "Jogadas encerradas: \(starsText(for: earned)) \(score) pontos. Recorde da fase: \(phaseRecord). Recorde geral: \(bestScore)."
+        if !rewards.isEmpty { status += "\n\(rewards)." }
+        if state == Int(PPF_MATCH_FINISHED_SUCCESS) {
+            soundPlayer.play("ppf_pm_victory", enabled: soundEnabled)
+            soundPlayer.cheer("Sensacional!", enabled: voiceEnabled)
         }
     }
 
@@ -1139,5 +1214,50 @@ struct PrimeMatchView: View {
 
     private func starsText(for stars: Int) -> String {
         (0..<3).map { $0 < stars ? "★" : "☆" }.joined()
+    }
+}
+
+
+private struct PrimeMatchLightning: View {
+    let cells: Set<Int>
+    let rows: Int
+    let cols: Int
+    let seed: Int
+    let reduceMotion: Bool
+    @State private var born = Date()
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion)) { timeline in
+            Canvas { context, size in
+                let age = max(0, min(1, timeline.date.timeIntervalSince(born) / 0.46))
+                let alpha = 1 - age
+                let ids = Array(cells.sorted().prefix(12))
+                if let first = ids.first {
+                    func point(_ index: Int) -> CGPoint {
+                        CGPoint(x: (CGFloat(index % cols) + 0.5) * size.width / CGFloat(cols), y: (CGFloat(index / cols) + 0.5) * size.height / CGFloat(rows))
+                    }
+                    let start = point(first)
+                    for (index, cell) in ids.dropFirst().enumerated() {
+                        let end = point(cell)
+                        var path = Path(); path.move(to: start)
+                        for step in 1...10 {
+                            let t = CGFloat(step) / 10
+                            let jitter = step == 10 ? 0 : CGFloat(sin(Double(step * 37 + index * 13 + seed * 7))) * 9
+                            let p = CGPoint(x: start.x + (end.x - start.x) * t + jitter, y: start.y + (end.y - start.y) * t - jitter * 0.6)
+                            path.addLine(to: p)
+                            if step == 4 || step == 7 {
+                                path.move(to: p); path.addLine(to: CGPoint(x: p.x + jitter * 1.9 + 8, y: p.y - 13)); path.move(to: p)
+                            }
+                        }
+                        context.drawLayer { glow in
+                            glow.addFilter(.blur(radius: 7))
+                            glow.stroke(path, with: .color(.blue.opacity(alpha * 0.65)), style: StrokeStyle(lineWidth: 17, lineCap: .round))
+                        }
+                        context.stroke(path, with: .color(.cyan.opacity(alpha * 0.85)), style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                        context.stroke(path, with: .color(.white.opacity(alpha)), style: StrokeStyle(lineWidth: 1.7, lineCap: .round))
+                    }
+                }
+            }
+        }
+        .blendMode(.plusLighter)
     }
 }
