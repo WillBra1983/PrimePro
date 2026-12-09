@@ -76,6 +76,7 @@ public class MainActivity extends AppCompatActivity {
     private static final String TAG = "MainActivity";
     private static final String STATE_PDF_TO_SAVE = "ppf_pdf_to_save";
     private String pdfToSave;
+    private Button leituraAlternativaButton;
     private final ActivityResultLauncher<String> savePdfDocument = registerForActivityResult(
         new ActivityResultContracts.CreateDocument("application/pdf"), this::salvarPdfNoDestino);
     private static final int PERMISSION_REQUEST_CODE = 123;
@@ -2261,6 +2262,10 @@ public class MainActivity extends AppCompatActivity {
         if ("Corrida Prima".equals(funcao) || "Resgate Espacial".equals(funcao)) {
             return; // Preserved in the repository, removed from the study app menu.
         }
+        if ("Trilha dos Primos".equals(funcao)) {
+            abrirTrilhaDosPrimos();
+            return;
+        }
         // Definir card atual para controle de limitações
         currentCard = funcao;
         carregarCalculosCard();
@@ -2356,6 +2361,11 @@ public class MainActivity extends AppCompatActivity {
         Button btnTxt = criarBotaoModerno("💾 Calcular e Salvar em TXT",
             Color.parseColor("#2196F3"), Color.parseColor("#42A5F5"));
         contentContainer.addView(btnTxt);
+        TextView viewerTip = new TextView(this);
+        viewerTip.setText("Para melhor tempo de apresentação, use HTML ou TXT em um visualizador compatível. Listas grandes usam TXT; a leitura no aplicativo é uma alternativa se o arquivo não abrir.");
+        viewerTip.setTextSize(13);
+        viewerTip.setPadding(0, dpUi(8), 0, dpUi(8));
+        contentContainer.addView(viewerTip);
 
         // Listener para cálculo até N (SISTEMA ORIGINAL RESTAURADO)
         btnTela.setOnClickListener(v -> {
@@ -3490,6 +3500,18 @@ public class MainActivity extends AppCompatActivity {
         atualizarPrimeMatchCelulas();
         primeMatchStatusView.setText("Meta: acumule " + primeMatchTarget + " pontos. Tente criar primos cada vez maiores.");
         verificarPrimeMatchJogadasPossiveis();
+    }
+
+    private void abrirTrilhaDosPrimos() {
+        menuScrollView.setVisibility(View.GONE);
+        appHeader.setVisibility(View.GONE);
+        LinearLayout host = new LinearLayout(this);
+        host.setOrientation(LinearLayout.VERTICAL);
+        arcadeHost = host;
+        host.addView(new PrimeChainView(this, () -> voltarDentroDoApp()),
+                new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        rootMainLayout.addView(host, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
     }
 
     private void abrirArcade(boolean voo) {
@@ -9393,106 +9415,77 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void openFileWithHtmlViewer(File file) {
+        if (isFinishing() || isDestroyed()) return;
+        oferecerLeituraAlternativa(file);
+        if (!tentarVisualizadorExterno(file)) lerResultadoComoExcecao(file, true);
+    }
+
+    private boolean tentarVisualizadorExterno(File file) {
         try {
-            // Criar URI usando FileProvider para compartilhar o arquivo
-            Uri fileUri = FileProvider.getUriForFile(this,
-                getApplicationContext().getPackageName() + ".fileprovider", file);
-
-            // Determinar o tipo MIME baseado na extensão do arquivo
-            String mimeType = "text/plain";
-            if (file.getName().endsWith(".html")) {
-                mimeType = "text/html";
-            }
-
-            // Intent para abrir com visualizador apropriado
-            Intent intent = new Intent(Intent.ACTION_VIEW);
-            intent.setDataAndType(fileUri, mimeType);
-            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-
-            // Verificar se há app disponível para abrir (somente por MIME de texto).
-            // Não usar fallback genérico sem type, pois isso faz o Android oferecer apps irrelevantes (ex.: bancos).
-            if (intent.resolveActivity(getPackageManager()) != null) {
-                startActivity(intent);
-                Log.d(TAG, "Arquivo aberto com visualizador " + mimeType + ": " + file.getAbsolutePath());
-                return;
-            }
-
-            // Se for HTML e não houver visualizador HTML, tentar como texto.
-            if ("text/html".equals(mimeType)) {
-                Intent textIntent = new Intent(Intent.ACTION_VIEW);
-                textIntent.setDataAndType(fileUri, "text/plain");
-                textIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                if (textIntent.resolveActivity(getPackageManager()) != null) {
-                    startActivity(textIntent);
-                    Log.d(TAG, "Arquivo HTML aberto como texto: " + file.getAbsolutePath());
-                    return;
-                }
-            }
-
-            // Se não houver app de texto/HTML instalado, perguntar o que fazer.
-            mostrarOpcoesArquivo(file, fileUri, mimeType);
-        } catch (Exception e) {
-            Log.e(TAG, "Erro ao abrir arquivo com visualizador", e);
-            Toast.makeText(this, "Erro ao abrir arquivo: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            Uri uri = FileProvider.getUriForFile(this, getPackageName()+".fileprovider", file);
+            String mime = file.getName().toLowerCase(Locale.ROOT).endsWith(".html") ? "text/html" : "text/plain";
+            Intent intent = new Intent(Intent.ACTION_VIEW).setDataAndType(uri,mime)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            intent.setClipData(ClipData.newRawUri(file.getName(),uri));
+            // Attempt directly: package visibility can make resolveActivity return
+            // false even when Android can launch a compatible document viewer.
+            startActivity(intent);
+            return true;
+        } catch (RuntimeException unavailable) {
+            Log.i(TAG,"Visualizador externo indisponivel; usando leitura alternativa.");
+            return false;
         }
     }
 
-    private void mostrarOpcoesArquivo(File file, Uri fileUri, String mimeTypeTentado) {
-        try {
-            // Verificar se é arquivo temporário (na pasta temp_primos)
-            boolean isTemporario = file.getAbsolutePath().contains("temp_primos");
-            String tipoArquivo = isTemporario ? "temporário" : "salvo";
-            String mensagemPasta = isTemporario ?
-                "Arquivo temporário (será removido automaticamente)" :
-                "Arquivo salvo permanentemente";
-            boolean isHtml = file.getName().endsWith(".html") || "text/html".equals(mimeTypeTentado);
-            String tipoTexto = isHtml ? "HTML" : "texto";
-
-            // Mostrar diálogo com opções
-            new AlertDialog.Builder(this)
-                .setTitle("📄 Arquivo " + tipoArquivo + " Gerado")
-                .setMessage("Arquivo " + tipoArquivo + " em:\n" + file.getAbsolutePath()
-                        + "\n\n" + mensagemPasta
-                        + "\n\nNenhum app para abrir este arquivo como " + tipoTexto + " foi encontrado. Escolha uma opção:")
-                .setPositiveButton("📤 Compartilhar", (dialog, which) -> {
-                    // Compartilhar arquivo
-                    Intent shareIntent = new Intent(Intent.ACTION_SEND);
-                    shareIntent.setType(isHtml ? "text/html" : "text/plain");
-                    shareIntent.putExtra(Intent.EXTRA_STREAM, fileUri);
-                    shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                    startActivity(Intent.createChooser(shareIntent, "Compartilhar arquivo"));
-                })
-                .setNeutralButton("📁 Localização", (dialog, which) -> {
-                    // Mostrar localização da pasta do arquivo
-                    String pastaArquivo = file.getParent();
-                    if (pastaArquivo != null) {
-                        String mensagem = isTemporario ?
-                            "Arquivo temporário em: " + pastaArquivo + "\n\n⚠️ Este arquivo será removido automaticamente pelo sistema." :
-                            "Arquivo salvo em: " + pastaArquivo + "\n\n✅ Este arquivo permanece salvo permanentemente.";
-
-                        Toast.makeText(this, mensagem, Toast.LENGTH_LONG).show();
-
-                        // Para arquivos salvos, tentar abrir pasta
-                        if (!isTemporario) {
-                            try {
-                                Intent folderIntent = new Intent(Intent.ACTION_VIEW);
-                                Uri folderUri = Uri.parse("content://com.android.externalstorage.documents/root/primary/Download/PrimeProFast");
-                                folderIntent.setDataAndType(folderUri, "resource/folder");
-                                startActivity(folderIntent);
-                            } catch (Exception e) {
-                                Log.d(TAG, "Não foi possível abrir pasta: " + e.getMessage());
-                            }
-                        }
-                    } else {
-                        Toast.makeText(this, "Localização do arquivo não disponível", Toast.LENGTH_SHORT).show();
-                    }
-                })
-                .setNegativeButton("❌ Fechar", null)
-                .show();
-        } catch (Exception e) {
-            Log.e(TAG, "Erro ao mostrar opções de arquivo", e);
-            Toast.makeText(this, "Arquivo salvo em: " + file.getAbsolutePath(), Toast.LENGTH_LONG).show();
+    private void oferecerLeituraAlternativa(File file) {
+        if (contentContainer == null) return;
+        if (leituraAlternativaButton == null) {
+            leituraAlternativaButton = new Button(this);
+            leituraAlternativaButton.setText("Não abriu? Ler no aplicativo");
+            leituraAlternativaButton.setAllCaps(false);
         }
+        if (leituraAlternativaButton.getParent() != contentContainer) {
+            if (leituraAlternativaButton.getParent() instanceof ViewGroup)
+                ((ViewGroup)leituraAlternativaButton.getParent()).removeView(leituraAlternativaButton);
+            contentContainer.addView(leituraAlternativaButton);
+        }
+        leituraAlternativaButton.setOnClickListener(view -> lerResultadoComoExcecao(file));
+    }
+
+    private void lerResultadoComoExcecao(File file) { lerResultadoComoExcecao(file, false); }
+
+    private void lerResultadoComoExcecao(File file, boolean tentarTxt) {
+        // No reader, HTML parsing or internal UI is built on the successful path.
+        new Thread(() -> {
+            try {
+                StringBuilder content = new StringBuilder();
+                try (java.io.Reader reader = new java.io.InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8)) {
+                    char[] buffer = new char[8192];
+                    for (int size; (size = reader.read(buffer)) != -1;) content.append(buffer, 0, size);
+                }
+                boolean html = file.getName().toLowerCase(Locale.ROOT).endsWith(".html");
+                String original = content.toString();
+                String displayHtml = html ? java.util.regex.Pattern.compile("<head\\b[^>]*>.*?</head>|<script\\b[^>]*>.*?</script>",java.util.regex.Pattern.CASE_INSENSITIVE|java.util.regex.Pattern.DOTALL).matcher(original).replaceAll("") : original;
+                String text = html ? android.text.Html.fromHtml(displayHtml, android.text.Html.FROM_HTML_MODE_LEGACY).toString() : original;
+                // Try an actual TXT when HTML has no handler, never raw HTML
+                // mislabeled as text. This second attempt is also exceptional.
+                if (html && tentarTxt) {
+                    File txt = new File(file.getParentFile(), file.getName()+".txt");
+                    try (java.io.Writer writer = new java.io.OutputStreamWriter(new java.io.FileOutputStream(txt),StandardCharsets.UTF_8)) {writer.write(text);}
+                    arquivosTemporarios.add(txt);
+                    runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed()) return;
+                        if (!tentarVisualizadorExterno(txt)) abrirRelatorio("Resultado",text,"resultado",original);
+                    });
+                } else runOnUiThread(() -> {
+                    if (text.length()>500000) mostrarResultadoEmTexto("Resultado",text);
+                    else abrirRelatorio("Resultado",text,"resultado",html ? original : null);
+                });
+            } catch (IOException | RuntimeException error) {
+                Log.e(TAG, "Falha ao ler resultado local", error);
+                runOnUiThread(() -> Toast.makeText(this, "Não foi possível ler este resultado. Gere-o novamente para visualizar no aplicativo.", Toast.LENGTH_LONG).show());
+            }
+        }, "PPF-Read-Result").start();
     }
 
     /**
@@ -9636,21 +9629,34 @@ public class MainActivity extends AppCompatActivity {
     }
 
     // Lista para rastrear arquivos temporários
-    private static final List<File> arquivosTemporarios = new ArrayList<>();
+    private static final List<File> arquivosTemporarios = new java.util.concurrent.CopyOnWriteArrayList<>();
 
     // Método auxiliar para salvar resultado temporário (com permissões corretas)
     private void abrirRelatorio(String titulo, String resultado, String tipo) {
+        abrirRelatorio(titulo, resultado, tipo, null);
+    }
+
+    private void abrirRelatorio(String titulo, String resultado, String tipo, String htmlOriginal) {
         if (isFinishing() || isDestroyed()) return;
-        WebView preview = new WebView(this);
+        final WebView preview;
+        try { preview = new WebView(this); }
+        catch (RuntimeException unavailable) {
+            mostrarResultadoEmTexto(titulo, resultado);
+            return;
+        }
         preview.getSettings().setAllowFileAccess(false);
         preview.getSettings().setAllowContentAccess(false);
         preview.getSettings().setBlockNetworkLoads(true);
         preview.getSettings().setJavaScriptEnabled(true);
-        preview.loadDataWithBaseURL(null, gerarHTMLResultado(titulo, resultado, tipo),
-            "text/html", "UTF-8", null);
-
+        LinearLayout reportLayout = new LinearLayout(this);
+        reportLayout.setOrientation(LinearLayout.VERTICAL);
+        Button textMode = new Button(this);
+        textMode.setText("Ler em texto no aplicativo");
+        textMode.setAllCaps(false);
+        reportLayout.addView(textMode, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dpUi(48)));
+        reportLayout.addView(preview, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         AlertDialog dialog = new AlertDialog.Builder(this)
-            .setView(preview)
+            .setView(reportLayout)
             .setNegativeButton("Fechar", null)
             .setNeutralButton("Copiar", null)
             .setPositiveButton("PDF", null)
@@ -9662,9 +9668,29 @@ public class MainActivity extends AppCompatActivity {
             }
             preview.destroy();
         });
+        boolean[] usingText = {false};
+        Runnable fallback = () -> {
+            if (usingText[0] || !dialog.isShowing() || isFinishing() || isDestroyed()) return;
+            usingText[0] = true;
+            dialog.dismiss();
+            mostrarResultadoEmTexto(titulo, resultado);
+        };
+        textMode.setOnClickListener(view -> fallback.run());
+        preview.setWebViewClient(new android.webkit.WebViewClient() {
+            @Override public void onReceivedError(WebView view, android.webkit.WebResourceRequest request, android.webkit.WebResourceError error) {
+                if (request.isForMainFrame()) view.post(fallback);
+            }
+            @Override public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
+                view.post(fallback);
+                return true;
+            }
+        });
         dialog.show();
         dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
             (int) (getWindow().getDecorView().getHeight() * 0.92f));
+        try {
+            preview.loadDataWithBaseURL(null, htmlOriginal != null ? htmlOriginal : gerarHTMLResultado(titulo, resultado, tipo), "text/html", "UTF-8", null);
+        } catch (RuntimeException renderError) { fallback.run(); return; }
         dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(view -> {
             ClipboardManager clipboard = getSystemService(ClipboardManager.class);
             try {
@@ -9713,6 +9739,35 @@ public class MainActivity extends AppCompatActivity {
             });
             menu.show();
         });
+    }
+
+    private void mostrarResultadoEmTexto(String titulo, String text) {
+        if (isFinishing() || isDestroyed()) return;
+        // Display every part of long results, with UTF-16-safe page boundaries.
+        java.util.ArrayList<Integer> boundaries = ResultTextPages.boundaries(text);
+        int[] page = {0};
+        LinearLayout layout = new LinearLayout(this);layout.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout navigation = new LinearLayout(this);
+        Button previous = new Button(this);previous.setText("Anterior");previous.setAllCaps(false);
+        TextView counter = new TextView(this);counter.setGravity(Gravity.CENTER);
+        Button next = new Button(this);next.setText("Próxima");next.setAllCaps(false);
+        navigation.addView(previous,new LinearLayout.LayoutParams(0,dpUi(48),1));
+        navigation.addView(counter,new LinearLayout.LayoutParams(0,dpUi(48),1));
+        navigation.addView(next,new LinearLayout.LayoutParams(0,dpUi(48),1));
+        layout.addView(navigation);
+        ScrollView scroll = new ScrollView(this);
+        TextView content = new TextView(this);content.setTextSize(16);content.setTextIsSelectable(true);content.setPadding(dpUi(14),dpUi(12),dpUi(14),dpUi(12));
+        scroll.addView(content);layout.addView(scroll,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,0,1));
+        Runnable update = () -> {
+            content.setText(text.substring(boundaries.get(page[0]),boundaries.get(page[0]+1)));
+            counter.setText((page[0]+1)+" / "+(boundaries.size()-1));
+            previous.setEnabled(page[0]>0);next.setEnabled(page[0]+2<boundaries.size());scroll.scrollTo(0,0);
+        };
+        previous.setOnClickListener(view -> {if(page[0]>0){page[0]--;update.run();}});
+        next.setOnClickListener(view -> {if(page[0]+2<boundaries.size()){page[0]++;update.run();}});
+        update.run();
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(titulo).setView(layout).setNegativeButton("Fechar",null).create();
+        dialog.show();dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT,(int)(getWindow().getDecorView().getHeight()*.92f));
     }
 
     private void abrirAcaoPdf(File arquivo, boolean compartilhar) {
@@ -9769,41 +9824,25 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void salvarResultadoTemporario(String resultado, String prefixo) {
-        if (!prefixo.startsWith("tutorial_")) {
-            runOnUiThread(() -> abrirRelatorio(tituloResultadoPorPrefixo(prefixo), resultado,
-                tipoResultadoPorPrefixo(prefixo)));
-            return;
-        }
-        try {
-            // Criar pasta temporária com permissões adequadas
-            File tempDir = new File(getCacheDir(), "temp_primos");
-            if (!tempDir.exists()) {
-                tempDir.mkdirs();
+        new Thread(() -> {
+            try {
+                File directory = new File(getCacheDir(), "temp_primos");
+                if (!directory.isDirectory() && !directory.mkdirs()) throw new IOException("Pasta temporaria indisponivel");
+                boolean tutorial = prefixo.startsWith("tutorial_");
+                // Large lists stay plain TXT: no HTML conversion, PDF generation
+                // or WebView allocation before handing the file to its reader.
+                boolean plain = !tutorial && resultado.length() > 500000;
+                String content = tutorial || plain ? resultado : gerarHTMLResultado(tituloResultadoPorPrefixo(prefixo),resultado,tipoResultadoPorPrefixo(prefixo));
+                File file = new File(directory,prefixo+"_"+java.util.UUID.randomUUID()+(plain?".txt":".html"));
+                try(java.io.Writer writer=new java.io.OutputStreamWriter(new java.io.FileOutputStream(file),StandardCharsets.UTF_8)){writer.write(content);}
+                arquivosTemporarios.add(file);
+                runOnUiThread(() -> openFileWithHtmlViewer(file));
+            } catch(IOException | RuntimeException error){
+                Log.e(TAG,"Falha ao preparar resultado",error);
+                // An export failure must not hide an already computed result.
+                runOnUiThread(() -> mostrarResultadoEmTexto(tituloResultadoPorPrefixo(prefixo),resultado));
             }
-
-            String timestamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(new Date());
-            String extensao = ".html";
-            File tempFile = new File(tempDir, prefixo + "_" + timestamp + extensao);
-
-            try (OutputStream os = new java.io.FileOutputStream(tempFile)) {
-                os.write(resultado.getBytes(StandardCharsets.UTF_8));
-            }
-
-            // Adicionar à lista de arquivos temporários
-            arquivosTemporarios.add(tempFile);
-
-            Log.d(TAG, "Arquivo temporário criado: " + tempFile.getAbsolutePath());
-
-            runOnUiThread(() -> {
-                // Abrir com visualizador HTML diretamente
-                openFileWithHtmlViewer(tempFile);
-            });
-        } catch (IOException e) {
-            Log.e(TAG, "Erro ao salvar arquivo temporário", e);
-            runOnUiThread(() -> {
-                Toast.makeText(this, "Erro ao salvar arquivo temporário: " + e.getMessage(), Toast.LENGTH_LONG).show();
-            });
-        }
+        },"PPF-Prepare-Result").start();
     }
 
     // Método para limpar arquivos temporários

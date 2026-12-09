@@ -26,7 +26,8 @@ public final class PrimeChainView extends LinearLayout {
     private final SharedPreferences prefs;
     private final TextView metrics,status,next,history;
     private final Board board;
-    private final Button undo;
+    private final Button undo,soundButton;
+    private final Runnable exit;
     private int selected=-1;
     private boolean muted;
     private SoundPool audio;
@@ -35,25 +36,21 @@ public final class PrimeChainView extends LinearLayout {
     private final Random random=new Random();
     private final ArrayDeque<String> calculations=new ArrayDeque<>();
 
-    public PrimeChainView(Context context){
-        super(context);setOrientation(VERTICAL);setPadding(dp(10),dp(10),dp(10),dp(18));setBackgroundColor(0xFFF4F7F4);
+    public PrimeChainView(Context context){ this(context, () -> {}); }
+    public PrimeChainView(Context context,Runnable exit){
+        super(context);this.exit=exit;setOrientation(VERTICAL);setPadding(dp(6),dp(4),dp(6),dp(4));setBackgroundColor(0xFFF4F7F4);
         prefs=context.getSharedPreferences("prime_chain_v1",Context.MODE_PRIVATE);muted=prefs.getBoolean("muted",false);
         handle=create(73917);try{JSONArray array=new JSONArray(prefs.getString("board","[]"));if(array.length()==64){long[] saved=new long[64];for(int i=0;i<64;i++)saved[i]=array.getLong(i);restore(handle,saved);}}catch(Exception ignored){}
-        TextView title=label("Trilha dos Primos",24,0xFF183C49);title.setTypeface(null,Typeface.BOLD);addView(title);
-        addView(label("Arraste iguais vizinhos para acumular. Toque em duas peças para tentar formar um primo.",14,0xFF526675));
-        metrics=label("",14,0xFF235C65);addView(metrics);
-        board=new Board(context);addView(board,new LayoutParams(LayoutParams.MATCH_PARENT,LayoutParams.WRAP_CONTENT));
-        status=label("",15,0xFF214C5E);status.setMinHeight(dp(62));addView(status);
-        next=label("",13,0xFF526675);addView(next);
-        LinearLayout row=new LinearLayout(context);addView(row);
-        undo=button("Desfazer",()->{if(action(handle,0)){if(!calculations.isEmpty())calculations.removeFirst();selected=-1;refresh("Última jogada desfeita.");}});row.addView(undo,new LayoutParams(0,dp(48),1));
-        row.addView(button("Dica",this::hint),new LayoutParams(0,dp(48),1));
-        row.addView(button("Misturar",()->{action(handle,1);addCalculation("Peças reorganizadas");selected=-1;refresh("Peças reorganizadas. Os valores e seus pontos foram mantidos.");}),new LayoutParams(0,dp(48),1));
-        LinearLayout options=new LinearLayout(context);addView(options);
-        options.addView(button("Como jogar",this::help),new LayoutParams(0,dp(48),1));
-        options.addView(button(muted?"Som desligado":"Som ligado",()->{muted=!muted;prefs.edit().putBoolean("muted",muted).apply();((Button)options.getChildAt(1)).setText(muted?"Som desligado":"Som ligado");if(muted&&audio!=null)audio.autoPause();}),new LayoutParams(0,dp(48),1));
-        options.addView(button("Novo quadro",()->new android.app.AlertDialog.Builder(context).setTitle("Começar de novo?").setMessage("A pontuação desta sessão será zerada. Seu recorde será preservado.").setPositiveButton("Novo quadro",(d,w)->{action(handle,2);selected=-1;calculations.clear();refresh("Comece acumulando os 4 vizinhos. Há um 7 para tentar formar um primo depois.");}).setNegativeButton("Continuar",null).show()),new LayoutParams(0,dp(48),1));
-        history=label("",13,0xFF526675);addView(history);
+        LinearLayout header=new LinearLayout(context);header.setGravity(Gravity.CENTER_VERTICAL);addView(header);
+        metrics=label("",18,0xFF235C65);metrics.setTypeface(null,Typeface.BOLD);metrics.setSingleLine(true);header.addView(metrics,new LayoutParams(0,dp(44),1));
+        soundButton=button("",this::toggleSound);header.addView(soundButton,new LayoutParams(dp(108),dp(44)));
+        Button details=button("⋯",this::options);details.setTextSize(24);details.setContentDescription("Detalhes da partida");header.addView(details,new LayoutParams(dp(44),dp(44)));
+        board=new Board(context);addView(board,new LayoutParams(LayoutParams.MATCH_PARENT,0,1));
+        // These labels keep feedback for the details panel, without taking board space.
+        status=label("",15,0xFF214C5E);
+        next=label("",13,0xFF526675);
+        undo=button("Desfazer",()->{if(action(handle,0)){if(!calculations.isEmpty())calculations.removeFirst();selected=-1;refresh("Última jogada desfeita.");}});
+        history=label("",13,0xFF526675);
         audio=new SoundPool.Builder().setMaxStreams(4).setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).build()).build();
         audio.setOnLoadCompleteListener((pool,id,code)->{if(code==0)ready.add(id);});
         for(String kind:new String[]{"tap","combo","prime","composite"}){int[] variants=new int[3];for(int i=0;i<3;i++){int resource=getResources().getIdentifier("ppf_pm_"+kind+"_v"+(i+1),"raw",context.getPackageName());if(resource!=0)variants[i]=audio.load(context,resource,1);}sounds.put(kind,variants);}
@@ -69,7 +66,9 @@ public final class PrimeChainView extends LinearLayout {
         if(handle==0)return;read(handle,s);
         long record=Math.max(prefs.getLong("record",0),s[2]);JSONArray saved=new JSONArray();for(long value:s)saved.put(value);
         prefs.edit().putString("board",saved.toString()).putLong("record",record).apply();
-        metrics.setText(s[2]+" pontos  •  Recorde "+record+"\nFaixa "+s[4]+"  •  "+s[3]+" primos formados  •  "+s[12]+" até a próxima faixa");
+        metrics.setText(s[2]+" pontos");
+        soundButton.setText(muted?"Som desligado":"Som ligado");
+        soundButton.setContentDescription(muted?"Som desligado. Ligar som":"Som ligado. Desligar som");
         status.setText(message);next.setText("Próximas peças:   "+number(s[40])+"     "+number(s[41])+"     "+number(s[42]));
         undo.setEnabled(s[11]!=0);history.setText(calculations.isEmpty()?"Os cálculos das últimas jogadas aparecerão aqui.":"Últimos cálculos\n"+android.text.TextUtils.join("\n",calculations));board.invalidate();
     }
@@ -91,6 +90,23 @@ public final class PrimeChainView extends LinearLayout {
         play(result==2?"prime":"composite");refresh(equation+(result==2?". Primo! +"+(a+b)+" pontos.":". Sem pontos: as duas peças desapareceram. "+explain(a+b)));
     }
     private void hint(){read(handle,s);if(s[44]>=0){selected=(int)s[44];int other=(int)s[45];status.setText("Experimente "+number(s[16+selected])+" + "+operand(s[16+other])+". Um ímpar com um par pode formar primo, mas não é garantido.");board.hinted=other;board.invalidate();}else{status.setText("Não há uma soma prima entre duas peças agora. Acumule iguais vizinhos ou misture para aproximá-los.");}}
+    private void toggleSound(){muted=!muted;prefs.edit().putBoolean("muted",muted).apply();if(muted&&audio!=null)audio.autoPause();soundButton.setText(muted?"Som desligado":"Som ligado");soundButton.setContentDescription(muted?"Som desligado. Ligar som":"Som ligado. Desligar som");}
+    private void options(){
+        LinearLayout content=new LinearLayout(getContext());content.setOrientation(VERTICAL);content.setBackgroundColor(0xFFF4F7F4);content.setPadding(dp(18),dp(8),dp(18),dp(8));
+        content.addView(label("Pontos: "+s[2]+"\nRecorde: "+prefs.getLong("record",0)+"\nPrimos formados: "+s[3]+"\nFaixa: "+s[4]+" • faltam "+s[12]+" primos",16,0xFF214C5E));
+        content.addView(label(next.getText().toString(),14,0xFF526675));
+        content.addView(label(status.getText().toString(),15,0xFF214C5E));
+        ScrollView scroll=new ScrollView(getContext());scroll.addView(content);
+        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(getContext()).setTitle("Detalhes da partida").setView(scroll).setNegativeButton("Continuar",null).create();
+        Button undoAction=button("Desfazer",()->{dialog.dismiss();undo.performClick();});undoAction.setEnabled(s[11]!=0);content.addView(undoAction);
+        content.addView(button("Dica",()->{dialog.dismiss();hint();}));
+        content.addView(button("Misturar",()->{dialog.dismiss();action(handle,1);addCalculation("Peças reorganizadas");selected=-1;refresh("Peças reorganizadas. Os valores e seus pontos foram mantidos.");}));
+        content.addView(label("Últimos cálculos\n"+(calculations.isEmpty()?"Seus cálculos aparecerão aqui.":android.text.TextUtils.join("\n\n",calculations)),14,0xFF526675));
+        content.addView(button("Como jogar",()->{dialog.dismiss();help();}));
+        content.addView(button("Novo quadro",()->new android.app.AlertDialog.Builder(getContext()).setTitle("Começar de novo?").setMessage("A pontuação desta sessão será zerada. Seu recorde será preservado.").setPositiveButton("Novo quadro",(d,w)->{dialog.dismiss();action(handle,2);selected=-1;calculations.clear();refresh("Novo quadro. Seu recorde foi preservado.");}).setNegativeButton("Continuar",null).show()));
+        content.addView(button("Voltar ao menu",()->{dialog.dismiss();exit.run();}));
+        dialog.show();
+    }
     private void help(){new android.app.AlertDialog.Builder(getContext()).setTitle("Dois movimentos diferentes").setMessage("ARRASTAR\nComece numa peça e passe por iguais encostadas pela lateral, acima ou abaixo. O valor inicial continua sendo a referência: 4 → 8 → 12 → 16 ao atravessar quatro peças de 4. Não pode pular espaços, usar diagonais nem contar a mesma peça duas vezes. Voltar uma casa desfaz o último trecho. Ao soltar, fica a soma.\n\nTENTAR UM PRIMO\nToque em uma peça e depois em outra, mesmo distante. Se a soma for prima, as duas explodem e você ganha o valor do primo em pontos. Se não for prima, as duas desaparecem sem pontuar. Exemplo: 24 + 7 = 31; 6 + (−1) = 5.\n\nPeças novas caem para manter o quadro ativo. Não há tempo limite nem fim automático por pontos. Desfazer recupera a última jogada; Misturar conserva todos os valores.").setPositiveButton("Entendi",null).show();}
     @Override protected void onDetachedFromWindow(){super.onDetachedFromWindow();if(handle!=0){release(handle);handle=0;}if(audio!=null){audio.release();audio=null;}}
     @Override protected void onWindowVisibilityChanged(int visibility){super.onWindowVisibilityChanged(visibility);if(visibility!=VISIBLE&&audio!=null)audio.autoPause();}
@@ -101,24 +117,24 @@ public final class PrimeChainView extends LinearLayout {
         private List<Integer> effectCells=Collections.emptyList();
         private long effectAt=0;
         private boolean lightning;
-        private float unit,lastX,lastY;
+        private float unit,cellWidth,cellHeight,lastX,lastY;
         private int hinted=-1;
         Board(Context context){super(context);setContentDescription("Quadro de 4 colunas e 5 linhas. Arraste peças iguais vizinhas ou toque em duas peças para tentar um primo.");}
-        @Override protected void onMeasure(int w,int h){int width=MeasureSpec.getSize(w);setMeasuredDimension(width,Math.round(width*1.25f));}
-        private float x(int i){return (i%4+.5f)*unit;}
-        private float y(int i){return (i/4+.5f)*unit;}
-        private int cell(float x,float y){if(x<0||y<0||x>=getWidth()||y>=getHeight())return -1;return (int)(y/unit)*4+(int)(x/unit);}
+        @Override protected void onMeasure(int w,int h){int width=MeasureSpec.getSize(w);int height=MeasureSpec.getMode(h)==MeasureSpec.EXACTLY?MeasureSpec.getSize(h):Math.round(width*1.25f);setMeasuredDimension(width,height);}
+        private float x(int i){return (i%4+.5f)*cellWidth;}
+        private float y(int i){return (i/4+.5f)*cellHeight;}
+        private int cell(float x,float y){if(cellWidth<=0||cellHeight<=0||x<0||y<0||x>=getWidth()||y>=getHeight())return -1;return (int)(y/cellHeight)*4+(int)(x/cellWidth);}
         void effect(List<Integer> cells,boolean prime){effectCells=new ArrayList<>(cells);effectAt=SystemClock.uptimeMillis();lightning=prime;invalidate();}
         @Override protected void onDraw(Canvas canvas){
-            super.onDraw(canvas);unit=getWidth()/4f;float gap=dp(4),radius=dp(12);
+            super.onDraw(canvas);cellWidth=getWidth()/4f;cellHeight=getHeight()/5f;unit=Math.min(cellWidth,cellHeight);float gap=dp(4),radius=dp(12);
             paint.setShader(null);paint.setColor(0xFF102B3A);canvas.drawRoundRect(0,0,getWidth(),getHeight(),radius,radius,paint);
             for(int i=0;i<20;i++){
-                RectF r=new RectF(i%4*unit+gap,i/4*unit+gap,(i%4+1)*unit-gap,(i/4+1)*unit-gap);
+                RectF r=new RectF(i%4*cellWidth+gap,i/4*cellHeight+gap,(i%4+1)*cellWidth-gap,(i/4+1)*cellHeight-gap);
                 boolean has=occupied(i),active=i==selected||path.contains(i)||i==hinted;
                 int col=has?(s[16+i]<0?0xFF775BA5:new int[]{0xFF306F88,0xFF2E857B,0xFF496F99,0xFF8B7046}[(int)(Math.abs(s[16+i])%4)]):0xFF193B4A;
                 paint.setColor(col);paint.setStyle(Paint.Style.FILL);canvas.drawRoundRect(r,radius,radius,paint);
                 if(active){paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(3));paint.setColor(0xFFFFD47C);canvas.drawRoundRect(r,radius,radius,paint);paint.setStyle(Paint.Style.FILL);}
-                if(has){String value=number(s[16+i]);paint.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));paint.setTextSize(dp(27));while(paint.measureText(value)>unit-gap*3&&paint.getTextSize()>dp(7))paint.setTextSize(paint.getTextSize()-1);paint.setTextAlign(Paint.Align.CENTER);paint.setColor(Color.WHITE);canvas.drawText(value,x(i),y(i)-(paint.ascent()+paint.descent())/2,paint);}
+                if(has){String value=number(s[16+i]);paint.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));paint.setTextSize(Math.max(dp(14),Math.min(dp(34),unit*.42f)));while(paint.measureText(value)>cellWidth-gap*3&&paint.getTextSize()>dp(7))paint.setTextSize(paint.getTextSize()-1);paint.setTextAlign(Paint.Align.CENTER);paint.setColor(Color.WHITE);canvas.drawText(value,x(i),y(i)-(paint.ascent()+paint.descent())/2,paint);}
             }
             paint.setStrokeCap(Paint.Cap.ROUND);
             for(int n=1;n<path.size();n++){paint.setColor(0xAAFFE1A1);paint.setStrokeWidth(dp(5));canvas.drawLine(x(path.get(n-1)),y(path.get(n-1)),x(path.get(n)),y(path.get(n)),paint);}

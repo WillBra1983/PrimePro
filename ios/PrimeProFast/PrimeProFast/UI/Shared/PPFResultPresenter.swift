@@ -8,13 +8,18 @@ extension AppState {
     prefix: String,
     statusMessage: Binding<String>? = nil
   ) {
-    do {
-      let url = try PPFResultFiles.writeTemporaryResult(content, prefix: prefix)
-      trackTemporaryResult(url)
-      statusMessage?.wrappedValue = "Resultado gerado com sucesso! Abrindo visualizador..."
-      presentDocumentPreview(url, title: PPFResultFiles.titleForPrefix(prefix), text: content)
-    } catch {
-      statusMessage?.wrappedValue = "Erro ao salvar arquivo temporário: \(error.localizedDescription)"
+    statusMessage?.wrappedValue = "Preparando arquivo do resultado..."
+    Task { @MainActor in
+      do {
+        let url = try await Task.detached(priority: .userInitiated) {
+          try PPFResultFiles.writeTemporaryResult(content, prefix: prefix)
+        }.value
+        trackTemporaryResult(url)
+        statusMessage?.wrappedValue = "Resultado gerado com sucesso! Abrindo visualizador..."
+        presentDocumentPreview(url, title: PPFResultFiles.titleForPrefix(prefix), text: content)
+      } catch {
+        statusMessage?.wrappedValue = "Não foi possível preparar o arquivo do resultado. Tente novamente."
+      }
     }
   }
 

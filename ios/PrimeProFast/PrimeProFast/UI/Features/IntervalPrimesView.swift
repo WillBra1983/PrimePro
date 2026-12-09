@@ -36,6 +36,8 @@ struct IntervalPrimesView: View {
                 }
                 .interactiveDismissDisabled()
             }
+            Text("Para melhor tempo de apresentação, use HTML ou TXT. Listas grandes usam TXT, com menos formatação. A leitura alternativa no aplicativo é usada somente se houver falha ou se você solicitar.")
+                .font(.footnote).foregroundStyle(.secondary)
         }
     }
 
@@ -69,7 +71,9 @@ struct IntervalPrimesView: View {
         switch modo {
         case .mostrarNaTela:
             do {
-                let url = try PPFResultFiles.writeIntervalTempViewFile(texto)
+                let url = try await Task.detached(priority: .userInitiated) {
+                    try PPFResultFiles.writeIntervalTempViewFile(texto)
+                }.value
                 await MainActor.run {
                     loading.wrappedValue = false
                     appState.openExistingResultViewer(url: url, title: "Primos por Intervalo",

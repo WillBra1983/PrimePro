@@ -200,11 +200,12 @@ enum PPFResultFiles {
 
     /// `salvarResultadoTemporario` — cache/temp_primos/{prefix}_{timestamp}.html
     static func writeTemporaryResult(_ content: String, prefix: String) throws -> URL {
-        let ext = extensionForPrefix(prefix)
-        let name = "\(prefix)_\(timestamp()).\(ext)"
+        let plain = !prefix.hasPrefix("tutorial_") && content.utf8.count > 500_000
+        let ext = plain ? "txt" : extensionForPrefix(prefix)
+        let name = "\(prefix)_\(timestamp())_\(UUID().uuidString).\(ext)"
         let url = try tempDirectory().appendingPathComponent(name)
         let finalContent: String
-        if prefix.hasPrefix("tutorial_") {
+        if prefix.hasPrefix("tutorial_") || plain {
             finalContent = content
         } else {
             finalContent = makeResultHTML(title: titleForPrefix(prefix), result: content, type: typeForPrefix(prefix))
@@ -222,9 +223,10 @@ enum PPFResultFiles {
 
     /// Botão “Calcular e Mostrar na Tela” — `primos_temp_{timestamp}.html`
     static func writeIntervalTempViewFile(_ content: String) throws -> URL {
-        let name = "primos_temp_\(timestamp()).html"
+        let plain = content.utf8.count > 500_000
+        let name = "primos_temp_\(timestamp())_\(UUID().uuidString).\(plain ? "txt" : "html")"
         let url = try tempDirectory().appendingPathComponent(name)
-        let finalContent = makeResultHTML(title: "Primos por Intervalo", result: content, type: "primos temp")
+        let finalContent = plain ? content : makeResultHTML(title: "Primos por Intervalo", result: content, type: "primos temp")
         return try writeText(finalContent, to: url)
     }
 

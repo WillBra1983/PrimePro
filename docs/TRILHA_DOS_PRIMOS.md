@@ -21,8 +21,9 @@ Espacial foram retirados dos menus Android/iOS, com os arquivos preservados.
 
 ## Prática e orientação
 
-Quadro 4×5, com peças iniciais nas três linhas inferiores. Novas peças caem
-após a jogada para manter 12 ocupadas; uma fila mostra as próximas três.
+Quadro 4×5 que usa o espaço disponível da tela, sem rolagem da partida.
+As 20 posições são preenchidas, e novas peças caem após as jogadas para
+completá-las. Uma fila mostra as próximas três.
 O início permite experimentar o arrasto de seis peças de 4 e combinar 24 com 7.
 Há peças pares, ímpares e negativas. A faixa de valores cresce a cada cinco
 primos formados. Uma soma ímpar não é necessariamente prima; o feedback mostra
@@ -64,3 +65,32 @@ Snapshot de 64 int64: 0 versão; 1 máscara de ocupação; 2 pontos; 3 primos;
 10 operação (1 acúmulo, 2 primo, 3 não primo); 11 pode desfazer;
 12 primos até a próxima faixa; 16–35 valores; 40–42 fila;
 44–45 índices de uma dica ou −1. A ocupação nunca depende do valor ser zero.
+
+
+## Correções de 9 de dezembro de 2026
+
+A tela do Jogo dos Primos original estava acessando `board[row][col]` antes
+que o `onAppear` criasse o tabuleiro. Agora o desenho aguarda uma matriz
+completa; durante a inicialização é mostrada uma indicação de carregamento.
+Essa correção precisa ser confirmada no aparelho iOS, pois não há Xcode aqui.
+
+A reposição da Trilha usava apenas os bits baixos de um gerador linear e
+mantinha somente 12 espaços ocupados. A combinação podia concentrar a fila
+em algumas colunas. Agora a escolha usa bits altos, prioriza as colunas
+mais baixas e preenche todas as 20 posições. Partidas antigas são compactadas
+e completadas ao carregar, sem descartar os valores ocupados ou os pontos.
+Um teste de 2.000 jogadas, com desfazer e misturar, verifica a ausência de
+colunas vazias. Também há um caso de migração de um quadro com buracos internos.
+
+Android e iOS usam uma tela dedicada; o quadro cresce no espaço restante e
+as células ajustam altura e largura ao aparelho. Histórico, instruções, som
+e reinício ficam nas opções; desfazer, dica e misturar permanecem acessíveis.
+
+
+### Tela simplificada
+
+Durante a partida ficam apenas a pontuação, o botão de som e o acesso aos
+detalhes. O tabuleiro ocupa o restante da tela. Recorde, primos formados,
+faixa, próximas peças, mensagens, histórico, ajuda, desfazer, dica, misturar,
+reiniciar e voltar ao menu foram concentrados no painel de detalhes, que
+abre sobre o jogo. Fechá-lo mantém o quadro e a partida como estavam.

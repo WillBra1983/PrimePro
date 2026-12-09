@@ -9,10 +9,14 @@ struct PPFReportScreen: View {
     @State private var export: PPFReportExport?
     @State private var preparing = false
     @State private var errorMessage: String?
+    @State private var plainText = false
 
     var body: some View {
         NavigationStack {
-            PPFDocumentPreview(url: report.url)
+            Group {
+                if plainText { PPFPlainReportText(text: report.text) }
+                else { PPFDocumentPreview(url: report.url, onFailure: { plainText = true }) }
+            }
                 .navigationTitle(report.title)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -37,8 +41,10 @@ struct PPFReportScreen: View {
                         }
                     }
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button("Fechar") { dismiss() }
-                            .disabled(preparing)
+                        HStack {
+                            Button(plainText ? "HTML" : "Ler em texto") { plainText.toggle() }
+                            Button("Fechar") { dismiss() }.disabled(preparing)
+                        }
                     }
                 }
         }
@@ -117,6 +123,7 @@ struct PPFReportExportSheet: UIViewControllerRepresentable {
 /// Renderiza o arquivo inteiro. O Quick Look pode limitar resultados muito extensos.
 struct PPFDocumentPreview: UIViewControllerRepresentable {
     let url: URL
+    let onFailure: () -> Void
 
     func makeUIViewController(context: Context) -> UIViewController {
         let controller = UIViewController()
@@ -135,6 +142,7 @@ struct PPFDocumentPreview: UIViewControllerRepresentable {
             webView.bottomAnchor.constraint(equalTo: controller.view.bottomAnchor)
         ])
         context.coordinator.webView = webView
+        webView.navigationDelegate = context.coordinator
         context.coordinator.load(url)
         return controller
     }
@@ -144,10 +152,15 @@ struct PPFDocumentPreview: UIViewControllerRepresentable {
     }
 
     func makeCoordinator() -> Coordinator {
-        Coordinator()
+        Coordinator(onFailure: onFailure)
     }
 
-    final class Coordinator: NSObject {
+    final class Coordinator: NSObject, WKNavigationDelegate {
+        let onFailure: () -> Void
+        init(onFailure: @escaping () -> Void) { self.onFailure = onFailure }
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { if (error as NSError).code != NSURLErrorCancelled { onFailure() } }
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { if (error as NSError).code != NSURLErrorCancelled { onFailure() } }
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { onFailure() }
         weak var webView: WKWebView?
         private var loadedURL: URL?
 
@@ -158,6 +171,50 @@ struct PPFDocumentPreview: UIViewControllerRepresentable {
                 url,
                 allowingReadAccessTo: url.deletingLastPathComponent()
             )
+        }
+    }
+}
+
+
+/// Created only after a failure or an explicit user request, never in parallel
+/// with the normal HTML presentation. Pagination preserves the full report.
+private struct PPFPlainReportText: View {
+    private let text: NSString
+    private let boundaries: [Int]
+    @State private var page = 0
+    init(text: String) {
+        let source = text as NSString
+        self.text = source
+        var positions = [0]
+        var start = 0
+        while start < source.length {
+            var end = min(source.length, start + 24000)
+            if end < source.length {
+                let last = source.character(at: end - 1)
+                if last >= 0xD800 && last <= 0xDBFF { end -= 1 }
+            }
+            positions.append(end); start = end
+        }
+        if positions.count == 1 { positions.append(0) }
+        boundaries = positions
+    }
+    var body: some View {
+        let current = min(max(0, page), boundaries.count - 2)
+        VStack(spacing: 8) {
+            if boundaries.count > 2 {
+                HStack {
+                    Button("Anterior") { page = max(0, current - 1) }.disabled(current == 0)
+                    Spacer()
+                    Text("\(current + 1) / \(boundaries.count - 1)").font(.caption.monospacedDigit())
+                    Spacer()
+                    Button("Próxima") { page = min(boundaries.count - 2, current + 1) }.disabled(current + 2 >= boundaries.count)
+                }.padding(.horizontal).frame(minHeight: 44)
+            }
+            ScrollView {
+                Text(text.substring(with: NSRange(location: boundaries[current], length: boundaries[current+1] - boundaries[current])))
+                    .font(.system(.body, design: .monospaced)).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding()
+            }.id(current)
         }
     }
 }

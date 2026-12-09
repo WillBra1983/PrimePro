@@ -189,8 +189,16 @@ struct PrimeMatchView: View {
     @AppStorage("prime_match_hint") private var hintCount = 0
     @AppStorage("prime_match_combo_mult") private var comboMultCount = 0
 
+    private var boardIsReady: Bool {
+        board.count == rows && board.allSatisfy { $0.count == cols }
+    }
+
     var body: some View {
         GeometryReader { geometry in
+            if !boardIsReady {
+                ProgressView("Preparando o tabuleiro…")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
             if geometry.size.width > geometry.size.height * 1.2 {
                 let side = max(1, min(540, geometry.size.height - 16, geometry.size.width * 0.60))
                 HStack(alignment: .top, spacing: 12) {
@@ -211,6 +219,7 @@ struct PrimeMatchView: View {
                     }.frame(maxWidth: .infinity).padding(8)
                 }
             }
+            }
         }
         .sheet(isPresented: $showHistory) {
             NavigationStack {
@@ -224,7 +233,7 @@ struct PrimeMatchView: View {
         .sheet(isPresented: $showLevels) { levelPicker }
         .sheet(isPresented: $showPowers) { powersPanel }
         .onAppear {
-            if board.isEmpty {
+            if !boardIsReady {
                 reset()
                 showLevels = true
             }
@@ -1340,43 +1349,55 @@ struct PrimeChainView: View {
     @State private var effects:Set<Int>=[]
     @State private var effectSeed=0
     @State private var primeEffect=false
-    @State private var showHelp=false
+    @State private var showHistory=false
+    @Environment(\.dismiss) private var dismiss
     @State private var showRestart=false
     private let columns=4,rows=5
+    private let instructions = "ARRASTAR IGUAIS\nComece numa peça e passe por iguais vizinhas pela lateral, acima ou abaixo. Ao atravessar quatro peças de 4, a soma cresce 4 → 8 → 12 → 16. As próximas peças ainda precisam valer 4. Não pode pular espaços, usar diagonais ou contar uma peça duas vezes. Voltar uma casa desfaz o último trecho. Ao soltar, fica a soma.\n\nTENTAR UM PRIMO\nToque em uma peça e em outra, mesmo distante. Se a soma for prima, as duas explodem e você ganha o valor do primo em pontos. Caso contrário, as duas desaparecem sem pontuar. Exemplo: 24 + 7 = 31 e 6 + (−1) = 5.\n\nPRATICAR SEM PRESSA\nNovas peças caem para manter o quadro ativo. Não há cronômetro nem encerramento ao atingir pontos. Cada cinco primos abrem uma faixa de valores maiores. Desfazer recupera a última jogada; Misturar conserva os valores."
     var body: some View {
-        ScrollView {
-            VStack(alignment:.leading,spacing:12) {
-                Text("Arraste iguais vizinhos para acumular. Toque em duas peças para tentar formar um primo.").font(.subheadline).foregroundStyle(.secondary)
-                HStack {
-                    metric("Pontos",model.s[2]);metric("Recorde",model.record);metric("Primos",model.s[3])
+        GeometryReader { geometry in
+            VStack(spacing:6) {
+                HStack(spacing:8) {
+                    Text("\(model.s[2].formatted()) pontos").font(.headline.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.5).accessibilityLabel("Pontuação: \(model.s[2])")
+                    Spacer(minLength:0)
+                    Button {sound.toggle();if !sound{audio.stop()}} label:{Image(systemName:sound ? "speaker.wave.2.fill" : "speaker.slash.fill").frame(width:44,height:44)}.accessibilityLabel(sound ? "Som ligado. Desligar som" : "Som desligado. Ligar som")
+                    Button {path=[];showHistory=true} label:{Image(systemName:"ellipsis.circle").frame(width:44,height:44)}.accessibilityLabel("Detalhes da partida")
                 }
-                Text("Faixa \(model.s[4]) • \(model.s[12]) primos até a próxima faixa").font(.caption).foregroundStyle(.secondary)
-                gameBoard
-                Text(model.message).font(.subheadline).fixedSize(horizontal:false,vertical:true).frame(minHeight:54,alignment:.topLeading)
-                HStack {Text("Próximas:").font(.caption).foregroundStyle(.secondary);ForEach(0..<3,id:\.self) {i in Text(model.number(model.s[40+i])).font(.headline.monospacedDigit()).frame(maxWidth:.infinity,minHeight:34).background(Color(.secondarySystemBackground),in:RoundedRectangle(cornerRadius:8))}}
-                HStack {
-                    Button {model.utility(0)} label:{Label("Desfazer",systemImage:"arrow.uturn.backward").frame(maxWidth:.infinity,minHeight:44)}.disabled(model.s[11] == 0)
-                    Button {path=[];model.hint()} label:{Label("Dica",systemImage:"lightbulb").frame(maxWidth:.infinity,minHeight:44)}
-                    Button {path=[];model.utility(1)} label:{Text("Misturar").frame(maxWidth:.infinity,minHeight:44)}
-                }.buttonStyle(.bordered).font(.caption)
-                HStack {
-                    Button("Como jogar"){showHelp=true}.frame(minHeight:44)
-                    Spacer()
-                    Button {sound.toggle();if !sound {audio.stop()}} label:{Image(systemName:sound ? "speaker.wave.2" : "speaker.slash").frame(width:44,height:44)}.accessibilityLabel(sound ? "Desligar som" : "Ligar som")
-                    Button("Novo quadro"){showRestart=true}.frame(minHeight:44)
-                }.font(.subheadline)
-                DisclosureGroup("Últimos cálculos") {
-                    if model.history.isEmpty {Text("Seus cálculos aparecerão aqui.").foregroundStyle(.secondary)}
-                    ForEach(Array(model.history.enumerated()),id:\.offset){_,line in Text(line).font(.footnote.monospacedDigit()).frame(maxWidth:.infinity,alignment:.leading)}
-                }
-            }.padding().frame(maxWidth:500)
-                .frame(maxWidth:.infinity)
+                gameBoard.frame(maxWidth:.infinity,maxHeight:.infinity)
+            }.padding(.horizontal,8).padding(.vertical,4)
+                .frame(width:geometry.size.width,height:geometry.size.height)
         }
-        .navigationTitle("Trilha dos Primos").navigationBarTitleDisplayMode(.inline)
-        .sheet(isPresented:$showHelp) {
-            NavigationStack {ScrollView {Text("ARRASTAR IGUAIS\nComece numa peça e passe por iguais vizinhas pela lateral, acima ou abaixo. Ao atravessar quatro peças de 4, a prévia mostra 4 → 8 → 12 → 16. As próximas peças ainda precisam valer 4. Não pode pular espaços, usar diagonais ou contar uma peça duas vezes. Voltar uma casa desfaz o último trecho. Ao soltar, fica a soma.\n\nTENTAR UM PRIMO\nToque em uma peça e em outra, mesmo distante. Se a soma for prima, as duas explodem e você ganha o valor do primo em pontos. Caso contrário, as duas desaparecem sem pontuar. Exemplo: 24 + 7 = 31 e 6 + (−1) = 5.\n\nPRATICAR SEM PRESSA\nNovas peças caem para manter o quadro ativo. Não há cronômetro nem encerramento ao atingir pontos. Cada cinco primos abrem uma faixa de valores maiores. Desfazer recupera a última jogada; Misturar conserva os valores.").padding()}.navigationTitle("Como jogar").toolbar{Button("Entendi"){showHelp=false}}}
+        .background(Color(.systemBackground))
+        .toolbar(.hidden,for:.navigationBar)
+        .sheet(isPresented:$showHistory) {
+            NavigationStack {
+                ScrollView {
+                    VStack(alignment:.leading,spacing:16) {
+                        HStack {metric("Pontos",model.s[2]);metric("Recorde",model.record);metric("Primos",model.s[3])}
+                        Text("Faixa \(model.s[4]) • faltam \(model.s[12]) primos para a próxima faixa").font(.subheadline)
+                        Text("Próximas peças: \(model.number(model.s[40]))   \(model.number(model.s[41]))   \(model.number(model.s[42]))").font(.body.monospacedDigit())
+                        Text(model.message).font(.subheadline)
+                        HStack {
+                            Button {path=[];model.utility(0);showHistory=false} label:{Label("Desfazer",systemImage:"arrow.uturn.backward")}.disabled(model.s[11] == 0)
+                            Spacer()
+                            Button {path=[];model.hint();showHistory=false} label:{Label("Dica",systemImage:"lightbulb")}
+                            Spacer()
+                            Button("Misturar"){path=[];model.utility(1);showHistory=false}
+                        }.buttonStyle(.bordered).font(.caption).frame(minHeight:44)
+                        Divider()
+                        Text("Últimos cálculos").font(.headline)
+                        if model.history.isEmpty{Text("Seus cálculos aparecerão aqui.").foregroundStyle(.secondary)}
+                        ForEach(Array(model.history.enumerated()),id:\.offset){_,line in Text(line).font(.body.monospacedDigit())}
+                        Divider()
+                        DisclosureGroup("Como jogar"){Text(instructions).font(.subheadline).fixedSize(horizontal:false,vertical:true)}
+                        Button("Novo quadro"){showRestart=true}.frame(minHeight:44)
+                            .confirmationDialog("Começar um novo quadro? A pontuação desta sessão será zerada; seu recorde será preservado.",isPresented:$showRestart,titleVisibility:.visible){Button("Novo quadro",role:.destructive){path=[];model.utility(2);showHistory=false};Button("Continuar",role:.cancel){}}
+                        Button("Voltar ao menu"){showHistory=false;dismiss()}.frame(minHeight:44)
+                    }.padding().frame(maxWidth:.infinity,alignment:.leading)
+                }.navigationTitle("Detalhes da partida").navigationBarTitleDisplayMode(.inline)
+                    .toolbar{Button("Continuar"){showHistory=false}}
+            }
         }
-        .confirmationDialog("Começar um novo quadro? A pontuação desta sessão será zerada; seu recorde será preservado.",isPresented:$showRestart,titleVisibility:.visible){Button("Novo quadro",role:.destructive){path=[];model.utility(2)};Button("Continuar",role:.cancel){}}
         .task(id:effectSeed){guard effectSeed>0 else{return};do{try await Task.sleep(nanoseconds:500_000_000)}catch{return};effects=[]}
         .onDisappear{audio.stop();path=[]}
         .onChange(of:scenePhase){phase in if phase != .active {audio.stop();path=[]}}
@@ -1390,47 +1411,49 @@ struct PrimeChainView: View {
     }
     private var gameBoard:some View {
         GeometryReader {geometry in
-            let unit=geometry.size.width/4
+            let cellWidth=geometry.size.width/4
+            let cellHeight=geometry.size.height/5
+            let unit=min(cellWidth,cellHeight)
             ZStack {
                 RoundedRectangle(cornerRadius:14).fill(Color(red:0.06,green:0.17,blue:0.23))
                 VStack(spacing:0){ForEach(0..<5,id:\.self){row in HStack(spacing:0){ForEach(0..<4,id:\.self){col in
                     let index=row*4+col
                     ZStack {
                         RoundedRectangle(cornerRadius:11).fill(tileColor(index))
-                        if model.occupied(index){Text(model.number(model.s[16+index])).font(.system(size:28,weight:.bold,design:.rounded).monospacedDigit()).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.23).padding(4)}
+                        if model.occupied(index){Text(model.number(model.s[16+index])).font(.system(size:max(14,min(36,unit*0.42)),weight:.bold,design:.rounded).monospacedDigit()).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.23).padding(4)}
                         if model.selected == index || model.hinted == index || path.contains(index){RoundedRectangle(cornerRadius:11).stroke(Color(red:1,green:0.83,blue:0.49),lineWidth:3)}
-                    }.padding(4).frame(width:unit,height:unit)
+                    }.padding(4).frame(width:cellWidth,height:cellHeight)
                     .accessibilityElement(children:.ignore).accessibilityLabel(model.occupied(index) ? "\(model.number(model.s[16+index])), linha \(row+1), coluna \(col+1)" : "Espaço vazio")
                     .accessibilityAddTraits(.isButton).accessibilityAction {attempt(index)}
                 }}}}
                 Canvas{context,_ in
-                    if path.count>1 {var trail=Path();trail.move(to:center(path[0],unit));for i in path.dropFirst(){trail.addLine(to:center(i,unit))};context.stroke(trail,with:.color(.yellow.opacity(0.5)),style:StrokeStyle(lineWidth:5,lineCap:.round))}
+                    if path.count>1 {var trail=Path();trail.move(to:center(path[0],cellWidth,cellHeight));for i in path.dropFirst(){trail.addLine(to:center(i,cellWidth,cellHeight))};context.stroke(trail,with:.color(.yellow.opacity(0.5)),style:StrokeStyle(lineWidth:5,lineCap:.round))}
                 }.allowsHitTesting(false)
                 if !effects.isEmpty {
                     if primeEffect {PrimeMatchLightning(cells:effects,rows:5,cols:4,seed:effectSeed,reduceMotion:reduceMotion).id(effectSeed).allowsHitTesting(false)}
-                    else {ForEach(Array(effects),id:\.self){i in Circle().stroke(.orange.opacity(0.8),lineWidth:3).frame(width:unit*0.8,height:unit*0.8).position(center(i,unit)).transition(.scale.combined(with:.opacity))}.allowsHitTesting(false)}
+                    else {ForEach(Array(effects),id:\.self){i in Circle().stroke(.orange.opacity(0.8),lineWidth:3).frame(width:unit*0.8,height:unit*0.8).position(center(i,cellWidth,cellHeight)).transition(.scale.combined(with:.opacity))}.allowsHitTesting(false)}
                 }
             }.contentShape(Rectangle())
             .highPriorityGesture(DragGesture(minimumDistance:0).onChanged{value in
                 if path.isEmpty {
-                    let i=index(value.startLocation,unit)
+                    let i=index(value.startLocation,cellWidth,cellHeight)
                     guard model.occupied(i) else{return};path=[i];lastPoint=value.startLocation;model.hinted=nil
                     if let first=model.selected, first != i {model.message="\(model.number(model.s[16+first])) + \(model.operand(model.s[16+i])) = \(model.number(model.s[16+first]+model.s[16+i])) • solte para tentar"}
                 }
                 let distance=hypot(value.location.x-lastPoint.x,value.location.y-lastPoint.y),steps=max(1,Int(distance/(unit/8)))
-                for step in 1...steps {let t=CGFloat(step)/CGFloat(steps);extend(index(CGPoint(x:lastPoint.x+(value.location.x-lastPoint.x)*t,y:lastPoint.y+(value.location.y-lastPoint.y)*t),unit))}
+                for step in 1...steps {let t=CGFloat(step)/CGFloat(steps);extend(index(CGPoint(x:lastPoint.x+(value.location.x-lastPoint.x)*t,y:lastPoint.y+(value.location.y-lastPoint.y)*t),cellWidth,cellHeight))}
                 lastPoint=value.location
                 if path.count>1 {let base=model.s[16+path[0]];model.message=(max(1,path.count-5)...path.count).map {model.number(base*Int64($0))}.joined(separator:" → ")+" • solte para acumular iguais de \(model.number(base))"}
             }.onEnded{value in
                 let original=path
                 if original.count>=2 {let result=model.accumulate(original);if result>0{showEffect(original,false);audio.play("ppf_pm_combo",enabled:sound)}}
-                else if let first=original.first,first == index(value.location,unit){attempt(first)}
+                else if let first=original.first,first == index(value.location,cellWidth,cellHeight){attempt(first)}
                 path=[]
             })
-        }.aspectRatio(4.0/5.0,contentMode:.fit)
+        }
     }
-    private func center(_ i:Int,_ unit:CGFloat)->CGPoint {CGPoint(x:(CGFloat(i%4)+0.5)*unit,y:(CGFloat(i/4)+0.5)*unit)}
-    private func index(_ point:CGPoint,_ unit:CGFloat)->Int {guard point.x>=0,point.y>=0,point.x<unit*4,point.y<unit*5 else{return -1};return Int(point.y/unit)*4+Int(point.x/unit)}
+    private func center(_ i:Int,_ width:CGFloat,_ height:CGFloat)->CGPoint {CGPoint(x:(CGFloat(i%4)+0.5)*width,y:(CGFloat(i/4)+0.5)*height)}
+    private func index(_ point:CGPoint,_ width:CGFloat,_ height:CGFloat)->Int {guard width>0,height>0,point.x>=0,point.y>=0,point.x<width*4,point.y<height*5 else{return -1};return Int(point.y/height)*4+Int(point.x/width)}
     private func extend(_ i:Int){
         guard model.occupied(i),let first=path.first,let last=path.last else{return}
         if path.count>1 && path[path.count-2] == i {path.removeLast();return}

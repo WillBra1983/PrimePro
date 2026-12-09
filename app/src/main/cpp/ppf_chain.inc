@@ -20,14 +20,19 @@ void settle(Data& d){
 }
 void refill(Data& d){
     int count=0;for(int i=0;i<20;++i)if(occupied(d,i))++count;
-    while(count<12){int col=int(random(d)%4);int slot=-1;
-        for(int offset=0;offset<4&&slot<0;++offset){int c=(col+offset)%4;for(int r=4;r>=0;--r)if(!occupied(d,r*4+c)){slot=r*4+c;break;}}
+    while(count<20){int heights[4]{};int minimum=5;
+        for(int c=0;c<4;++c){for(int r=0;r<5;++r)if(occupied(d,r*4+c))++heights[c];minimum=std::min(minimum,heights[c]);}
+        int candidates[4],available=0;for(int c=0;c<4;++c)if(heights[c]==minimum)candidates[available++]=c;
+        // LCG low bits correlate with draw's random calls; use high bits and
+        // always replenish the shortest columns before stacking another tile.
+        int col=candidates[(random(d)>>16)%uint32_t(available)],slot=-1;
+        for(int r=4;r>=0;--r)if(!occupied(d,r*4+col)){slot=r*4+col;break;}
         if(slot<0)break;d.values[slot]=take(d);d.mask|=1u<<slot;++count;
     }
 }
 Data initial(uint32_t seed){Data d;d.seed=seed?seed:1;const int64_t start[]={2,-1,7,2,4,4,4,4,4,4,6,8};
     for(int i=0;i<12;++i){d.values[8+i]=start[i];d.mask|=1u<<(8+i);}
-    for(auto& n:d.next)n=draw(d);return d;
+    for(auto& n:d.next)n=draw(d);refill(d);return d;
 }
 }
 struct PPFChain {chain::Data now,previous;bool undo=false;};
@@ -49,7 +54,9 @@ bool ppf_chain_restore(PPFChain* g,const int64_t* in,int count){
     for(int i=0;i<20;++i){if(in[16+i]<-chain::limit||in[16+i]>chain::limit)return false;d.values[i]=in[16+i];if(chain::occupied(d,i))++occupied;}
     if(occupied<2)return false;
     for(int i=0;i<3;++i){if(in[40+i]<-chain::limit||in[40+i]>chain::limit)return false;d.next[i]=in[40+i];}
-    g->now=d;g->undo=false;return true;
+    // Repair saved boards from earlier builds without losing existing values
+    // or scores. Holes compact vertically and empty positions receive new tiles.
+    chain::settle(d);chain::refill(d);g->now=d;g->undo=false;return true;
 }
 int ppf_chain_drag(PPFChain* g,const int32_t* path,int count){
     if(!g||!path||count<2||count>20)return -1;auto& d=g->now;uint32_t visited=0;int64_t sum=0;

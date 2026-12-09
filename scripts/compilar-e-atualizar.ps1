@@ -14,6 +14,7 @@ $taskRequired = @(
     '.github/workflows/ios-appstore-release.yml',
     'scripts/build-ios-native.sh', 'scripts/build-gmp-ios.sh',
     'tests/arcade_rules_test.cpp', 'tests/prime_match_test.cpp',
+    'tests/ResultTextPagesTest.java', 'app/src/main/java/com/primeprofast/app/ResultTextPages.java',
     'tests/shooter_campaign_test.cpp', 'tests/prime_chain_test.cpp', 'app/src/main/cpp/ppf_chain.inc',
     'app/src/main/java/com/primeprofast/app/PrimeChainView.java',
     'app/src/main/cpp/ppf_arcade.cpp', 'app/src/main/cpp/ppf_shooter.inc',
@@ -100,6 +101,17 @@ try {
         }
     } else {
         Write-Warning 'C++ de testes nao encontrado. Os testes compartilhados serao executados no workflow iOS.'
+    }
+
+    $taskJavac = Get-Command javac -ErrorAction SilentlyContinue
+    $taskJava = Get-Command java -ErrorAction SilentlyContinue
+    if ($taskJavac -and $taskJava) {
+        $taskJavaTests = Join-Path $env:TEMP ("PrimeProFast-text-tests-" + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $taskJavaTests | Out-Null
+        & $taskJavac.Source -encoding UTF-8 -d $taskJavaTests app/src/main/java/com/primeprofast/app/ResultTextPages.java tests/ResultTextPagesTest.java
+        if ($LASTEXITCODE -ne 0) { throw 'Falha ao compilar teste do leitor de resultados. Nenhum commit criado.' }
+        & $taskJava.Source -cp $taskJavaTests com.primeprofast.app.ResultTextPagesTest
+        if ($LASTEXITCODE -ne 0) { throw 'Falha no teste do leitor de resultados. Nenhum commit criado.' }
     }
 
     & .\gradlew.bat --stop
