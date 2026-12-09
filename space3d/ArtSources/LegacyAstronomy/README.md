@@ -1,0 +1,1 @@
+Fontes antigas preservadas fora de Assets. A campanha espacial usa arte procedural; apenas EarthDay permanece em Resources para a cena terrestre existente. Licenças e atribuições originais continuam nos arquivos do projeto.

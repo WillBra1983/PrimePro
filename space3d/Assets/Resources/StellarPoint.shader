@@ -2,7 +2,7 @@ Shader "PrimeProFast/Stellar Point"
 {
     SubShader
     {
-        Tags { "Queue"="Background+1" "RenderType"="Transparent" }
+        Tags { "Queue"="Transparent-100" "RenderType"="Transparent" }
         Cull Off
         ZWrite Off
         Blend One One

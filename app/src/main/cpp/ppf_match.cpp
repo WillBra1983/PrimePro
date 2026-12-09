@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cstdlib>
 #include <limits>
+#include <iterator>
+#include "ppf_chain.inc"
 
 namespace {
 uint64_t bit(int index) { return UINT64_C(1) << index; }

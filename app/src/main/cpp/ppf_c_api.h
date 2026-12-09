@@ -256,6 +256,23 @@ void ppf_cancelar_job(void);
 
 void ppf_release_string(const char* ptr);
 
+// Adjacent equal-number chains and free prime-pair attempts. Zero is a tile;
+// occupancy is stored separately. All values and scores are signed 64-bit.
+enum { PPF_CHAIN_CELLS = 20, PPF_CHAIN_SNAPSHOT = 64 };
+typedef struct PPFChain PPFChain;
+PPFChain* ppf_chain_create(uint32_t seed);
+void ppf_chain_destroy(PPFChain* game);
+void ppf_chain_snapshot(const PPFChain* game, int64_t* output, int count);
+bool ppf_chain_restore(PPFChain* game, const int64_t* input, int count);
+// Drag: distinct orthogonal neighbours, all equal to the first original tile.
+// Return 1 on accumulation; -1 invalid path; -2 value out of bounds.
+int ppf_chain_drag(PPFChain* game, const int32_t* path, int count);
+// Pair: any two occupied cells. 2 = prime, 3 = compound, -1 invalid.
+// Both pieces disappear, including on a nonprime attempt (zero points).
+int ppf_chain_pair(PPFChain* game, int first, int second);
+// 0 undo; 1 rearrange existing pieces; 2 fresh practice session.
+bool ppf_chain_action(PPFChain* game, int action);
+
 // Native vertical shooter. Coordinates: 360 x 640, Y down. Independent per view.
 // Snapshot header documented in docs/RESGATE_ARCADE.md; entities are 8 floats each.
 enum { PPF_SHOOTER_STAGES = 3, PPF_SHOOTER_CAPACITY = 256,

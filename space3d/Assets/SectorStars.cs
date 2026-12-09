@@ -27,8 +27,8 @@ namespace PrimePro.Space3D
                 var right = Vector3.Cross(n, Mathf.Abs(y) > .98f ? Vector3.right : Vector3.up).normalized;
                 var up = Vector3.Cross(right, n);
                 float brightness = Mathf.Pow((float)random.NextDouble(), 4);
-                float size = Mathf.Lerp(1.2f, 5.2f, brightness);
-                var center = n * 4500;
+                float size = Mathf.Lerp(3.2f, 13.8f, brightness);
+                var center = n * 12000;
                 var tint = Color.Lerp(new Color(.65f, .79f, 1), new Color(1, .86f, .67f),
                     (float)random.NextDouble()) * Mathf.Lerp(.35f, 1, brightness);
                 tint.a = 1;

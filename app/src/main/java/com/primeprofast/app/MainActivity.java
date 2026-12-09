@@ -1368,13 +1368,9 @@ public class MainActivity extends AppCompatActivity {
         card10.setLayoutParams(layoutCardMenuParams());
         menuContainer.addView(card10);
 
-        View card11 = criarCard("Corrida Prima", "Dirija em primeira pessoa e dispute o melhor tempo.", false);
+        View card11 = criarCard("Trilha dos Primos", "Acumule iguais e descubra somas primas.", false);
         card11.setLayoutParams(layoutCardMenuParams());
         menuContainer.addView(card11);
-
-        View card12 = criarCard("Resgate Espacial", "Pilote, desvie, melhore as armas e vença os chefes.", false);
-        card12.setLayoutParams(layoutCardMenuParams());
-        menuContainer.addView(card12);
 
         // Espaçador que empurra o rodapé para o fim
         View spacer = new View(this);
@@ -1642,6 +1638,8 @@ public class MainActivity extends AppCompatActivity {
                 return "📊";
             case "Jogo dos Primos":
                 return "🎯";
+            case "Trilha dos Primos":
+                return "🧩";
             default:
                 return "📱";
         }
@@ -2261,8 +2259,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void abrirFuncao(String funcao) {
         if ("Corrida Prima".equals(funcao) || "Resgate Espacial".equals(funcao)) {
-            abrirArcade("Resgate Espacial".equals(funcao));
-            return;
+            return; // Preserved in the repository, removed from the study app menu.
         }
         // Definir card atual para controle de limitações
         currentCard = funcao;
@@ -2323,6 +2320,11 @@ public class MainActivity extends AppCompatActivity {
                 break;
             case "Jogo dos Primos":
                 criarInterfaceJogoPrimos();
+                break;
+            case "Trilha dos Primos":
+                contentContainer.removeAllViews();
+                contentContainer.addView(new PrimeChainView(this), new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
                 break;
         }
         rolarConteudoParaInicio();

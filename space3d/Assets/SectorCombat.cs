@@ -20,7 +20,7 @@ namespace PrimePro.Space3D
         {
             public Transform body;
             public Vector3 velocity;
-            public bool player;
+            public bool player, identification;
             public int damage;
             public float ttl, radius;
         }
@@ -68,7 +68,7 @@ namespace PrimePro.Space3D
         void PopulateCombat()
         {
             for (int i = 0; i < mission.InitialPatrols; i++)
-                SpawnOpponent(new Vector3((i % 2 == 0 ? -1 : 1) * (14 + 12 * (i / 2)), (i % 3 - 1) * 12, 200 + i * 27), i);
+                SpawnOpponent(new Vector3((i % 2 == 0 ? -1 : 1) * (14 + 12 * (i / 2)), (i % 3 - 1) * 12, 340 + i * 70), i);
 
             int[] prizes = {3, 7, 11, 23, 31, 43, 61, 73, 101, 137, 211, 317, 503, 727, 1009};
             for (int i = 0; i < 3; i++)
@@ -112,19 +112,20 @@ namespace PrimePro.Space3D
             if (!InFlight) return;
             TickPickups();
             UpdateSurvey(dt);
-            if (!bossDeployed && opponents.Count == 0)
+            if (!bossDeployed && opponents.Count == 0 && journeyLeg >= (reinforcementCount<mission.Reinforcements?reinforcementCount+2:5))
             {
                 if (reinforcementCount < mission.Reinforcements) DeployReinforcements();
                 else DeployBoss();
             }
             TrackTarget();
+            TrackPrimeAim();
             TrackRadar();
             pulseCooldown = Mathf.Max(0, pulseCooldown - dt);
             if (pulseShot)
             {
                 if (FlightDynamics.SpendPulse(ref energy, pulseCooldown))
                 {
-                    LaunchBolt(muzzle.position, aimDirection, true, 39 + weapons * 4, true);
+                    LaunchBolt(muzzle.position, aimDirection, true, 39 + weapons * 4, true, true);
                     pulseCooldown = 1.15f;
                     muzzleFlashUntil = elapsed + 0.12f;
                     PlayCue(alertCue);
@@ -135,7 +136,7 @@ namespace PrimePro.Space3D
             bool wasCooling = cannon.Cooling;
             if (cannon.Advance(dt, manualShot || manualHeld || Input.GetKey(KeyCode.Space), weapons))
             {
-                LaunchBolt(muzzle.position, aimDirection, true, 12 + weapons * 2 + Mathf.Min(6, rescues));
+                LaunchBolt(muzzle.position, aimDirection, true, 12 + weapons * 2 + Mathf.Min(6, rescues),false,manualShot||manualHeld||Input.GetKey(KeyCode.Space));
                 muzzleFlashUntil = elapsed + 0.08f;
                 PlayCue(shotCue);
             }
@@ -201,13 +202,13 @@ namespace PrimePro.Space3D
                 Vector3 delta = target.body.position - muzzle.position;
                 float distance = delta.magnitude;
                 float angle = Vector3.Angle(pilot.forward, delta);
-                if (distance > 420f * mission.Visibility || angle > (target == previous ? 15f : 9f)) continue;
+                if (distance > 650f * mission.Visibility || angle > (target == previous ? 20f : 14f)) continue;
                 Vector3 view = cockpit.WorldToViewportPoint(target.body.position);
                 if (view.z <= 0 || view.x < 0 || view.x > 1 || view.y < 0 || view.y > 1) continue;
                 float rank = angle + distance * 0.012f - (target == previous ? 4f : 0f) - (target == pursuitTarget ? 8f : 0f);
                 if (rank >= best || Physics.Linecast(muzzle.position, target.body.position, ObstacleMask)) continue;
                 if (!FlightMath.TryIntercept(muzzle.position, target.body.position, target.velocity, BoltSpeed,
-                    out Vector3 lead, out float time) || Vector3.Angle(pilot.forward, lead) > 16f || time > 2.1f) continue;
+                    out Vector3 lead, out float time) || Vector3.Angle(pilot.forward, lead) > 23f || time > 2.1f) continue;
                 float travel = time * BoltSpeed;
                 if (Physics.Linecast(muzzle.position, muzzle.position + lead * travel, ObstacleMask)) continue;
                 best = rank;
@@ -242,6 +243,8 @@ namespace PrimePro.Space3D
                 enemy.reengageAt = enemy.departUntil + 1.4f;
                 enemy.departure = (body.forward * .60f + side * .92f - toward * .52f).normalized;
             }
+            // A convoy keeps travelling. It slows for a distant player, never teleports back.
+            bool travelling=enemy.boss||(!enemy.escort&&enemy.slot%2==0);
             float flank = distance > 180f ? (enemy.role == PatrolRole.Interceptor ? .36f : .22f) : .12f;
             Vector3 lead = (toPilot + velocity * Mathf.Clamp(distance / 340f, .08f, .85f)).normalized;
             Vector3 goal = retreat ? enemy.departure : lead + side * flank;
@@ -250,6 +253,7 @@ namespace PrimePro.Space3D
                 Vector3 station = boss.body.position + toward * 32f + side * (22 + enemy.slot * 6f);
                 goal = Vector3.Lerp(goal, (station - body.position).normalized, .38f);
             }
+            if(travelling)goal=JourneyEnemyDirection(enemy);
             if (elapsed >= enemy.evadeUntil)
             {
                 Vector3 dodge = IncomingThreat(enemy);
@@ -272,15 +276,19 @@ namespace PrimePro.Space3D
                 body.rotation = FlightMath.BankToward(body.rotation, goal, (enemy.boss ? 43f : 69f) * dt);
             float pace = enemy.boss ? 32f + stage * 0.35f :
                 (42f + stage * 0.57f + (enemy.role == PatrolRole.Interceptor ? 9f : 0f)) * mission.ScoutPace;
-            enemy.velocity = Vector3.MoveTowards(enemy.velocity, body.forward * (pace + (retreat ? 7f : 0f)), (53f + stage * 0.4f) * dt);
+            if(travelling)pace=Mathf.Min(72,pace+22)*Mathf.Lerp(1,.35f,Mathf.InverseLerp(450,1100,distance));
+            enemy.velocity = Vector3.MoveTowards(enemy.velocity, body.forward * (pace + (retreat && !travelling ? 7f : 0f)), (53f + stage * 0.4f) * dt);
             if (MoveBody(body, enemy.velocity * dt, enemy.radius, ObstacleMask | PilotMask, out var hit))
                 enemy.velocity = Vector3.Reflect(enemy.velocity, hit.normal) * 0.27f;
             enemy.cooldown -= dt;
             if (enemy.cooldown > 0 || distance > (enemy.boss ? 385f : 305f) ||
                 Physics.Linecast(enemy.muzzle.position, pilot.position, ObstacleMask)) return;
             Vector3 aim = FlightMath.Aim(enemy.muzzle.position, pilot.position, velocity, EnemyBoltSpeed);
-            if (Vector3.Angle(body.forward, aim) > (enemy.boss ? 36f : 19f)) return;
-            LaunchBolt(enemy.muzzle.position, aim, false);
+            float firingAngle=Vector3.Angle(body.forward,aim);
+            bool rearFire=travelling&&firingAngle>145&&distance<300;
+            if (firingAngle > (enemy.boss ? 36f : 27f)&&!rearFire) return;
+            Vector3 emitter=rearFire?body.position-body.forward*(enemy.radius+1):enemy.muzzle.position;
+            LaunchBolt(emitter, aim, false);
             if (enemy.boss && ++bossWave % (mission.CommanderPattern == 0 ? 3 : 2) == 0)
             {
                 Vector3 fan = (mission.CommanderPattern == 1 ? body.up : body.right) *
@@ -309,7 +317,7 @@ namespace PrimePro.Space3D
             return escape;
         }
 
-        void LaunchBolt(Vector3 origin, Vector3 direction, bool player, int damage = 11, bool pulse = false)
+        void LaunchBolt(Vector3 origin, Vector3 direction, bool player, int damage = 11, bool pulse = false, bool identify = false)
         {
             if (bolts.Count >= 96 || direction.sqrMagnitude < 0.001f) return;
             var node = boltPool.Count > 0 ? boltPool.Pop() :
@@ -318,7 +326,7 @@ namespace PrimePro.Space3D
             node.localScale = pulse ? new Vector3(0.52f, 0.52f, 5.6f) : new Vector3(0.16f, 0.16f, 3.6f);
             node.SetPositionAndRotation(origin, Quaternion.LookRotation(direction));
             node.gameObject.SetActive(true);
-            bolts.Add(new Bolt { body = node, player = player, damage = damage, radius = pulse ? 0.31f : 0.15f,
+            bolts.Add(new Bolt { body = node, player = player, identification = identify, damage = damage, radius = pulse ? 0.31f : 0.15f,
                 velocity = direction * (player ? BoltSpeed : EnemyBoltSpeed), ttl = 3f });
         }
 
@@ -328,7 +336,7 @@ namespace PrimePro.Space3D
             {
                 var bolt = bolts[i];
                 Vector3 step = bolt.velocity * dt;
-                int mask = ObstacleMask | (bolt.player ? EnemyMask : PilotMask);
+                int mask = ObstacleMask | (bolt.player ? EnemyMask|PrimeSignalMask : PilotMask);
                 bool hit = MoveBody(bolt.body, step, bolt.radius, mask, out var impact);
                 bolt.ttl -= dt;
                 if (!hit && bolt.ttl > 0) continue;
@@ -336,6 +344,7 @@ namespace PrimePro.Space3D
                 boltPool.Push(bolt.body);
                 bolts.RemoveAt(i);
                 if (!hit) continue;
+                if(bolt.player&&HitPrimeSignal(impact.collider,bolt.identification))continue;
                 if (targets.TryGetValue(impact.collider, out var enemy)) HitOpponent(enemy, bolt.damage);
                 else if (impact.collider.gameObject.layer == 10) DamagePilot(bolt.damage);
                 else if (bolt.player) DamageObstacle(impact.collider, impact.point, bolt.damage);
@@ -368,8 +377,9 @@ namespace PrimePro.Space3D
             if (radarTarget == enemy) radarTarget = null;
             if (pursuitTarget == enemy) ReleasePursuit(true);
             Burst(position, enemy.boss ? 13f : 4f);
-            if (enemy.boss) { WinMission(); return; }
+            if (enemy.boss) { CompleteJourneyCombat(); return; }
             defeated++;
+            shield=Mathf.Min(60,shield+12);
             switch (defeated % 5)
             {
                 case 0: AddPickup(position, Cargo.Repair, 28); break;

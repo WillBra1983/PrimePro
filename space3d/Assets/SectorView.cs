@@ -35,37 +35,14 @@ namespace PrimePro.Space3D
             planetPaint.SetFloat("_Rim", 0.55f);
             planetPaint.SetFloat("_Metal", 0.12f);
             planetPaint.SetFloat("_Planet", 1f);
-            moonPaint = Paint(0.52f, 0.48f, 0.42f);
-            lunarMap = LoadAstronomy("Moon");
-            if (lunarMap == null) lunarMap = LunarTexture();
-            else moonPaint.color = new Color(0.87f, 0.87f, 0.87f);
-            moonPaint.mainTexture = lunarMap;
-            dust = Paint(0.42f, 0.36f, 0.34f, 0.12f);
-            dust.SetFloat("_Grain", 0.39f);
-            starsPaint = Paint(0.63f, 0.75f, 0.89f, 1f);
-            photoSky = LoadAstronomy("Galaxy");
-            var deepSky = photoSky != null ? photoSky : LoadAstronomy("DeepSky");
-            var skyShader = Resources.Load<Shader>("DeepSky");
-            if (deepSky != null && skyShader != null)
-                observedSky = new Material(skyShader) { mainTexture = deepSky };
-            observedPlanets[0] = LoadAstronomy("marsDetail") ?? LoadAstronomy("Mars");
-            observedPlanets[1] = LoadAstronomy("JupiterCassini") ?? LoadAstronomy("Jupiter");
-            observedPlanets[2] = observedPlanets[0];
-            observedPlanets[3] = LoadAstronomy("saturnDetail") ?? LoadAstronomy("Saturn");
-            observedPlanets[4] = LoadAstronomy("EarthDay") ?? LoadAstronomy("Earth");
-            earthNight = LoadAstronomy("EarthNight");
-            earthClouds = LoadAstronomy("EarthClouds");
+            moonPaint = Paint(0.56f, 0.58f, 0.61f);
+            moonPaint.SetFloat("_Grain",.23f);
+            dust=Paint(.37f,.33f,.29f,.12f);dust.SetFloat("_Grain",.35f);
+            starsPaint=Paint(.63f,.75f,.89f,1);
+            // Lightweight scenic art. Vehicle materials keep their detailed finish.
+            lunarMap = null; photoSky = null; observedSky = null;
             var atmosphereShader = Resources.Load<Shader>("PlanetLimb");
-            if (atmosphereShader != null) planetLimb = new Material(atmosphereShader);
-            var ringShader = Resources.Load<Shader>("SaturnBands");
-            if (ringShader != null) saturnBands = new Material(ringShader);
-            earthStation = Resources.Load<GameObject>("Astro/ISS");
-            if (earthStation != null)
-            {
-                stationPanels = Paint(.17f, .29f, .42f, .32f);
-                stationTruss = Paint(.44f, .47f, .49f, .27f);
-                stationModules = Paint(.71f, .73f, .72f, .29f);
-            }
+            if(atmosphereShader)planetLimb=new Material(atmosphereShader);
             audioOut = gameObject.AddComponent<AudioSource>();
             audioOut.playOnAwake = false;
             shotCue = Cue("Pulse", 0.115f, 470f, 168f, 0.14f);
@@ -97,82 +74,22 @@ namespace PrimePro.Space3D
             BuildAirframe(view);
             BuildConsole(view);
 
-            var random = new System.Random(mission.StarSeed);
-            BuildStars(random);
-            BuildMotionField();
-            Vector3 planetCenter = zone == 4 ? new Vector3(-295, -178, 975) :
-                zone == 3 ? new Vector3(276, 90, 910) :
-                new Vector3(-290 + zone * 41, 49 + zone * 21, 880);
-            float diameter = zone == 4 ? 815f : zone == 3 ? 610f : zone == 1 ? 690f : 565f;
-            var planet = Shape(PrimitiveType.Sphere, sector, planetCenter, Vector3.one * diameter, planetPaint, 8);
-            planet.name = zone == 4 ? "Terra" : zone == 3 ? "Saturno" : zone == 1 ? "Jupiter" : "Marte";
-            planet.GetComponent<MeshFilter>().sharedMesh = PlanetGeometry();
-            planetBody = planet.transform;
-            planetRadius = planet.transform.localScale.x * 0.5f;
-            planet.transform.rotation = Quaternion.Euler(zone == 4 ? 17 : 8, zone == 4 ? -107 : zone * 39, -13);
-            if (planetMap != null) Destroy(planetMap);
-            planetMap = observedPlanets[zone] == null ? PlanetTexture(zone) : null;
-            planetPaint.mainTexture = observedPlanets[zone] ?? planetMap;
-            if (cloudMap == null) cloudMap = CloudTexture();
-            planetPaint.SetTexture("_CloudTex", zone == 4 && earthClouds != null ? earthClouds : cloudMap);
-            planetPaint.SetFloat("_CloudAmount", zone == 4 ? (earthClouds != null ? .87f : .54f) :
-                observedPlanets[zone] == null ? .20f : 0);
-            planetPaint.SetFloat("_Rim", planetLimb == null ? .45f : .12f);
-            planetPaint.SetTexture("_NightTex", earthNight);
-            planetPaint.SetFloat("_NightStrength", zone == 4 && earthNight != null ? 1.26f : 0);
-            var sun = new Vector4(zone == 3 ? -.40f : -.84f, .49f, zone == 4 ? -.18f : -.60f, 0);
-            planetPaint.SetVector("_SunDir", sun);
-            moonPaint.SetVector("_SunDir", sun);
-            if (planetLimb != null)
-            {
-                planetLimb.SetVector("_SunDir", sun);
-                planetLimb.SetColor("_Color", zone == 4 ? new Color(.16f, .48f, 1f) :
-                    zone == 0 || zone == 2 ? new Color(.64f, .31f, .16f) : new Color(.62f, .52f, .37f));
-                var air = Shape(PrimitiveType.Sphere, sector, planetCenter, Vector3.one * (diameter / .974f), planetLimb);
-                air.name = "Atmosfera";
-                air.GetComponent<MeshFilter>().sharedMesh = planet.GetComponent<MeshFilter>().sharedMesh;
-            }
-            var moon = Shape(PrimitiveType.Sphere, sector, new Vector3(405, 142, 700), Vector3.one * (90 + 8 * zone), moonPaint, 8);
-            moon.name = "Lua";
-            moonBody = moon.transform;
-            if (zone == 3)
-            {
-                var rings = saturnBands == null ? ringsPaint : saturnBands;
-                rings.SetVector("_SunDir", sun);
-                var tilt = Quaternion.Euler(24, 20, -17);
-                MakeRing(planet.transform.position, tilt, 337, 364, rings);
-                MakeRing(planet.transform.position, tilt, 365, 424, rings);
-                MakeRing(planet.transform.position, tilt, 430, 493, rings);
-            }
-            BuildStation(new Vector3(202, -28 + zone * 7, 445));
-            int count = 19 + zone * 6 + stage / 10;
-            for (int i = 0; i < count; i++)
-            {
-                float x = (25f + (float)random.NextDouble() * (127 + zone * 12)) * (i % 2 == 0 ? 1f : -1f);
-                float y = -71f + 154f * (float)random.NextDouble();
-                float z = 42f + 580f * (float)random.NextDouble();
-                float size = 2.2f + (float)random.NextDouble() * (9f + zone * 2);
-                var asteroid = Shape(PrimitiveType.Sphere, sector, new Vector3(x, y, z),
-                    new Vector3(size, size * 0.67f, size * 1.18f), dust, 8);
-                asteroid.name = "Asteroide";
-                asteroid.transform.rotation = Quaternion.Euler(i * 22, i * 56, i * 73);
-                SculptRock(asteroid, i % stones.Length);
-                RegisterObstacle(asteroid, size, false, Vector3.zero);
-            }
+            BuildJourneyWorld();
             flashes.Clear();
             sparks.Clear();
             crewHelms.Clear();
             impactKinetic = shieldFlashUntil = 0;
             Physics.SyncTransforms();
-            BuildDrifters();
+            if(!AtmosphericFlight)BuildDrifters();
             Physics.SyncTransforms();
             PopulateCombat();
             BuildNavigation();
+            BuildPrimeSignals();
         }
 
         Mesh PlanetGeometry()
         {
-            const int longitude = 128, latitude = 64, stride = longitude + 1;
+            const int longitude = 48, latitude = 24, stride = longitude + 1;
             var points = new Vector3[stride * (latitude + 1)];
             var normals = new Vector3[points.Length];
             var uv = new Vector2[points.Length];

@@ -5,6 +5,21 @@
 #include <algorithm>
 #include <cmath>
 
+extern "C" JNIEXPORT jlong JNICALL Java_com_primeprofast_app_PrimeChainView_create(JNIEnv*,jclass,jint seed){return reinterpret_cast<jlong>(ppf_chain_create(uint32_t(seed)));}
+extern "C" JNIEXPORT void JNICALL Java_com_primeprofast_app_PrimeChainView_release(JNIEnv*,jclass,jlong h){ppf_chain_destroy(reinterpret_cast<PPFChain*>(h));}
+extern "C" JNIEXPORT void JNICALL Java_com_primeprofast_app_PrimeChainView_read(JNIEnv* env,jclass,jlong h,jlongArray out){
+    if(!h||env->GetArrayLength(out)!=64)return;int64_t values[64];ppf_chain_snapshot(reinterpret_cast<PPFChain*>(h),values,64);
+    jlong converted[64];for(int i=0;i<64;++i)converted[i]=jlong(values[i]);env->SetLongArrayRegion(out,0,64,converted);
+}
+extern "C" JNIEXPORT jboolean JNICALL Java_com_primeprofast_app_PrimeChainView_restore(JNIEnv* env,jclass,jlong h,jlongArray in){
+    if(env->GetArrayLength(in)!=64)return false;jlong values[64];int64_t converted[64];env->GetLongArrayRegion(in,0,64,values);for(int i=0;i<64;++i)converted[i]=int64_t(values[i]);return ppf_chain_restore(reinterpret_cast<PPFChain*>(h),converted,64);
+}
+extern "C" JNIEXPORT jint JNICALL Java_com_primeprofast_app_PrimeChainView_drag(JNIEnv* env,jclass,jlong h,jintArray indices){
+    int count=env->GetArrayLength(indices);if(count<2||count>20)return -1;jint path[20];int32_t converted[20];env->GetIntArrayRegion(indices,0,count,path);for(int i=0;i<count;++i)converted[i]=path[i];return ppf_chain_drag(reinterpret_cast<PPFChain*>(h),converted,count);
+}
+extern "C" JNIEXPORT jint JNICALL Java_com_primeprofast_app_PrimeChainView_pair(JNIEnv*,jclass,jlong h,jint a,jint b){return ppf_chain_pair(reinterpret_cast<PPFChain*>(h),a,b);}
+extern "C" JNIEXPORT jboolean JNICALL Java_com_primeprofast_app_PrimeChainView_action(JNIEnv*,jclass,jlong h,jint code){return ppf_chain_action(reinterpret_cast<PPFChain*>(h),code);}
+
 extern "C" JNIEXPORT jlong JNICALL
 Java_com_primeprofast_app_ArcadeShooterView_create(JNIEnv*, jclass, jint stage, jint seed) {
     return reinterpret_cast<jlong>(ppf_shooter_create(stage, static_cast<uint32_t>(seed)));

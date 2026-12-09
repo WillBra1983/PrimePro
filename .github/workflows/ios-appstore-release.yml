@@ -76,6 +76,7 @@ jobs:
           missing=0
           for asset in shared/primeprofast-tutorials.json \
             tests/shooter_campaign_test.cpp \
+            tests/prime_chain_test.cpp app/src/main/cpp/ppf_chain.inc \
             app/src/main/cpp/ppf_shooter.inc \
             shared/arcade/shooter/{player,scout,interceptor,gunship,boss_core,boss_wing,coast,city,orbit,cloud}.png \
             shared/arcade/{airplane,cockpit,rocket,spaceship}.png \
@@ -126,6 +127,10 @@ jobs:
             app/src/main/cpp/ppf_match.cpp app/src/main/cpp/ppf_prime_cards.cpp \
             -o "$RUNNER_TEMP/prime_match_test"
           "$RUNNER_TEMP/prime_match_test"
+          xcrun clang++ -std=c++17 tests/prime_chain_test.cpp \
+            app/src/main/cpp/ppf_match.cpp app/src/main/cpp/ppf_prime_cards.cpp \
+            -o "$RUNNER_TEMP/prime_chain_test"
+          "$RUNNER_TEMP/prime_chain_test"
 
       - name: Cache GMP iOS (libgmp + libgmpxx)
         uses: actions/cache@v4

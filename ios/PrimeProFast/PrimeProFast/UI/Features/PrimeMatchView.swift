@@ -1261,3 +1261,182 @@ private struct PrimeMatchLightning: View {
         .blendMode(.plusLighter)
     }
 }
+
+
+// The original match game above is preserved. This is a separate study activity.
+private final class PrimeChainSession: ObservableObject {
+    @Published var s = [Int64](repeating: 0, count: 64)
+    @Published var message = "Sem cronômetro. Acumule os 4 vizinhos e depois tente formar um primo."
+    @Published var selected: Int?
+    @Published var hinted: Int?
+    @Published var history: [String] = []
+    @Published var record: Int64 = 0
+    private let game = ppf_chain_create(73917)
+    private let defaults = UserDefaults.standard
+    init() {
+        if let saved=defaults.data(forKey:"prime_chain_v1_board"), let values=try? JSONDecoder().decode([Int64].self,from:saved), values.count == 64 {
+            values.withUnsafeBufferPointer { _ = ppf_chain_restore(game,$0.baseAddress,64) }
+        }
+        refresh()
+    }
+    deinit { ppf_chain_destroy(game) }
+    func occupied(_ i:Int)->Bool { i>=0 && i<20 && (s[1] & (Int64(1)<<i)) != 0 }
+    func number(_ n:Int64)->String { String(n).replacingOccurrences(of:"-",with:"−") }
+    func operand(_ n:Int64)->String { n<0 ? "(\(number(n)))" : number(n) }
+    private func refresh() {
+        var values=[Int64](repeating:0,count:64)
+        values.withUnsafeMutableBufferPointer { ppf_chain_snapshot(game,$0.baseAddress,64) }
+        s=values;record=max((defaults.object(forKey:"prime_chain_v1_record") as? NSNumber)?.int64Value ?? 0,s[2])
+        defaults.set(record,forKey:"prime_chain_v1_record")
+        if let saved=try? JSONEncoder().encode(s) { defaults.set(saved,forKey:"prime_chain_v1_board") }
+    }
+    private func explain(_ sum:Int64)->String {
+        if sum<2 { return "Primos são inteiros maiores que 1." }
+        var d:Int64=2
+        while d<=1000 && d*d<=sum { if sum%d == 0 { return "\(number(sum)) = \(d) × \(sum/d)." };d+=1 }
+        return "O resultado não é primo."
+    }
+    private func remember(_ line:String) { history.insert(line,at:0);history=Array(history.prefix(8)) }
+    func tap(_ index:Int)->Int {
+        guard occupied(index) else {return 0}
+        hinted=nil
+        guard let first=selected else {selected=index;message="\(number(s[16+index])) selecionado. Toque em outra peça. Se não der primo, as duas serão perdidas.";return 0}
+        if first == index {selected=nil;message="Seleção cancelada.";return 0}
+        let a=s[16+first],b=s[16+index],code=Int(ppf_chain_pair(game,Int32(first),Int32(index)))
+        selected=nil
+        guard code>0 else {message="Valor grande demais para esta versão. As peças foram mantidas.";return code}
+        let equation="\(number(a)) + \(operand(b)) = \(number(a+b))"
+        remember(equation+(code == 2 ? " • primo" : " • não primo"))
+        message=equation+(code == 2 ? ". Primo! +\(a+b) pontos." : ". Sem pontos: as duas peças desapareceram. \(explain(a+b))")
+        refresh();return code
+    }
+    func accumulate(_ path:[Int])->Int {
+        guard let first=path.first,path.count>=2 else {return 0}
+        let value=s[16+first],indices=path.map(Int32.init)
+        let code=indices.withUnsafeBufferPointer { ppf_chain_drag(game,$0.baseAddress,Int32($0.count)) }
+        selected=nil;hinted=nil
+        guard code>0 else {message="Sequência inválida ou valor grande demais. Nada foi perdido.";return Int(code)}
+        let equation="\(number(value)) × \(path.count) = \(number(value*Int64(path.count)))"
+        remember(equation+" • acumulado");message=equation+". Agora selecione duas peças para tentar um primo."
+        refresh();return Int(code)
+    }
+    func utility(_ code:Int32) {
+        if ppf_chain_action(game,code) {if code == 0 && !history.isEmpty {history.removeFirst()};if code == 1 {remember("Peças reorganizadas")};selected=nil;hinted=nil;refresh();message=code == 0 ? "Última jogada desfeita." : code == 1 ? "Peças reorganizadas. Os valores e seus pontos foram mantidos." : "Novo quadro. Seu recorde foi preservado.";if code == 2 {history=[]}}
+    }
+    func hint() {
+        if s[44]>=0 {selected=Int(s[44]);hinted=Int(s[45]);message="Experimente \(number(s[16+Int(s[44])])) + \(operand(s[16+Int(s[45])])). Par com ímpar pode formar primo, mas não é garantido."}
+        else {message="Não há uma soma prima entre duas peças agora. Acumule iguais vizinhos ou misture para aproximá-los."}
+    }
+}
+
+struct PrimeChainView: View {
+    @StateObject private var model=PrimeChainSession()
+    @StateObject private var audio=PrimeMatchSoundPlayer()
+    @AppStorage("prime_chain_v1_sound") private var sound=true
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var path:[Int]=[]
+    @State private var lastPoint=CGPoint.zero
+    @State private var effects:Set<Int>=[]
+    @State private var effectSeed=0
+    @State private var primeEffect=false
+    @State private var showHelp=false
+    @State private var showRestart=false
+    private let columns=4,rows=5
+    var body: some View {
+        ScrollView {
+            VStack(alignment:.leading,spacing:12) {
+                Text("Arraste iguais vizinhos para acumular. Toque em duas peças para tentar formar um primo.").font(.subheadline).foregroundStyle(.secondary)
+                HStack {
+                    metric("Pontos",model.s[2]);metric("Recorde",model.record);metric("Primos",model.s[3])
+                }
+                Text("Faixa \(model.s[4]) • \(model.s[12]) primos até a próxima faixa").font(.caption).foregroundStyle(.secondary)
+                gameBoard
+                Text(model.message).font(.subheadline).fixedSize(horizontal:false,vertical:true).frame(minHeight:54,alignment:.topLeading)
+                HStack {Text("Próximas:").font(.caption).foregroundStyle(.secondary);ForEach(0..<3,id:\.self) {i in Text(model.number(model.s[40+i])).font(.headline.monospacedDigit()).frame(maxWidth:.infinity,minHeight:34).background(Color(.secondarySystemBackground),in:RoundedRectangle(cornerRadius:8))}}
+                HStack {
+                    Button {model.utility(0)} label:{Label("Desfazer",systemImage:"arrow.uturn.backward").frame(maxWidth:.infinity,minHeight:44)}.disabled(model.s[11] == 0)
+                    Button {path=[];model.hint()} label:{Label("Dica",systemImage:"lightbulb").frame(maxWidth:.infinity,minHeight:44)}
+                    Button {path=[];model.utility(1)} label:{Text("Misturar").frame(maxWidth:.infinity,minHeight:44)}
+                }.buttonStyle(.bordered).font(.caption)
+                HStack {
+                    Button("Como jogar"){showHelp=true}.frame(minHeight:44)
+                    Spacer()
+                    Button {sound.toggle();if !sound {audio.stop()}} label:{Image(systemName:sound ? "speaker.wave.2" : "speaker.slash").frame(width:44,height:44)}.accessibilityLabel(sound ? "Desligar som" : "Ligar som")
+                    Button("Novo quadro"){showRestart=true}.frame(minHeight:44)
+                }.font(.subheadline)
+                DisclosureGroup("Últimos cálculos") {
+                    if model.history.isEmpty {Text("Seus cálculos aparecerão aqui.").foregroundStyle(.secondary)}
+                    ForEach(Array(model.history.enumerated()),id:\.offset){_,line in Text(line).font(.footnote.monospacedDigit()).frame(maxWidth:.infinity,alignment:.leading)}
+                }
+            }.padding().frame(maxWidth:500)
+                .frame(maxWidth:.infinity)
+        }
+        .navigationTitle("Trilha dos Primos").navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented:$showHelp) {
+            NavigationStack {ScrollView {Text("ARRASTAR IGUAIS\nComece numa peça e passe por iguais vizinhas pela lateral, acima ou abaixo. Ao atravessar quatro peças de 4, a prévia mostra 4 → 8 → 12 → 16. As próximas peças ainda precisam valer 4. Não pode pular espaços, usar diagonais ou contar uma peça duas vezes. Voltar uma casa desfaz o último trecho. Ao soltar, fica a soma.\n\nTENTAR UM PRIMO\nToque em uma peça e em outra, mesmo distante. Se a soma for prima, as duas explodem e você ganha o valor do primo em pontos. Caso contrário, as duas desaparecem sem pontuar. Exemplo: 24 + 7 = 31 e 6 + (−1) = 5.\n\nPRATICAR SEM PRESSA\nNovas peças caem para manter o quadro ativo. Não há cronômetro nem encerramento ao atingir pontos. Cada cinco primos abrem uma faixa de valores maiores. Desfazer recupera a última jogada; Misturar conserva os valores.").padding()}.navigationTitle("Como jogar").toolbar{Button("Entendi"){showHelp=false}}}
+        }
+        .confirmationDialog("Começar um novo quadro? A pontuação desta sessão será zerada; seu recorde será preservado.",isPresented:$showRestart,titleVisibility:.visible){Button("Novo quadro",role:.destructive){path=[];model.utility(2)};Button("Continuar",role:.cancel){}}
+        .task(id:effectSeed){guard effectSeed>0 else{return};do{try await Task.sleep(nanoseconds:500_000_000)}catch{return};effects=[]}
+        .onDisappear{audio.stop();path=[]}
+        .onChange(of:scenePhase){phase in if phase != .active {audio.stop();path=[]}}
+    }
+    private func metric(_ title:String,_ value:Int64)->some View {VStack(alignment:.leading){Text(title).font(.caption).foregroundStyle(.secondary);Text(value.formatted()).font(.title3.bold().monospacedDigit()).lineLimit(1).minimumScaleFactor(0.5)}.frame(maxWidth:.infinity,alignment:.leading)}
+    private func tileColor(_ index:Int)->Color {
+        if !model.occupied(index) {return Color(red:0.10,green:0.23,blue:0.29)}
+        let value=model.s[16+index]
+        if value<0{return Color(red:0.47,green:0.36,blue:0.65)}
+        return [Color(red:0.19,green:0.44,blue:0.53),Color(red:0.18,green:0.52,blue:0.48),Color(red:0.29,green:0.44,blue:0.60),Color(red:0.55,green:0.44,blue:0.27)][Int(abs(value)%4)]
+    }
+    private var gameBoard:some View {
+        GeometryReader {geometry in
+            let unit=geometry.size.width/4
+            ZStack {
+                RoundedRectangle(cornerRadius:14).fill(Color(red:0.06,green:0.17,blue:0.23))
+                VStack(spacing:0){ForEach(0..<5,id:\.self){row in HStack(spacing:0){ForEach(0..<4,id:\.self){col in
+                    let index=row*4+col
+                    ZStack {
+                        RoundedRectangle(cornerRadius:11).fill(tileColor(index))
+                        if model.occupied(index){Text(model.number(model.s[16+index])).font(.system(size:28,weight:.bold,design:.rounded).monospacedDigit()).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.23).padding(4)}
+                        if model.selected == index || model.hinted == index || path.contains(index){RoundedRectangle(cornerRadius:11).stroke(Color(red:1,green:0.83,blue:0.49),lineWidth:3)}
+                    }.padding(4).frame(width:unit,height:unit)
+                    .accessibilityElement(children:.ignore).accessibilityLabel(model.occupied(index) ? "\(model.number(model.s[16+index])), linha \(row+1), coluna \(col+1)" : "Espaço vazio")
+                    .accessibilityAddTraits(.isButton).accessibilityAction {attempt(index)}
+                }}}}
+                Canvas{context,_ in
+                    if path.count>1 {var trail=Path();trail.move(to:center(path[0],unit));for i in path.dropFirst(){trail.addLine(to:center(i,unit))};context.stroke(trail,with:.color(.yellow.opacity(0.5)),style:StrokeStyle(lineWidth:5,lineCap:.round))}
+                }.allowsHitTesting(false)
+                if !effects.isEmpty {
+                    if primeEffect {PrimeMatchLightning(cells:effects,rows:5,cols:4,seed:effectSeed,reduceMotion:reduceMotion).id(effectSeed).allowsHitTesting(false)}
+                    else {ForEach(Array(effects),id:\.self){i in Circle().stroke(.orange.opacity(0.8),lineWidth:3).frame(width:unit*0.8,height:unit*0.8).position(center(i,unit)).transition(.scale.combined(with:.opacity))}.allowsHitTesting(false)}
+                }
+            }.contentShape(Rectangle())
+            .highPriorityGesture(DragGesture(minimumDistance:0).onChanged{value in
+                if path.isEmpty {
+                    let i=index(value.startLocation,unit)
+                    guard model.occupied(i) else{return};path=[i];lastPoint=value.startLocation;model.hinted=nil
+                    if let first=model.selected, first != i {model.message="\(model.number(model.s[16+first])) + \(model.operand(model.s[16+i])) = \(model.number(model.s[16+first]+model.s[16+i])) • solte para tentar"}
+                }
+                let distance=hypot(value.location.x-lastPoint.x,value.location.y-lastPoint.y),steps=max(1,Int(distance/(unit/8)))
+                for step in 1...steps {let t=CGFloat(step)/CGFloat(steps);extend(index(CGPoint(x:lastPoint.x+(value.location.x-lastPoint.x)*t,y:lastPoint.y+(value.location.y-lastPoint.y)*t),unit))}
+                lastPoint=value.location
+                if path.count>1 {let base=model.s[16+path[0]];model.message=(max(1,path.count-5)...path.count).map {model.number(base*Int64($0))}.joined(separator:" → ")+" • solte para acumular iguais de \(model.number(base))"}
+            }.onEnded{value in
+                let original=path
+                if original.count>=2 {let result=model.accumulate(original);if result>0{showEffect(original,false);audio.play("ppf_pm_combo",enabled:sound)}}
+                else if let first=original.first,first == index(value.location,unit){attempt(first)}
+                path=[]
+            })
+        }.aspectRatio(4.0/5.0,contentMode:.fit)
+    }
+    private func center(_ i:Int,_ unit:CGFloat)->CGPoint {CGPoint(x:(CGFloat(i%4)+0.5)*unit,y:(CGFloat(i/4)+0.5)*unit)}
+    private func index(_ point:CGPoint,_ unit:CGFloat)->Int {guard point.x>=0,point.y>=0,point.x<unit*4,point.y<unit*5 else{return -1};return Int(point.y/unit)*4+Int(point.x/unit)}
+    private func extend(_ i:Int){
+        guard model.occupied(i),let first=path.first,let last=path.last else{return}
+        if path.count>1 && path[path.count-2] == i {path.removeLast();return}
+        guard !path.contains(i),model.s[16+i] == model.s[16+first],abs(i/4-last/4)+abs(i%4-last%4) == 1 else{return}
+        path.append(i);model.selected=nil;audio.play("ppf_pm_tap",enabled:sound)
+    }
+    private func attempt(_ index:Int){let first=model.selected;let result=model.tap(index);if result>0,let first {showEffect([first,index],result == 2);audio.play(result == 2 ? "ppf_pm_prime" : "ppf_pm_composite",enabled:sound)}}
+    private func showEffect(_ indices:[Int],_ prime:Bool){effects=Set(indices);primeEffect=prime;effectSeed+=1}
+}

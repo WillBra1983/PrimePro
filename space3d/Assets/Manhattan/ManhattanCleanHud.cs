@@ -4,7 +4,7 @@ namespace PrimePro.Manhattan
 {
     public sealed partial class ManhattanDrive
     {
-        bool showDrivingControls,auxiliaryControls;
+        bool showDrivingControls=true,auxiliaryControls=true;
         int settingsPage;
         bool showVehicleCredits;
         GUIStyle compactText,centerText;
@@ -19,12 +19,48 @@ namespace PrimePro.Manhattan
             HudStyles();Rect safe=PrimePro.Space3D.GameScreen.SafeArea;float top=Screen.height-safe.yMax+12;
             if(ClickButton(new Rect(safe.xMin+12,top,58,32),"MENU")){paused=true;ClearHeldControls();}
             if(!engineRunning||Selector==DriveSelector.Park||Selector==DriveSelector.Neutral||parkingBrake)
-                GUI.Label(new Rect(safe.xMin+12,top+38,230,24),!engineRunning?"Motor desligado":parkingBrake?"Freio de mão acionado":"Câmbio em "+GearLabel(),compactText);
+                GUI.Label(new Rect(safe.xMin+80,top,230,24),!engineRunning?"Motor desligado":parkingBrake?"Freio de mão acionado":"Câmbio em "+GearLabel(),compactText);
+            DrawLiveVehicleActions(safe,top+42);
             if(!showDrivingControls)return;
             if(!tilt){HeldControl(Left,"◀",leftButton);HeldControl(Right,"▶",rightButton);}
             HeldControl(Gas,"ACELERAR",gasButton);HeldControl(Brake,"FREIO",brakeButton);HeldControl(HandbrakeRect,"MÃO",handButton);
             if(ClickButton(new Rect(HandbrakeRect.x,Bottom-48,64,38),Selector==DriveSelector.Reverse?"R → D":"D → R"))SelectGear(Selector==DriveSelector.Reverse?DriveSelector.Drive:DriveSelector.Reverse);
             if(auxiliaryControls){HeldControl(HornRect,"BUZINA",hornButton);HeldControl(RearRect,"ATRÁS",rearButton);}
+        }
+        // These are live commands: no pause, modal panel or settings page.
+        void DrawLiveVehicleActions(Rect safe,float y)
+        {
+            string[] labels={"D / R: "+GearLabel(),"N","P",engineRunning?"Motor ON":"Motor OFF",
+                groundAim?"Mira ON":"Mira OFF",autoGroundFire?"Auto ON":"Auto OFF",GroundWeaponName,
+                headlights?"Faróis ON":"Faróis OFF",wipersOn?"Limpador ON":"Limpador OFF",
+                tilt?"Inclinação":"Setas",indicator==-1?"← ON":"Seta ←",indicator==1?"→ ON":"Seta →",
+                hazards?"Alerta ON":"Alerta OFF","Repor",showCityMap?"Mapa ON":"Mapa OFF"};
+            float width=Mathf.Min(90,(safe.width-48)/4);
+            // Two narrow columns on either side leave the road and aiming area unobstructed.
+            for(int i=0;i<labels.Length;i++)
+            {
+                int slot=i<8?i:i-8;
+                float x=i<8?safe.xMin+12+(slot%2)*width:safe.xMax-12-2*width+(slot%2)*width;
+                if(!ClickButton(new Rect(x,y+(slot/2)*32,width-4,28),labels[i]))continue;
+                switch(i)
+                {
+                    case 0:SelectGear(Selector==DriveSelector.Reverse?DriveSelector.Drive:DriveSelector.Reverse);break;
+                    case 1:SelectGear(DriveSelector.Neutral);break;
+                    case 2:SelectGear(DriveSelector.Park);break;
+                    case 3:engineRunning=!engineRunning;break;
+                    case 4:groundAim=!groundAim;break;
+                    case 5:autoGroundFire=!autoGroundFire;break;
+                    case 6:SelectGroundWeapon((groundWeapon+1)%3);break;
+                    case 7:headlights=!headlights;break;
+                    case 8:wipersOn=!wipersOn;break;
+                    case 9:tilt=!tilt;tiltZero=SteeringGravity;ClearHeldControls();break;
+                    case 10:indicator=indicator==-1?0:-1;hazards=false;break;
+                    case 11:indicator=indicator==1?0:1;hazards=false;break;
+                    case 12:hazards=!hazards;break;
+                    case 13:ResetCar();break;
+                    case 14:showCityMap=!showCityMap;break;
+                }
+            }
         }
         bool DrawGroundPause()
         {
@@ -152,7 +188,7 @@ namespace PrimePro.Manhattan
         void DrawRouteHud()
         {
             if(trial==null)return;HudStyles();Rect safe=PrimePro.Space3D.GameScreen.SafeArea;
-            if(showCityMap&&safe.width>=680&&safe.height>=480)DrawMiniMap(new Rect(safe.xMax-174,Screen.height-safe.yMax+(GroundBusy?118:12),162,126));
+            if(showCityMap&&safe.width>=680&&safe.height>=480)DrawMiniMap(new Rect(safe.center.x-81,Screen.height-safe.yMin-144,162,126));
             if(GroundActivities&&trial.Active)GUI.Label(new Rect(safe.center.x-160,Screen.height-safe.yMax+12,320,38),(trial.Next+1)+" / "+trial.Count+"  •  "+FormatTrial(trial.Total)+"\n"+NextRouteHint(),centerText);
         }
     }

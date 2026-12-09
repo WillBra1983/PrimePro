@@ -10,6 +10,7 @@ Shader "PrimeProFast/Orbital Surface"
         _Grain ("Rock grain", Range(0,1)) = 0
         _Paneling ("Stamped panels", Range(0,1)) = 0
         _Planet ("Planet shading", Range(0,1)) = 0
+        _Stylized ("Simplified planet palette", Range(0,1)) = 0
         _CloudTex ("Cloud mask", 2D) = "black" {}
         _CloudAmount ("Cloud density", Range(0,1)) = 0
         _CloudOffset ("Cloud drift", Float) = 0
@@ -28,7 +29,7 @@ Shader "PrimeProFast/Orbital Surface"
             #include "UnityCG.cginc"
             sampler2D _MainTex, _CloudTex, _NightTex;
             fixed4 _Color;
-            half _Glow, _Rim, _Metal, _Grain, _Planet, _CloudAmount, _Paneling;
+            half _Glow, _Rim, _Metal, _Grain, _Planet, _CloudAmount, _Paneling, _Stylized;
             float _CloudOffset;
             half _NightStrength;
             float4 _SunDir;
@@ -62,6 +63,7 @@ Shader "PrimeProFast/Orbital Surface"
                     float bands = sin(dot(p, float3(16.2, 4.7, 8.3)));
                     surface *= 1 - _Grain * (0.27 + 0.20 * pores + 0.24 * bands);
                 }
+                surface=lerp(surface,floor(surface*7+.5h)/7,_Stylized);
                 half clouds = 0;
                 if (_CloudAmount > 0.001)
                 {

@@ -51,7 +51,7 @@ namespace PrimePro.Space3D
 
         void DrawHud(float x, float y, float right, float bottom, float unit)
         {
-            string title = SpaceCampaign.Label(stage) + "  /  " + mission.Name;
+            string title = SpaceCampaign.Label(stage) + "  /  " + mission.LandscapeName;
             Fill(new Rect(x, y + 2, 2, 38), Signal);
             GUI.Label(new Rect(x + 9, y, 230, 20), title, caption);
             GUI.Label(new Rect(x + 9, y + 22, 215, 17), $"{score:N0} pts  /  VIDAS +{reserves}", micro);
@@ -67,7 +67,7 @@ namespace PrimePro.Space3D
                     CampaignEntry.RequestMenu();
                 return;
             }
-            if (orbitActive)
+            if (orbitActive&&journeyPoints==null)
             {
                 string state = orbitCaptured ? $"ÓRBITA  {orbitTurn / 360f:P0}   /   VOLTAS {orbitLaps}" : "APROXIMAÇÃO ORBITAL";
                 GUI.Label(new Rect(x + 9, y + 50, 185, 18), state, micro);
@@ -88,9 +88,23 @@ namespace PrimePro.Space3D
             if (feedbackUntil > elapsed) GUI.Label(new Rect(right - 327, y + 95, 310, 22), feedback, rightText);
             if (dangerAt > elapsed) GUI.Label(new Rect(right - 208, y + 143, 191, 20), "DISPARO A CAMINHO", warningText);
 
+            if(journeyPoints!=null)
+            {
+                string route=journeyLeg>=journeyPoints.Length?"DESTINO ALCANÇADO":$"PERCURSO {journeyLeg+1}/{journeyPoints.Length} • {Vector3.Distance(pilot.position,JourneyWorld(journeyLeg)):0} m";
+                GUI.Label(new Rect(x+9,y+46,240,18),route,micro);
+                if(journeyLeg<journeyPoints.Length)
+                    DrawHeading(new Rect(x+9,y+66,240,22),pilot.InverseTransformPoint(JourneyWorld(journeyLeg)),routePilot?"NAVEGAÇÃO AUTO":"ROTA",NavigationGold);
+            }
+            string task=CurrentFlightObjective();
+            if(mission.RequiresSurvey)task+=$" • {scans}/3";
+            if(mission.EscortFlight&&journeyTransport)task+=$" • {Vector3.Distance(pilot.position,journeyTransport.position):0} m";
+            GUI.Label(new Rect(x+9,y+92,270,18),task,micro);
+            DrawDestinations(x+9,y+116,unit);
+            DrawPrimeFlightHud(x+9,y+156,unit);
             DrawAim(unit);
             DrawSurvey(right, y, unit);
-            if (!minimalHud) DrawRadar(new Rect(x, bottom - 102, 84, 84));
+            if(Application.isMobilePlatform)DrawFlightPad(unit);
+            if (!minimalHud&&!Application.isMobilePlatform) DrawRadar(new Rect(x, bottom - 102, 84, 84));
             GUI.Label(new Rect(x, bottom - (minimalHud ? 41 : 126), 86, 18), $"MOTOR  {throttle:P0}", micro);
         }
 
@@ -238,6 +252,7 @@ namespace PrimePro.Space3D
         {
             Fill(new Rect(x, y, 366, 252), Panel);
             Fill(new Rect(x, y, 366, 2), won ? NavigationGold : Signal);
+            if(primeReportOpen&&primeReport!=null){DrawPrimeReport(x,y);return;}
             if (storyOpen) { DrawStory(x, y); return; }
             if (photoSkyActive && !missionPicker)
                 GUI.Label(new Rect(x + 18, y + 229, 330, 18), earthClouds != null ?
@@ -254,28 +269,29 @@ namespace PrimePro.Space3D
                     GUI.enabled = i <= progress.unlocked;
                     bool choose = GUI.Button(new Rect(2, i * 37, 294, 33),
                         SpaceCampaign.Label(i) + (i <= progress.unlocked
-                            ? $"  /  {progress.best[i]:N0} pts  /  {progress.surveys[i]}/3 balizas" : "  /  Bloqueada"), button);
+                            ? $"  /  {progress.best[i]:N0} pts  /  {progress.primeStars[i]} ★" : "  /  Bloqueada"), button);
                     GUI.enabled = old;
                     if (choose) { GUI.EndScrollView(); OpenMission(i); return; }
                 }
                 GUI.EndScrollView();
                 return;
             }
-            GUI.Label(new Rect(x + 18, y + 12, 329, 34), won ? "Setor liberado" : hull <= 0 ? "Nave abatida" : mission.Name, heading);
-            GUI.Label(new Rect(x + 18, y + 51, 320, 24), won || hull <= 0 ? $"{score:N0} pontos  /  {rescues} primos" :
+            GUI.Label(new Rect(x + 18, y + 12, 329, 34), won ? "Setor liberado" : hull <= 0 ? "Nave abatida" : mission.LandscapeName, heading);
+            GUI.Label(new Rect(x + 18, y + 51, 320, 24), won || hull <= 0 ? $"{score:N0} pontos  /  {primeReport.Correct} primos identificados" :
                 SpaceCampaign.Label(stage) + "  /  Comandante " + SpaceCampaign.Prime(stage), caption);
             if (won || hull <= 0)
             {
-                GUI.Label(new Rect(x + 18, y + 84, 160, 22), "BALIZAS  " + scans + "/3", caption);
+                GUI.Label(new Rect(x + 18, y + 84, 160, 22), "PRIMOS  " + primeReport.Correct + "/"+PrimeRequired, caption);
                 GUI.Label(new Rect(x + 190, y + 84, 157, 22), $"TEMPO  {elapsed / 60f:0.0} min", caption);
                 GUI.Label(new Rect(x + 18, y + 112, 324, 22),
-                    $"ARMA {weapons}   /   CASCO +{hullParts}   /   VIDAS +{reserves}", caption);
+                    $"{primeReport.Stars} ★   /   {primeReport.Accuracy}% precisão   /   {primeReport.Wrong} compostos", caption);
                 if (won && stage < SpaceCampaign.Last && GUI.Button(new Rect(x + 18, y + 154, 166, 44), "Próxima missão", activeButton))
                     OpenMission(stage + 1);
                 else if (GUI.Button(new Rect(x + 192, y + 154, 154, 44), "Repetir", button)) OpenMission(stage);
+                if(primeReport!=null&&GUI.Button(new Rect(x+18,y+207,328,32),"Primos • relatório de identificação",button))primeReportOpen=true;
                 return;
             }
-            GUI.Label(new Rect(x + 18, y + 78, 324, 42), mission.Briefing, briefingText);
+            GUI.Label(new Rect(x + 18, y + 78, 324, 52), "Recupere "+PrimeRequired+" primos nos sinais numerados, enfrente os esquadrões e chegue à saída. Voo: WASD/inclinação. Identificar: Espaço/TIRO.", briefingText);
             if (GUI.Button(new Rect(x + 18, y + 136, 166, 42), elapsed > 0f ? "Continuar" : "Pilotar", activeButton)) TogglePause();
             if (GUI.Button(new Rect(x + 192, y + 136, 154, 42), "Calibrar", button)) calibrated = false;
             if (GUI.Button(new Rect(x + 192, y + 185, 154, 35), "Ajustes", button)) settingsOpen = true;

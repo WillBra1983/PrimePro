@@ -5,7 +5,7 @@ namespace PrimePro.Space3D
 {
     public sealed partial class SectorFlight
     {
-        enum ConsoleAction { Aim, Auto, Fire, Pulse, Less, More, Brake, Boost, Orbit, Pursue, Pause }
+        enum ConsoleAction { Aim, Auto, Fire, Pulse, Less, More, Brake, Boost, Orbit, Pursue, Pause, Route, Calibrate, Inertia, Destination, Approach }
         const float ConsoleDepth = 1.07f;
         sealed class ConsoleKey
         {
@@ -61,7 +61,7 @@ namespace PrimePro.Space3D
             navigationRail = ConsolePanel("Comandos de navegação", trim, ceramicSkin);
             flightGlass = ConsolePanel("Instrumento de voo", trim, darkGlass);
             systemGlass = ConsolePanel("Instrumento de sistemas", trim, darkGlass);
-            flightLegend = MakeConsoleText("VELOCIDADE  /  DISTÂNCIA", consoleFrame, new Color(.55f, .79f, .79f));
+            flightLegend = MakeConsoleText("VELOCIDADE  /  DESTINO", consoleFrame, new Color(.55f, .79f, .79f));
             flightValues = MakeConsoleText("000 m/s  /  000.00 km", consoleFrame, new Color(.67f, 1f, .94f));
             systemLegend = MakeConsoleText("CASCO  /  ESCUDO  /  ENERGIA  /  TEMP.", consoleFrame, new Color(.55f, .79f, .79f));
             systemValues = MakeConsoleText("100%   /   100%   /   100%   /   100%", consoleFrame, new Color(.67f, 1f, .94f));
@@ -77,6 +77,11 @@ namespace PrimePro.Space3D
             AddKey(ConsoleAction.Orbit, "ÓRBITA", .264f, .076f, .106f);
             AddKey(ConsoleAction.Pursue, "SEGUIR", .386f, .076f, .112f);
             AddKey(ConsoleAction.Pause, "PAUSA", .386f, .169f, .112f);
+            AddKey(ConsoleAction.Route,"ROTA",.264f,.262f,.106f);
+            AddKey(ConsoleAction.Calibrate,"CENTRAR",.386f,.262f,.112f);
+            AddKey(ConsoleAction.Inertia,"INÉRCIA",.531f,.262f,.101f);
+            AddKey(ConsoleAction.Destination,"DESTINO",.68f,.262f,.116f);
+            AddKey(ConsoleAction.Approach,"APROXIMAR",.839f,.262f,.162f);
             consoleAspect = 0;
         }
 
@@ -173,20 +178,20 @@ namespace PrimePro.Space3D
             if (safe.width < 1 || safe.height < 1 || (safe == consoleSafe && Mathf.Approximately(consoleAspect, cockpit.aspect))) return;
             consoleSafe = safe;
             consoleAspect = cockpit.aspect;
-            SetRail(consoleDeck, new Vector2(.577f, .174f), new Vector2(.752f, .307f), .059f);
+            SetRail(consoleDeck, new Vector2(.577f, .216f), new Vector2(.752f, .391f), .059f);
             for (int i = 0; i < consoleBolts.Length; i++)
             {
-                var mount = new Vector2(i % 2 == 0 ? .218f : .936f, i < 2 ? .030f : .317f);
+                var mount = new Vector2(i % 2 == 0 ? .218f : .936f, i < 2 ? .030f : .399f);
                 consoleBolts[i].localPosition = ConsolePoint(safe, mount) + Vector3.forward * .031f;
             }
             SetRail(commandRail, new Vector2(.703f, .119f), new Vector2(.477f, .188f));
             SetRail(navigationRail, new Vector2(.326f, .119f), new Vector2(.252f, .188f));
-            SetRail(flightGlass, new Vector2(.333f, .273f), new Vector2(.224f, .085f));
-            SetRail(systemGlass, new Vector2(.707f, .273f), new Vector2(.455f, .085f));
-            PlaceReadout(flightLegend, .333f, .295f, .197f, .019f);
-            PlaceReadout(flightValues, .333f, .256f, .198f, .032f);
-            PlaceReadout(systemLegend, .707f, .295f, .409f, .020f);
-            PlaceReadout(systemValues, .707f, .256f, .401f, .031f);
+            SetRail(flightGlass, new Vector2(.333f, .357f), new Vector2(.224f, .085f));
+            SetRail(systemGlass, new Vector2(.707f, .357f), new Vector2(.455f, .085f));
+            PlaceReadout(flightLegend, .333f, .379f, .197f, .019f);
+            PlaceReadout(flightValues, .333f, .340f, .198f, .032f);
+            PlaceReadout(systemLegend, .707f, .379f, .409f, .020f);
+            PlaceReadout(systemValues, .707f, .340f, .401f, .031f);
             foreach (var key in consoleKeys)
             {
                 key.Body.localPosition = ConsolePoint(safe, key.Center);
@@ -296,6 +301,11 @@ namespace PrimePro.Space3D
             key.PressedAt = Time.unscaledTime;
             switch (key.Action)
             {
+                case ConsoleAction.Destination:NextDestination();break;
+                case ConsoleAction.Approach:ToggleApproach();break;
+                case ConsoleAction.Route:ToggleRoutePilot();break;
+                case ConsoleAction.Calibrate:calibrated=false;Notify("Inclinação recentrada");break;
+                case ConsoleAction.Inertia:inertia=!inertia;progress.inertialFlight=inertia;SaveProgress();break;
                 case ConsoleAction.Aim: autoAim = !autoAim; break;
                 case ConsoleAction.Auto: cannon.ToggleAuto(); break;
                 case ConsoleAction.Fire: manualShot = true; break;
@@ -317,15 +327,14 @@ namespace PrimePro.Space3D
             if (Time.unscaledTime >= displayRefresh)
             {
                 displayRefresh = Time.unscaledTime + .12f;
-                flightValues.text = flightDistance >= 1000.0
-                    ? $"{velocity.magnitude:0} m/s  /  {flightDistance / 1000:0.00} km"
-                    : $"{velocity.magnitude:0} m/s  /  {flightDistance:0} m";
+                flightValues.text=Destination==null?$"{velocity.magnitude:0} m/s":$"{velocity.magnitude:0} m/s / {SurfaceDistance(Destination):0} m";
+                flightLegend.text=Destination==null?"VELOCIDADE":"VELOCIDADE / "+Destination.Name.ToUpperInvariant();
                 systemValues.text = $"{hull * 100f / MaxHull:0}%   /   {shield:0}%   /   {energy:0}%   /   {cannon.Heat:0}%";
                 systemValues.color = hull < 40 || cannon.Cooling ? new Color(1f, .70f, .38f) : new Color(.67f, 1f, .94f);
             }
             foreach (var key in consoleKeys)
             {
-                bool active = key.Held ||
+                bool active = key.Held || (key.Action==ConsoleAction.Approach&&approachBody)||(key.Action==ConsoleAction.Route&&routePilot)||(key.Action==ConsoleAction.Inertia&&inertia)||
                     (key.Action == ConsoleAction.Orbit && orbitActive) ||
                     (key.Action == ConsoleAction.Pursue && pursuitTarget != null) ||
                     (key.Action == ConsoleAction.Aim && autoAim) ||

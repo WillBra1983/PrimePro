@@ -51,6 +51,8 @@ namespace PrimePro.Space3D
         public int[] parts = new int[SpaceCampaign.Count];
         public int[] reserves = new int[SpaceCampaign.Count];
         public int[] surveys = new int[SpaceCampaign.Count];
+        public int[] primeStars = new int[SpaceCampaign.Count];
+        public PrimeFlightReport lastPrimeReport;
         public int sensitivity = 70;
         public int sound = 75;
         public bool reduceMotion, optionsSaved, invertControl, inertialFlight, simpleHud;
@@ -65,6 +67,7 @@ namespace PrimePro.Space3D
             Array.Resize(ref parts, SpaceCampaign.Count);
             Array.Resize(ref reserves, SpaceCampaign.Count);
             Array.Resize(ref surveys, SpaceCampaign.Count);
+            Array.Resize(ref primeStars, SpaceCampaign.Count);
             sensitivity = sensitivity <= 0 ? 70 : Math.Max(35, Math.Min(100, sensitivity));
             sound = optionsSaved ? Math.Max(0, Math.Min(100, sound)) : 75;
             for (int i = 0; i < SpaceCampaign.Count; i++)
@@ -73,6 +76,7 @@ namespace PrimePro.Space3D
                 loadout[i] = Math.Max(0, Math.Min(10, loadout[i]));
                 parts[i] = Math.Max(0, Math.Min(8, parts[i]));
                 reserves[i] = Math.Max(0, Math.Min(5, reserves[i]));
+                primeStars[i]=Math.Max(0,Math.Min(3,primeStars[i]));
                 surveys[i] = Math.Max(0, Math.Min(SectorMission.ScansPerSector, surveys[i]));
             }
         }

@@ -5,10 +5,10 @@ namespace PrimePro.Space3D
 {
     public sealed partial class SectorFlight : MonoBehaviour
     {
-        const float ManualCruise = 104f;
+        const float ManualCruise = 160f;
         const string SaveKey = "ppf.space3d.campaign.v1";
         const int ObstacleMask = 1 << 8, EnemyMask = 1 << 9, PilotMask = 1 << 10;
-        const float BoltSpeed = 240f, EnemyBoltSpeed = 155f, OriginLimit = 2500f;
+        const float BoltSpeed = 420f, EnemyBoltSpeed = 225f, OriginLimit = 2500f;
         Transform sector, pilot, muzzle, starField;
         Camera cockpit;
         Vector3 velocity;
@@ -117,7 +117,7 @@ namespace PrimePro.Space3D
             velocity = Vector3.zero;
             originX = originY = originZ = 0;
             calibrated = autoAim = won = paused = missionPicker = manualShot = manualHeld = boostHeld = brakes = false;
-            shield = score = rescues = 0;
+            shield=60;score=rescues=0;lastDamageTime=-10;
             weapons = progress.loadout[stage];
             hullParts = progress.parts[stage];
             reserves = progress.reserves[stage];
@@ -126,7 +126,8 @@ namespace PrimePro.Space3D
             impactGrace = elapsed = bank = roll = 0;
             resultAt = 0;
             steer = Vector2.zero;
-            throttle = 0.55f;
+            throttle = 0.65f;
+            autoAim=true;
             started = true;
         }
 
@@ -194,6 +195,9 @@ namespace PrimePro.Space3D
                 command = Vector2.ClampMagnitude((touch.position - center) / (Screen.height * 0.18f), 1f);
                 break;
             }
+#if UNITY_EDITOR
+            if(VerificationControl)command=VerificationCommand;
+#endif
             if (inverted) command.y = -command.y;
             steer = Vector2.Lerp(steer, command, 1f - Mathf.Exp(-10f * Time.deltaTime));
             roll = Key(KeyCode.Q, KeyCode.Q) - Key(KeyCode.E, KeyCode.E);
@@ -205,8 +209,16 @@ namespace PrimePro.Space3D
             if (Input.GetKeyDown(KeyCode.G)) pulseShot = true;
             if (Input.GetKeyDown(KeyCode.O)) ToggleOrbit();
             if (Input.GetKeyDown(KeyCode.T)) TogglePursuit();
+#if UNITY_EDITOR
+            if(VerificationControl){throttle=Mathf.Clamp01(VerificationPower);manualHeld=VerificationFire;}
+#endif
         }
 
+#if UNITY_EDITOR
+        [NonSerialized] public bool VerificationControl,VerificationFire;
+        [NonSerialized] public Vector2 VerificationCommand;
+        [NonSerialized] public float VerificationPower;
+#endif
         bool InFlight => started && !paused && !missionPicker && !won && hull > 0;
         static float Key(KeyCode a, KeyCode b) => Input.GetKey(a) || Input.GetKey(b) ? 1f : 0f;
 
@@ -230,6 +242,7 @@ namespace PrimePro.Space3D
             bool braking = brakes || Input.GetKey(KeyCode.X);
             if (steer.sqrMagnitude > 0.13f || Mathf.Abs(roll) > 0.1f || braking)
             {
+                routePilot=false;approachBody=false;
                 if (orbitActive) ReleaseOrbit();
                 if (pursuitTarget != null) ReleasePursuit();
             }
@@ -238,7 +251,11 @@ namespace PrimePro.Space3D
             bank = Mathf.Lerp(bank, -steer.x * (progress.reduceMotion ? 3f : 12f), Mathf.Clamp01(dt * 6f));
             bool boost = !orbitActive && pursuitTarget == null && !braking && (boostHeld || Input.GetKey(KeyCode.B)) && energy > 3f;
             energy = Mathf.Clamp(energy + (boost ? -34f : 18f) * dt, 0f, 100f);
-            if (orbitActive)
+            if (approachBody)
+                velocity=Vector3.MoveTowards(velocity,GuideCelestial(dt),80f*dt);
+            else if (routePilot)
+                velocity = Vector3.MoveTowards(velocity, GuideJourney(dt), 42f * dt);
+            else if (orbitActive)
                 velocity = Vector3.MoveTowards(velocity, GuideOrbit(dt), 42f * dt);
             else if (pursuitTarget != null)
                 velocity = Vector3.MoveTowards(velocity, GuidePursuit(dt), 57f * dt);
@@ -246,14 +263,17 @@ namespace PrimePro.Space3D
                 velocity = Vector3.MoveTowards(velocity, Vector3.zero, 105f * dt);
             else if (inertia)
                 velocity = Vector3.ClampMagnitude(velocity + pilot.forward * (throttle * (boost ? 56 : 26) * dt),
-                    boost ? 153 : ManualCruise);
-            else velocity = Vector3.MoveTowards(velocity, pilot.forward * (throttle * (boost ? 153f : ManualCruise)), dt * 36f);
+                    boost ? 250 : ManualCruise);
+            else velocity = Vector3.MoveTowards(velocity, pilot.forward * (throttle * (boost ? 250f : ManualCruise)), dt * 36f);
 
             Vector3 beforeMove = pilot.position;
             if (MoveBody(pilot, velocity * dt, 1.4f, ObstacleMask | EnemyMask, out var hit))
             {
-                velocity = Vector3.Reflect(velocity, hit.normal) * 0.25f;
-                DamagePilot(10);
+                float speed=velocity.magnitude;
+                velocity = Vector3.Reflect(velocity, hit.normal) * .22f;
+                bool planetImpact=IsCelestial(hit.collider);
+                if(planetImpact){celestialImpacts++;Notify("Impacto na superfície • freie e afaste a nave");}
+                DamagePilot(planetImpact?Mathf.Clamp(Mathf.RoundToInt(speed*.4f),15,65):12);
             }
             AdvanceMotionField(pilot.position - beforeMove);
             RebaseWorld();
@@ -261,6 +281,8 @@ namespace PrimePro.Space3D
             MoveDrifters(dt);
             if (drifters.Count != 0) Physics.SyncTransforms();
             TickCombat(dt);
+            StepJourney();
+            StepAdventure(dt);
             if (starField != null) starField.position = pilot.position;
         }
 
@@ -293,6 +315,7 @@ namespace PrimePro.Space3D
         void DamagePilot(int damage)
         {
             if (impactGrace > 0f || !InFlight) return;
+            lastDamageTime=elapsed;
             int absorbed = Mathf.Min(shield, damage);
             shield -= absorbed;
             hull = Mathf.Max(0, hull - damage + absorbed);
@@ -306,14 +329,15 @@ namespace PrimePro.Space3D
                 impactGrace = 1.5f;
                 Notify("Vida reserva utilizada");
             }
-            if (hull == 0) resultAt = Time.unscaledTime;
+            if (hull == 0){resultAt = Time.unscaledTime;FinalizePrimeRun(false);SaveProgress();}
             PlayCue(absorbed == damage ? shieldCue : hitCue);
         }
 
         void WinMission()
         {
-            if (!InFlight || !progress.Complete(stage, score, weapons, hullParts, reserves)) return;
+            if (!InFlight || !commanderDefeated || journeyLeg<journeyPoints.Length || !JourneyObjectiveReady || !progress.Complete(stage, score, weapons, hullParts, reserves)) return;
             won = true;
+            FinalizePrimeRun(true);
             resultAt = Time.unscaledTime + (progress.reduceMotion ? 0.1f : 0.85f);
             SaveProgress();
             PlayCue(victoryCue);

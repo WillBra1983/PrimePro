@@ -4,7 +4,7 @@ namespace PrimePro.Space3D
 {
     public sealed partial class SectorFlight
     {
-        const int DustCount = 148;
+        const int DustCount = 28;
         const float DustRadius = 48f;
         readonly Vector3[] motes = new Vector3[DustCount];
         readonly Vector3[] moteQuads = new Vector3[DustCount * 4];
@@ -63,7 +63,7 @@ namespace PrimePro.Space3D
         {
             if (motionField == null || cockpit == null) return;
             float speed = velocity.magnitude;
-            bool visible = InFlight && !progress.reduceMotion && speed > 2f;
+            bool visible = InFlight && !progress.reduceMotion && speed > ManualCruise*.95f;
             motionField.gameObject.SetActive(visible);
             if (!visible) return;
             motionField.position = cockpit.transform.position;
@@ -80,7 +80,7 @@ namespace PrimePro.Space3D
                 Vector3 width = Vector3.Cross(trail, p).normalized;
                 if (width == Vector3.zero) width = right;
                 width *= Mathf.Max(.01f, depth * .0009f);
-                var tint = new Color32(148, 186, 204, (byte)(fade * Mathf.Lerp(34f, 110f, Mathf.Clamp01(speed / 118f))));
+                var tint = new Color32(148, 186, 204, (byte)(fade * Mathf.Lerp(8f, 32f, Mathf.Clamp01(speed / 118f))));
                 moteQuads[j] = p - width; moteQuads[j + 1] = p + width;
                 moteQuads[j + 2] = p + trail - width * .30f; moteQuads[j + 3] = p + trail + width * .30f;
                 moteColors[j] = moteColors[j + 1] = tint;

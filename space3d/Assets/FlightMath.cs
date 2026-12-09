@@ -13,7 +13,7 @@ namespace PrimePro.Space3D
             Vector3 rate = new Vector3(-input.y * 70f, input.x * 105f, 0f);
             float speed = rate.magnitude;
             return speed < .0001f ? orientation :
-                orientation * Quaternion.AngleAxis(speed * seconds, rate / speed);
+                (orientation * Quaternion.AngleAxis(speed * seconds, rate / speed)).normalized;
         }
 
         public static Quaternion BankToward(Quaternion orientation, Vector3 direction, float degrees)

@@ -51,7 +51,7 @@ namespace PrimePro.Manhattan
         public void Initialize()
         {
             if(Car != null) return;
-            showDrivingControls=Application.isMobilePlatform;
+            showDrivingControls=true;
             Input.compensateSensors=false;
             asphalt = Mat("Asfalto", new Color(.075f,.082f,.09f));
             concrete = Mat("Pedra", new Color(.48f,.46f,.42f));

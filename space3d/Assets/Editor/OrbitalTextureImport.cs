@@ -5,7 +5,7 @@ namespace PrimePro.Space3D
 {
     sealed class OrbitalTextureImport : AssetPostprocessor
     {
-        public override uint GetVersion() => 2;
+        public override uint GetVersion() => 3;
 
         void OnPreprocessTexture()
         {
@@ -13,7 +13,7 @@ namespace PrimePro.Space3D
             string name = Path.GetFileNameWithoutExtension(assetPath);
             bool detailed = name == "Galaxy" || name == "EarthDay" || name == "JupiterCassini" ||
                 name == "marsDetail" || name == "saturnDetail";
-            int limit = detailed ? 4096 : 2048;
+            int limit = 512;
             var texture = (TextureImporter)assetImporter;
             texture.npotScale = TextureImporterNPOTScale.None;
             texture.maxTextureSize = limit;

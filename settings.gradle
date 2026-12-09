@@ -1,10 +1,2 @@
 rootProject.name = 'PrimeProFast'
 include ':app'
-
-// Generated locally by scripts/preparar-unity-android.ps1; never commit the export.
-def unityModule = file('space3d/Builds/AndroidLibrary/unityLibrary')
-if (unityModule.toPath().resolve('build.gradle').toFile().exists() &&
-        providers.gradleProperty('withUnity').getOrElse('true') != 'false') {
-    include ':unityLibrary'
-    project(':unityLibrary').projectDir = unityModule
-}

@@ -23,12 +23,7 @@ namespace PrimePro.Space3D
             waypoint = null;
             scans = 0;
             int zone = SpaceCampaign.Zone(stage);
-            var points = new[]
-            {
-                new Vector3(-39 + 7 * zone, 12, 190),
-                new Vector3(41 + zone * 11, 27 - zone * 5, 319),
-                new Vector3(172, -18 + 7 * zone, 421)
-            };
+            var points = new[] {JourneyWorld(0),JourneyWorld(2),JourneyWorld(4)};
             for (int i = 0; i < points.Length; ++i)
             {
                 Vector3 point = FreePoint(points[i], 12f);

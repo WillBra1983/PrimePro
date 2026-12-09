@@ -36,6 +36,8 @@ namespace PrimePro.Space3D
 
         void ToggleOrbit()
         {
+            if(AtmosphericFlight){ToggleRoutePilot();return;}
+            routePilot=false;approachBody=false;
             if (!InFlight || planetBody == null) return;
             if (orbitActive) { ReleaseOrbit(); return; }
             Vector3 radial = (pilot.position - planetBody.position).normalized;
@@ -70,6 +72,7 @@ namespace PrimePro.Space3D
         void TogglePursuit()
         {
             if (!InFlight) return;
+            routePilot=false;approachBody=false;
             if (pursuitTarget != null) { ReleasePursuit(); return; }
             TrackRadar();
             if (radarTarget == null || radarTarget.health <= 0)
@@ -114,12 +117,12 @@ namespace PrimePro.Space3D
                 desired = Vector3.ClampMagnitude(sidestep + obstacle.normal * 29f, 88f);
             }
 
-            // The nose tracks the contact; the thrusters close on a moving point behind it.
-            if (toContact.sqrMagnitude > 0.1f)
+            // Follow the course, rather than rotating on the spot to stare at the target.
+            if (desired.sqrMagnitude > .1f)
             {
-                Vector3 forward = toContact.normalized;
-                Vector3 up = Mathf.Abs(Vector3.Dot(forward, pilot.up)) > 0.98f ? pilot.right : pilot.up;
-                pilot.rotation = Quaternion.RotateTowards(pilot.rotation, Quaternion.LookRotation(forward, up), 87f * dt);
+                Vector3 forward=desired.normalized;
+                if(Vector3.Angle(forward,toContact)<35)forward=Vector3.Lerp(forward,toContact.normalized,.35f).normalized;
+                pilot.rotation=Quaternion.RotateTowards(pilot.rotation,Quaternion.LookRotation(forward,Vector3.up),75f*dt);
             }
             return desired;
         }
@@ -227,6 +230,7 @@ namespace PrimePro.Space3D
                 Debris(contact, 0.55f, 3);
                 return true;
             }
+            score=SpaceCampaign.ScoreAfter(score,8);destroyedHazards++;
             obstacles.Remove(collider);
             drifters.Remove(obstacle);
             Vector3 center = obstacle.Body.position;
