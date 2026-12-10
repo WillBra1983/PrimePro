@@ -1349,6 +1349,10 @@ struct PrimeChainView: View {
     @State private var effects:Set<Int>=[]
     @State private var effectSeed=0
     @State private var primeEffect=false
+    @State private var resultEquation:String?
+    @State private var resultLabel=""
+    @State private var resultPrime=false
+    @State private var resultSerial=0
     @State private var showHistory=false
     @Environment(\.dismiss) private var dismiss
     @State private var showRestart=false
@@ -1364,6 +1368,15 @@ struct PrimeChainView: View {
                     Button {path=[];showHistory=true} label:{Image(systemName:"ellipsis.circle").frame(width:44,height:44)}.accessibilityLabel("Detalhes da partida")
                 }
                 gameBoard.frame(maxWidth:.infinity,maxHeight:.infinity)
+                    .overlay(alignment:.top) {
+                        if let resultEquation {
+                            VStack(spacing:5) {
+                                Text(resultEquation).font(.headline.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.35).foregroundStyle(.white)
+                                Text(resultLabel).font(.subheadline.bold()).foregroundStyle(resultPrime ? Color.mint : Color.orange)
+                            }.padding(12).frame(maxWidth:.infinity).background(Color(red:0.05,green:0.12,blue:0.17).opacity(0.94),in:RoundedRectangle(cornerRadius:12)).padding(10)
+                                .allowsHitTesting(false).accessibilityElement(children:.combine)
+                        }
+                    }
             }.padding(.horizontal,8).padding(.vertical,4)
                 .frame(width:geometry.size.width,height:geometry.size.height)
         }
@@ -1397,6 +1410,11 @@ struct PrimeChainView: View {
                 }.navigationTitle("Detalhes da partida").navigationBarTitleDisplayMode(.inline)
                     .toolbar{Button("Continuar"){showHistory=false}}
             }
+        }
+        .task(id:resultSerial){
+            guard resultEquation != nil else{return}
+            do{try await Task.sleep(nanoseconds:2_200_000_000)}catch{return}
+            resultEquation=nil
         }
         .task(id:effectSeed){guard effectSeed>0 else{return};do{try await Task.sleep(nanoseconds:500_000_000)}catch{return};effects=[]}
         .onDisappear{audio.stop();path=[]}
@@ -1446,7 +1464,7 @@ struct PrimeChainView: View {
                 if path.count>1 {let base=model.s[16+path[0]];model.message=(max(1,path.count-5)...path.count).map {model.number(base*Int64($0))}.joined(separator:" → ")+" • solte para acumular iguais de \(model.number(base))"}
             }.onEnded{value in
                 let original=path
-                if original.count>=2 {let result=model.accumulate(original);if result>0{showEffect(original,false);audio.play("ppf_pm_combo",enabled:sound)}}
+                if original.count>=2 {let result=model.accumulate(original);if result>0{showCalculation(false,accumulated:true);showEffect(original,false);audio.play("ppf_pm_combo",enabled:sound)}}
                 else if let first=original.first,first == index(value.location,cellWidth,cellHeight){attempt(first)}
                 path=[]
             })
@@ -1460,6 +1478,12 @@ struct PrimeChainView: View {
         guard !path.contains(i),model.s[16+i] == model.s[16+first],abs(i/4-last/4)+abs(i%4-last%4) == 1 else{return}
         path.append(i);model.selected=nil;audio.play("ppf_pm_tap",enabled:sound)
     }
-    private func attempt(_ index:Int){let first=model.selected;let result=model.tap(index);if result>0,let first {showEffect([first,index],result == 2);audio.play(result == 2 ? "ppf_pm_prime" : "ppf_pm_composite",enabled:sound)}}
+    private func attempt(_ index:Int){let first=model.selected;let result=model.tap(index);if result>0,let first {showCalculation(result == 2);showEffect([first,index],result == 2);audio.play(result == 2 ? "ppf_pm_prime" : "ppf_pm_composite",enabled:sound)}}
+    private func showCalculation(_ prime:Bool,accumulated:Bool=false){
+        resultPrime=prime
+        resultEquation=accumulated ? "\(model.number(model.s[7])) × \(model.s[8]) = \(model.number(model.s[9]))" : "\(model.number(model.s[7])) + \(model.operand(model.s[8])) = \(model.number(model.s[9]))"
+        resultLabel=accumulated ? "Acumulado" : prime ? "Primo · +\(model.s[9]) pontos" : model.s[9]>=2 ? "Composto · sem pontos" : "Não é primo · sem pontos"
+        resultSerial+=1
+    }
     private func showEffect(_ indices:[Int],_ prime:Bool){effects=Set(indices);primeEffect=prime;effectSeed+=1}
 }

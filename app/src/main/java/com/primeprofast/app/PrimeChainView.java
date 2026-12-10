@@ -87,6 +87,7 @@ public final class PrimeChainView extends LinearLayout {
         if(result<0){refresh("Valor grande demais para esta versão. As peças foram mantidas.");return;}
         String equation=number(a)+" + "+operand(b)+" = "+number(a+b);
         addCalculation(equation+(result==2?" • primo":" • não primo"));board.effect(Arrays.asList(first,cell),result==2);
+        board.showResult(equation,result==2?"Primo · +"+(a+b)+" pontos":(a+b>=2?"Composto · sem pontos":"Não é primo · sem pontos"),result==2);
         play(result==2?"prime":"composite");refresh(equation+(result==2?". Primo! +"+(a+b)+" pontos.":". Sem pontos: as duas peças desapareceram. "+explain(a+b)));
     }
     private void hint(){read(handle,s);if(s[44]>=0){selected=(int)s[44];int other=(int)s[45];status.setText("Experimente "+number(s[16+selected])+" + "+operand(s[16+other])+". Um ímpar com um par pode formar primo, mas não é garantido.");board.hinted=other;board.invalidate();}else{status.setText("Não há uma soma prima entre duas peças agora. Acumule iguais vizinhos ou misture para aproximá-los.");}}
@@ -115,7 +116,9 @@ public final class PrimeChainView extends LinearLayout {
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
         private final ArrayList<Integer> path=new ArrayList<>();
         private List<Integer> effectCells=Collections.emptyList();
-        private long effectAt=0;
+        private long effectAt=0,resultAt=0;
+        private String resultEquation="",resultLabel="";
+        private boolean resultPrime;
         private boolean lightning;
         private float unit,cellWidth,cellHeight,lastX,lastY;
         private int hinted=-1;
@@ -124,6 +127,7 @@ public final class PrimeChainView extends LinearLayout {
         private float x(int i){return (i%4+.5f)*cellWidth;}
         private float y(int i){return (i/4+.5f)*cellHeight;}
         private int cell(float x,float y){if(cellWidth<=0||cellHeight<=0||x<0||y<0||x>=getWidth()||y>=getHeight())return -1;return (int)(y/cellHeight)*4+(int)(x/cellWidth);}
+        void showResult(String equation,String label,boolean prime){resultEquation=equation;resultLabel=label;resultPrime=prime;resultAt=SystemClock.uptimeMillis();invalidate();}
         void effect(List<Integer> cells,boolean prime){effectCells=new ArrayList<>(cells);effectAt=SystemClock.uptimeMillis();lightning=prime;invalidate();}
         @Override protected void onDraw(Canvas canvas){
             super.onDraw(canvas);cellWidth=getWidth()/4f;cellHeight=getHeight()/5f;unit=Math.min(cellWidth,cellHeight);float gap=dp(4),radius=dp(12);
@@ -145,6 +149,17 @@ public final class PrimeChainView extends LinearLayout {
                 if(lightning&&effectCells.size()>1){int a=effectCells.get(0),b=effectCells.get(1);Path ray=new Path();ray.moveTo(x(a),y(a));for(int n=1;n<=12;n++){float t=n/12f,j=n==12?0:(float)Math.sin(n*39)*dp(8);ray.lineTo(x(a)+(x(b)-x(a))*t+j,y(a)+(y(b)-y(a))*t-j);}paint.setColor(Color.argb(alpha/2,68,207,255));paint.setStrokeWidth(dp(9));canvas.drawPath(ray,paint);paint.setColor(Color.argb(alpha,245,255,255));paint.setStrokeWidth(dp(2));canvas.drawPath(ray,paint);}
                 paint.setStyle(Paint.Style.FILL);postInvalidateOnAnimation();
             }
+            long elapsed=SystemClock.uptimeMillis()-resultAt;
+            if(resultAt>0&&elapsed<2200){
+                float opacity=Math.min(1f,(2200-elapsed)/250f);
+                paint.setStyle(Paint.Style.FILL);paint.setColor(Color.argb((int)(238*opacity),12,31,43));
+                canvas.drawRoundRect(dp(10),dp(10),getWidth()-dp(10),dp(82),dp(12),dp(12),paint);
+                paint.setTextAlign(Paint.Align.CENTER);paint.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));paint.setTextSize(dp(19));
+                while(paint.measureText(resultEquation)>getWidth()-dp(40)&&paint.getTextSize()>dp(8))paint.setTextSize(paint.getTextSize()-1);
+                paint.setColor(Color.argb((int)(255*opacity),255,255,255));canvas.drawText(resultEquation,getWidth()/2f,dp(39),paint);
+                paint.setTextSize(dp(14));paint.setColor(resultPrime?Color.argb((int)(255*opacity),126,241,202):Color.argb((int)(255*opacity),255,204,135));
+                canvas.drawText(resultLabel,getWidth()/2f,dp(65),paint);postInvalidateDelayed(50);
+            }
         }
         private void extend(int index){
             if(!occupied(index)||path.isEmpty())return;int last=path.get(path.size()-1);
@@ -161,7 +176,7 @@ public final class PrimeChainView extends LinearLayout {
                 if(path.size()>1){StringBuilder preview=new StringBuilder();long base=s[16+path.get(0)];for(int n=Math.max(1,path.size()-5);n<=path.size();n++){if(preview.length()>0)preview.append(" → ");preview.append(number(base*n));}status.setText(preview+" • solte para acumular iguais de "+number(base));}invalidate();return true;
             }
             if(e.getActionMasked()==MotionEvent.ACTION_CANCEL){path.clear();invalidate();return true;}
-            if(e.getActionMasked()==MotionEvent.ACTION_UP){performClick();if(path.size()>=2){int[] indices=new int[path.size()];for(int i=0;i<indices.length;i++)indices[i]=path.get(i);long value=s[16+indices[0]];int result=drag(handle,indices);selected=-1;if(result>0){String equation=number(value)+" × "+indices.length+" = "+number(value*indices.length);addCalculation(equation+" • acumulado");effect(path,false);play("combo");refresh(equation+". Agora selecione duas peças para tentar um primo.");}else refresh("Sequência inválida ou valor grande demais. Nada foi perdido.");}else if(!path.isEmpty()&&index==path.get(0))click(index);path.clear();invalidate();return true;}
+            if(e.getActionMasked()==MotionEvent.ACTION_UP){performClick();if(path.size()>=2){int[] indices=new int[path.size()];for(int i=0;i<indices.length;i++)indices[i]=path.get(i);long value=s[16+indices[0]];int result=drag(handle,indices);selected=-1;if(result>0){String equation=number(value)+" × "+indices.length+" = "+number(value*indices.length);addCalculation(equation+" • acumulado");showResult(equation,"Acumulado",false);effect(path,false);play("combo");refresh(equation+". Agora selecione duas peças para tentar um primo.");}else refresh("Sequência inválida ou valor grande demais. Nada foi perdido.");}else if(!path.isEmpty()&&index==path.get(0))click(index);path.clear();invalidate();return true;}
             return true;
         }
         @Override public boolean performClick(){super.performClick();return true;}
