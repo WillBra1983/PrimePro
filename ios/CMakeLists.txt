@@ -24,6 +24,16 @@ add_library(ppf_core STATIC
 target_include_directories(ppf_core PUBLIC "${CPP_ROOT}" "${GMP_INCLUDE}")
 target_compile_options(ppf_core PRIVATE -O3 -ffast-math -funroll-loops -DNDEBUG)
 
+# TestFlight experiment: only the 4097-8192-bit automatic iOS worker budget.
+# Keep the candidate generation, GMP parameters and other platforms unchanged.
+set(PPF_IOS_8192_THREADS "4" CACHE STRING "iOS automatic worker setting for 4097-8192-bit searches (3, 4 or experimental 8)")
+set_property(CACHE PPF_IOS_8192_THREADS PROPERTY STRINGS 3 4 8)
+if(NOT PPF_IOS_8192_THREADS MATCHES "^(3|4|8)$")
+    message(FATAL_ERROR "PPF_IOS_8192_THREADS must be 3, 4 or 8")
+endif()
+target_compile_definitions(ppf_core PRIVATE PPF_IOS_8192_THREADS=${PPF_IOS_8192_THREADS})
+message(STATUS "iOS 4097-8192-bit automatic worker cap: ${PPF_IOS_8192_THREADS}")
+
 if(EXISTS "${GMP_LIB}/lib/libgmp.a" AND EXISTS "${GMP_LIB}/lib/libgmpxx.a")
     set(GMP_A "${GMP_LIB}/lib/libgmp.a")
     set(GMPXX_A "${GMP_LIB}/lib/libgmpxx.a")

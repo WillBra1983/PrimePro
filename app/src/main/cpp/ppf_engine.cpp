@@ -29,6 +29,12 @@
 #include <fstream>
 #include <iostream>
 #include <gmpxx.h>
+#if defined(__ANDROID__)
+#include <sched.h>
+#endif
+#if defined(__ANDROID__) || defined(PPF_TEST_ANDROID_THREAD_POLICY)
+#include "ppf_android_thread_policy.h"
+#endif
 
 namespace ppf {
 
@@ -65,9 +71,28 @@ static void preencher_aleatorio(std::vector<unsigned char>& bytes) {
 #endif
 }
 
-// Alinhado ao Java (Primos Aleatórios): Math.min(availableProcessors(), 8) na faixa grande.
-// Antes: 8193–16384 usava só 2 threads — mesma busca que Java faz com até 8, daí tempos irreais.
+// Android: orçamento uniforme de até quatro workers. A política histórica
+// por faixa de bits continua inalterada para os outros consumidores do motor.
+#if defined(__ANDROID__) || defined(PPF_TEST_ANDROID_THREAD_POLICY)
+static unsigned android_available_cpus() {
+    unsigned hc = std::thread::hardware_concurrency();
+#if defined(__ANDROID__)
+    cpu_set_t allowed;
+    CPU_ZERO(&allowed);
+    if (sched_getaffinity(0, sizeof(allowed), &allowed) == 0) {
+        const unsigned affinity = static_cast<unsigned>(CPU_COUNT(&allowed));
+        if (affinity != 0) hc = hc ? std::min(hc, affinity) : affinity;
+    }
+#endif
+    return hc;
+}
+#endif
+
 static int threads_adaptativas(int num_bits) {
+#if defined(__ANDROID__) || defined(PPF_TEST_ANDROID_THREAD_POLICY)
+    (void)num_bits;
+    return android_threads_for_capacity(android_available_cpus());
+#else
     unsigned hc = std::thread::hardware_concurrency();
     if (hc == 0) {
         hc = 4;
@@ -76,7 +101,16 @@ static int threads_adaptativas(int num_bits) {
         return (int)std::min<unsigned>(hc, 4u);
     }
     if (num_bits <= 8192) {
+#if defined(PPF_IOS_8192_THREADS)
+        static_assert(PPF_IOS_8192_THREADS == 3 || PPF_IOS_8192_THREADS == 4 ||
+                      PPF_IOS_8192_THREADS == 8, "Invalid experimental iOS thread cap");
+        // The opt-in 8-worker TestFlight variant must genuinely test eight
+        // workers, even when iOS exposes fewer logical CPUs. The default
+        // four-worker build retains the normal hardware-capacity guard.
+        return PPF_IOS_8192_THREADS == 8 ? 8 : (int)std::min<unsigned>(hc, PPF_IOS_8192_THREADS);
+#else
         return std::min(3, (int)hc);
+#endif
     }
     if (num_bits <= 16384) {
         return (int)std::min<unsigned>(hc, 8u);
@@ -85,9 +119,14 @@ static int threads_adaptativas(int num_bits) {
         return std::min(2, (int)hc);
     }
     return 1;
+#endif
 }
 
 static int escolher_threads_job(int num_bits, int solicitado) {
+#if defined(__ANDROID__) || defined(PPF_TEST_ANDROID_THREAD_POLICY)
+    (void)num_bits;
+    return android_threads_for_capacity(android_available_cpus(), solicitado);
+#else
     if (solicitado <= 0) {
         return threads_adaptativas(num_bits);
     }
@@ -102,6 +141,7 @@ static int escolher_threads_job(int num_bits, int solicitado) {
         t = cap;
     }
     return std::max(1, t);
+#endif
 }
 
 struct PrimeGenerationJob {
