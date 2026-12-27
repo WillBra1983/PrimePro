@@ -5,7 +5,7 @@
 #include <cstdint>
 
 namespace ppf {
-std::string short_primes_report(int bits, int count);
+std::string short_primes_report(int bits, int count, int threads = 0);
 int short_prime_count(int bits);
 bool special_primes_supported(int family, std::int64_t limit, int count);
 std::string special_primes_report(int family, std::int64_t limit, int count);

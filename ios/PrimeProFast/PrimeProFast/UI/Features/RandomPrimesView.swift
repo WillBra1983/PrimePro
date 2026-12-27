@@ -6,6 +6,8 @@ struct RandomPrimesView: View {
     @FocusState private var focusedField: Field?
     @State private var quantidade = "5"
     @State private var bits = "1024"
+    @AppStorage("ppf.randomPrimeThreads") private var lastUsedThreads = 6
+    @State private var selectedThreads = 6
     @State private var startedAt: Date?
     @State private var cancellation: PPFNative.Cancellation?
     @State private var confirmsLargeRequest = false
@@ -16,6 +18,7 @@ struct RandomPrimesView: View {
     private struct GenerationRequest {
         let bits: Int
         let quantity: Int
+        let threads: Int
     }
 
     var body: some View {
@@ -32,6 +35,14 @@ struct RandomPrimesView: View {
                 .textFieldStyle(.roundedBorder)
                 .focused($focusedField, equals: .bits)
 
+            Picker("Threads", selection: $selectedThreads) {
+                ForEach(1...8, id: \.self) { count in
+                    Text("\(count)").tag(count)
+                }
+            }
+            .pickerStyle(.menu)
+            .disabled(loading.wrappedValue)
+
             Button("Gerar primos aleatórios") {
                 guard let q = Int(quantidade), (1...50).contains(q),
                       let b = Int(bits), (1...33000).contains(b) else {
@@ -39,7 +50,8 @@ struct RandomPrimesView: View {
                     return
                 }
                 focusedField = nil
-                let request = GenerationRequest(bits: b, quantity: q)
+                let threads = (1...8).contains(selectedThreads) ? selectedThreads : 6
+                let request = GenerationRequest(bits: b, quantity: q, threads: threads)
                 if b > appState.limiarBitsNativo {
                     pendingRequest = request
                     confirmsLargeRequest = true
@@ -63,8 +75,17 @@ struct RandomPrimesView: View {
 
             if let startedAt {
                 TimelineView(.periodic(from: startedAt, by: 1)) { context in
-                    Text("Tempo: \(max(0, Int(context.date.timeIntervalSince(startedAt)))) s")
-                        .monospacedDigit()
+                    let elapsed = max(0, Int(context.date.timeIntervalSince(startedAt)))
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Tempo: \(elapsed) s")
+                            .monospacedDigit()
+                        if elapsed >= 120 {
+                            Text("A busca ultrapassou 120 segundos. Se desejar, cancele e tente novamente com outra quantidade de threads.")
+                                .font(.footnote)
+                                .foregroundStyle(.orange)
+                                .accessibilityIdentifier("longPrimeSearchAdvice")
+                        }
+                    }
                 }
             }
 
@@ -84,7 +105,10 @@ struct RandomPrimesView: View {
                 Button("Concluir") { focusedField = nil }
             }
         }
-        .onAppear { isVisible = true }
+        .onAppear {
+            isVisible = true
+            selectedThreads = (1...8).contains(lastUsedThreads) ? lastUsedThreads : 6
+        }
         .onDisappear {
             isVisible = false
             cancellation?.request()
@@ -110,15 +134,17 @@ struct RandomPrimesView: View {
                 result.wrappedValue = "Há apenas \(available) primos distintos de \(b) bits. Reduza a quantidade ou aumente os bits."
                 return
             }
-            let report = PPFNative.shortPrimes(bits: b, count: q)
+            let report = PPFNative.shortPrimes(bits: b, count: q, threads: request.threads)
             guard !report.isEmpty else {
                 result.wrappedValue = "Não foi possível preparar o resultado."
                 return
             }
+            lastUsedThreads = request.threads
             appState.saveTemporaryResultAndOpenViewer(report, prefix: "primos_aleatorios_bits", statusMessage: result)
             return
         }
 
+        lastUsedThreads = request.threads
         let token = PPFNative.Cancellation()
         cancellation = token
         startedAt = Date()
@@ -129,6 +155,7 @@ struct RandomPrimesView: View {
             buildRandomPrimesReport(
                 bits: b,
                 quantity: q,
+                threads: request.threads,
                 token: token,
                 onStatus: { status in
                     Task { @MainActor in
@@ -157,6 +184,7 @@ struct RandomPrimesView: View {
     nonisolated private func buildRandomPrimesReport(
         bits: Int,
         quantity: Int,
+        threads: Int,
         token: PPFNative.Cancellation,
         onStatus: @escaping (String) -> Void
     ) -> String {
@@ -171,7 +199,7 @@ struct RandomPrimesView: View {
         let relatorio = PPFNative.executarJob(
             bits: bits,
             quantidade: quantity,
-            threads: 0,
+            threads: threads,
             caminho: arquivoPrimos,
             onStatus: onStatus,
             shouldCancel: { token.isRequested },

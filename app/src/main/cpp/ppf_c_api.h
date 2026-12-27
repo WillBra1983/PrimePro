@@ -25,6 +25,7 @@ enum {
 bool ppf_special_primes_supported(int family, int64_t limit, int count);
 const char* ppf_special_primes(int family, int64_t limit, int count);
 const char* ppf_short_primes(int bits, int count);
+const char* ppf_short_primes_com_threads(int bits, int count, int threads);
 enum { PPF_SHORT_PRIME_MAX_BITS = 12 };
 int ppf_short_prime_count(int bits);
 
@@ -249,6 +250,7 @@ int ppf_match_polished_value(int value, int color, int delta);
 
 void ppf_iniciar_geracao_job(int bits, int quantidade, int threads, const char* caminho_arquivo);
 bool ppf_iniciar_primos_aleatorios_job(int bits, int quantidade, const char* caminho_arquivo);
+bool ppf_iniciar_primos_aleatorios_job_com_threads(int bits, int quantidade, int threads, const char* caminho_arquivo);
 const char* ppf_obter_status_job(void);
 bool ppf_geracao_job_concluido(void);
 const char* ppf_obter_resultado_job(void);

@@ -101,16 +101,7 @@ static int threads_adaptativas(int num_bits) {
         return (int)std::min<unsigned>(hc, 4u);
     }
     if (num_bits <= 8192) {
-#if defined(PPF_IOS_8192_THREADS)
-        static_assert(PPF_IOS_8192_THREADS == 3 || PPF_IOS_8192_THREADS == 4 ||
-                      PPF_IOS_8192_THREADS == 8, "Invalid experimental iOS thread cap");
-        // The opt-in 8-worker TestFlight variant must genuinely test eight
-        // workers, even when iOS exposes fewer logical CPUs. The default
-        // four-worker build retains the normal hardware-capacity guard.
-        return PPF_IOS_8192_THREADS == 8 ? 8 : (int)std::min<unsigned>(hc, PPF_IOS_8192_THREADS);
-#else
         return std::min(3, (int)hc);
-#endif
     }
     if (num_bits <= 16384) {
         return (int)std::min<unsigned>(hc, 8u);
@@ -122,11 +113,18 @@ static int threads_adaptativas(int num_bits) {
 #endif
 }
 
-static int escolher_threads_job(int num_bits, int solicitado) {
+static int escolher_threads_job(int num_bits, int solicitado, bool random_card = false) {
 #if defined(__ANDROID__) || defined(PPF_TEST_ANDROID_THREAD_POLICY)
     (void)num_bits;
     return android_threads_for_capacity(android_available_cpus(), solicitado);
 #else
+#if defined(PPF_IOS_RANDOM_THREAD_SELECTION)
+    // The iOS random-prime card uses the user's exact selection regardless
+    // of bit length, including an explicit eight workers on smaller CPUs.
+    if (random_card) {
+        return solicitado > 0 ? std::min(solicitado, 8) : 6;
+    }
+#endif
     if (solicitado <= 0) {
         return threads_adaptativas(num_bits);
     }
@@ -260,7 +258,8 @@ static void cancelar_job_nativo_se_necessario() {
 }
 
 void iniciar_geracao_primos_gigantes_job(
-    int num_bits, int num_primos, int num_threads, const std::string& caminho_arquivo, bool moderate_random) {
+    int num_bits, int num_primos, int num_threads, const std::string& caminho_arquivo, bool moderate_random,
+    bool random_card) {
 
     std::lock_guard<std::mutex> lock_lifecycle(g_prime_job_lifecycle);
     cancelar_job_nativo_se_necessario();
@@ -271,7 +270,7 @@ void iniciar_geracao_primos_gigantes_job(
         std::lock_guard<std::mutex> lock(g_prime_job.mutex);
         g_prime_job.bits = num_bits;
         g_prime_job.quantity = num_primos;
-        g_prime_job.threads = escolher_threads_job(num_bits, num_threads);
+        g_prime_job.threads = escolher_threads_job(num_bits, num_threads, random_card);
         g_prime_job.caminho_saida = std::move(caminho_out);
         g_prime_job.error.clear();
         g_prime_job.primos_mpz.clear();

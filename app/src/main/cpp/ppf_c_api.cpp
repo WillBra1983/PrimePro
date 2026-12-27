@@ -62,6 +62,20 @@ extern "C" const char* ppf_short_primes(int bits, int count) {
     }
 }
 
+extern "C" const char* ppf_short_primes_com_threads(int bits, int count, int threads) {
+#if defined(PPF_IOS_RANDOM_THREAD_SELECTION)
+    if (threads < 1 || threads > 8) return nullptr;
+    try {
+        return retain_string(ppf::short_primes_report(bits, count, threads));
+    } catch (...) {
+        return nullptr;
+    }
+#else
+    if (threads != 0) return nullptr;
+    return ppf_short_primes(bits, count);
+#endif
+}
+
 extern "C" int ppf_short_prime_count(int bits) {
     try {
         return ppf::short_prime_count(bits);
@@ -154,10 +168,18 @@ extern "C" void ppf_iniciar_geracao_job(int bits, int quantidade, int threads, c
 }
 
 extern "C" bool ppf_iniciar_primos_aleatorios_job(int bits, int quantidade, const char* caminho) {
+    return ppf_iniciar_primos_aleatorios_job_com_threads(bits, quantidade, 0, caminho);
+}
+
+extern "C" bool ppf_iniciar_primos_aleatorios_job_com_threads(int bits, int quantidade, int threads, const char* caminho) {
     if (bits <= PPF_SHORT_PRIME_MAX_BITS || bits > 33000 || quantidade < 1 || quantidade > 50 ||
         !caminho || !*caminho) return false;
+    if (threads < 0 || threads > 8) return false;
+#if !defined(PPF_IOS_RANDOM_THREAD_SELECTION)
+    if (threads != 0) return false;
+#endif
     try {
-        ppf::iniciar_geracao_primos_gigantes_job(bits, quantidade, 0, caminho, bits <= 8192);
+        ppf::iniciar_geracao_primos_gigantes_job(bits, quantidade, threads, caminho, bits <= 8192, true);
         return true;
     } catch (...) {
         return false;

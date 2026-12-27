@@ -37,6 +37,21 @@ int main() {
         assert(report_lines(report, start + quantity.size()) == expected[bits - 2]);
     }
 
+    for (int bits = 2; bits <= PPF_SHORT_PRIME_MAX_BITS; ++bits) {
+        const int count = ppf::short_prime_count(bits);
+        const auto legacy = ppf::short_primes_report(bits, count);
+        const auto quantity = "Quantidade: " + std::to_string(count) + "\n";
+        const auto expectedPrimes = report_lines(legacy, legacy.find(quantity) + quantity.size());
+        for (int threads = 1; threads <= 8; ++threads) {
+            const auto report = ppf::short_primes_report(bits, count, threads);
+            const auto marker = "Threads utilizadas: " + std::to_string(threads) + "\n";
+            const auto start = report.find(marker);
+            assert(start != std::string::npos);
+            assert(report_lines(report, start + marker.size()) == expectedPrimes);
+            assert(ppf::short_primes_report(bits, count + 1, threads).empty());
+        }
+    }
+
     const auto twins = ppf::special_primes_report(PPF_SPECIAL_TWINS, 7, 3);
     const auto pairs = std::set<std::string>{"(3, 5)", "(5, 7)"};
     assert(report_lines(twins, twins.find('\n')) == pairs);

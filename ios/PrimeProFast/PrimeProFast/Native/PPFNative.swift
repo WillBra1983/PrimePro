@@ -56,8 +56,8 @@ enum PPFNative {
         withCStringResult { ppf_special_primes(family, Int64(limit), Int32(clamping: count)) }
     }
 
-    static func shortPrimes(bits: Int, count: Int) -> String {
-        withCStringResult { ppf_short_primes(Int32(bits), Int32(count)) }
+    static func shortPrimes(bits: Int, count: Int, threads: Int = 6) -> String {
+        withCStringResult { ppf_short_primes_com_threads(Int32(bits), Int32(count), Int32(threads)) }
     }
 
     static func legendreReport(first: String, last: String) -> String? {
@@ -147,7 +147,7 @@ enum PPFNative {
         let path = caminho.path
         if randomCard {
             let started = path.withCString {
-                ppf_iniciar_primos_aleatorios_job(Int32(bits), Int32(quantidade), $0)
+                ppf_iniciar_primos_aleatorios_job_com_threads(Int32(bits), Int32(quantidade), Int32(threads), $0)
             }
             guard started else { return "Não foi possível iniciar a geração." }
         } else {

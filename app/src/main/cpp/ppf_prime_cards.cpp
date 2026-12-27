@@ -9,6 +9,7 @@
 #include <iomanip>
 #include <random>
 #include <sstream>
+#include <thread>
 #include <unordered_set>
 #include <vector>
 
@@ -33,10 +34,39 @@ std::uint64_t partner(int family, std::uint64_t p) {
     }
 }
 
-std::vector<int> short_primes(int bits) {
+std::vector<int> short_primes(int bits, int threads = 0) {
     if (bits < 2 || bits > PPF_SHORT_PRIME_MAX_BITS) return {};
     const auto flags = prime_flags((1 << bits) - 1);
     std::vector<int> primes;
+    if (threads > 0 && threads <= 8) {
+        const int first = 1 << (bits - 1);
+        const int length = first;
+        std::array<std::vector<int>, 8> parts;
+        std::vector<std::thread> workers;
+        workers.reserve(threads);
+        for (int i = 0; i < threads; ++i) {
+            parts[i].reserve(length * (i + 1) / threads - length * i / threads);
+        }
+        try {
+            for (int i = 0; i < threads; ++i) {
+                workers.emplace_back([&, i] {
+                    const int begin = first + length * i / threads;
+                    const int end = first + length * (i + 1) / threads;
+                    for (int p = begin; p < end; ++p) {
+                        if (flags[p]) parts[i].push_back(p);
+                    }
+                });
+            }
+        } catch (...) {
+            for (auto& worker : workers) worker.join();
+            throw;
+        }
+        for (auto& worker : workers) worker.join();
+        for (int i = 0; i < threads; ++i) {
+            primes.insert(primes.end(), parts[i].begin(), parts[i].end());
+        }
+        return primes;
+    }
     for (int p = 1 << (bits - 1); p < (1 << bits); ++p) {
         if (flags[p]) primes.push_back(p);
     }
@@ -187,14 +217,15 @@ int ppf::short_prime_count(int bits) {
     return static_cast<int>(short_primes(bits).size());
 }
 
-std::string ppf::short_primes_report(int bits, int count) {
+std::string ppf::short_primes_report(int bits, int count, int threads) {
     if (count < 1) return {};
-    auto primes = short_primes(bits);
+    auto primes = short_primes(bits, threads);
     if (primes.size() < static_cast<std::size_t>(count)) return {};
     std::mt19937 rng(std::random_device{}());
     std::shuffle(primes.begin(), primes.end(), rng);
     std::string report = "PRIMOS ALEAT\u00d3RIOS\n\nBits: " + std::to_string(bits)
         + "\nQuantidade: " + std::to_string(count) + "\n";
+    if (threads > 0) report += "Threads utilizadas: " + std::to_string(threads) + "\n";
     for (int i = 0; i < count; ++i) report += "\n" + std::to_string(primes[i]);
     return report;
 }
