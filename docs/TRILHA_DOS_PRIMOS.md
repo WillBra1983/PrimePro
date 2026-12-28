@@ -95,8 +95,9 @@ faixa, próximas peças, mensagens, histórico, ajuda, desfazer, dica, misturar,
 reiniciar e voltar ao menu foram concentrados no painel de detalhes, que
 abre sobre o jogo. Fechá-lo mantém o quadro e a partida como estavam.
 
-Após cada cálculo, um aviso não interativo aparece sobre o quadro por 2,2
+Após cada tentativa de formar um primo, um aviso não interativo aparece sobre o quadro por 2,2
 segundos, mostrando a conta e o resultado. Tentativas exibem “Primo” com os
 pontos ou “Composto” sem pontos; valores menores que 2 exibem “Não é primo”.
-O arrasto de iguais exibe a soma acumulada. Uma nova jogada substitui o aviso
-anterior e reinicia sua duração, sem bloquear o toque nem reservar área da tela.
+O arrasto de iguais mostra o acumulado somente na própria peça, sem aviso
+extra. Uma nova tentativa substitui o aviso anterior e reinicia sua duração,
+sem bloquear o toque nem reservar área da tela.

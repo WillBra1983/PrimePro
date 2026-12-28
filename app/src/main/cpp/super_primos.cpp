@@ -524,8 +524,8 @@ Java_com_primeprofast_app_MainActivity_specialPrimesNativo(
 }
 
 extern "C" JNIEXPORT jstring JNICALL
-Java_com_primeprofast_app_MainActivity_shortPrimesNativo(JNIEnv* env, jclass, jint bits, jint count) {
-    return copy_card_report(env, ppf_short_primes(bits, count));
+Java_com_primeprofast_app_MainActivity_shortPrimesNativo(JNIEnv* env, jclass, jint bits, jint count, jint threads) {
+    return copy_card_report(env, ppf_short_primes_com_threads(bits, count, threads));
 }
 
 extern "C" JNIEXPORT jint JNICALL
@@ -652,14 +652,43 @@ Java_com_primeprofast_app_MainActivity_iniciarGeracaoPrimosGigantesJob(
 
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_primeprofast_app_MainActivity_iniciarPrimosAleatoriosJob(
-    JNIEnv* env, jobject, jint bits, jint quantidade, jstring caminho) {
+    JNIEnv* env, jobject, jint bits, jint quantidade, jint threads, jstring caminho) {
     if (!caminho) return JNI_FALSE;
     const char* path = env->GetStringUTFChars(caminho, nullptr);
     if (!path) return JNI_FALSE;
-    const bool started = ppf_iniciar_primos_aleatorios_job(bits, quantidade, path);
+    const bool started = ppf_iniciar_primos_aleatorios_job_com_threads(bits, quantidade, threads, path);
     env->ReleaseStringUTFChars(caminho, path);
     return started ? JNI_TRUE : JNI_FALSE;
 }
+
+#if defined(PPF_ANDROID_DIAGNOSTIC)
+extern "C" JNIEXPORT jstring JNICALL Java_com_primeprofast_app_DiagnosticActivity_nativeBuildInfo(JNIEnv* env, jclass) {
+    return env->NewStringUTF("GMP Android — compilacao de diagnostico Gradle");
+}
+extern "C" JNIEXPORT jboolean JNICALL Java_com_primeprofast_app_DiagnosticActivity_nativeStart(JNIEnv* env, jclass, jint bits, jint count, jint threads, jstring file) {
+    if (!file) return JNI_FALSE;
+    const char* path = env->GetStringUTFChars(file, nullptr);
+    if (!path) return JNI_FALSE;
+    bool ok = ppf_iniciar_primos_aleatorios_job_com_threads(bits, count, threads, path);
+    env->ReleaseStringUTFChars(file, path);
+    return ok ? JNI_TRUE : JNI_FALSE;
+}
+extern "C" JNIEXPORT jstring JNICALL Java_com_primeprofast_app_DiagnosticActivity_nativeStatus(JNIEnv* env, jclass) {
+    return env->NewStringUTF(ppf::obter_status_geracao_primos_gigantes_job().c_str());
+}
+extern "C" JNIEXPORT jstring JNICALL Java_com_primeprofast_app_DiagnosticActivity_nativeResult(JNIEnv* env, jclass) {
+    return env->NewStringUTF(ppf::obter_resultado_geracao_primos_gigantes_job().c_str());
+}
+extern "C" JNIEXPORT jboolean JNICALL Java_com_primeprofast_app_DiagnosticActivity_nativeDone(JNIEnv*, jclass) {
+    return ppf::geracao_primos_gigantes_job_concluido() ? JNI_TRUE : JNI_FALSE;
+}
+extern "C" JNIEXPORT void JNICALL Java_com_primeprofast_app_DiagnosticActivity_nativeCancel(JNIEnv*, jclass) {
+    ppf::cancelar_geracao_primos_gigantes_job();
+}
+extern "C" JNIEXPORT jstring JNICALL Java_com_primeprofast_app_DiagnosticActivity_nativeShort(JNIEnv* env, jclass, jint bits, jint count, jint threads) {
+    return copy_card_report(env, ppf_short_primes_com_threads(bits, count, threads));
+}
+#endif
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_primeprofast_app_MainActivity_obterStatusGeracaoPrimosGigantesJob(

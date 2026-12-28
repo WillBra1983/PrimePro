@@ -26,6 +26,13 @@ target_compile_options(ppf_core PRIVATE -O3 -ffast-math -funroll-loops -DNDEBUG)
 
 # iOS random-prime card: the user selects 1-8 workers at runtime.
 target_compile_definitions(ppf_core PRIVATE PPF_IOS_RANDOM_THREAD_SELECTION=1)
+set(PPF_IOS_PRIME_SEARCH_MODE "0" CACHE STRING "0=original; 1=wheel; 2=wheel+grouped; 3=wheel+grouped+batch")
+if(NOT PPF_IOS_PRIME_SEARCH_MODE MATCHES "^[0-3]$")
+    message(FATAL_ERROR "Invalid PPF_IOS_PRIME_SEARCH_MODE")
+endif()
+if(NOT PPF_IOS_PRIME_SEARCH_MODE STREQUAL "0")
+    target_compile_definitions(ppf_core PRIVATE PPF_IOS_PRIME_SEARCH_MODE=${PPF_IOS_PRIME_SEARCH_MODE})
+endif()
 
 if(EXISTS "${GMP_LIB}/lib/libgmp.a" AND EXISTS "${GMP_LIB}/lib/libgmpxx.a")
     set(GMP_A "${GMP_LIB}/lib/libgmp.a")

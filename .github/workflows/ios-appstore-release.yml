@@ -10,6 +10,11 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
+      prime_search_mode:
+        description: Motor experimental (0 original; 1 roda; 2 agrupado; 3 lotes)
+        type: choice
+        default: '0'
+        options: ['0', '1', '2', '3']
       macos_runner:
         description: Mac do build (Intel evita a fila arm64; ambos geram o app para iPhone)
         type: choice
@@ -139,6 +144,8 @@ jobs:
           key: gmp-ios-6.3.0-cxx-v3-${{ runner.os }}-${{ hashFiles('scripts/build-gmp-ios.sh') }}
 
       - name: Compilar GMP + núcleo C++ (ppf_core)
+        env:
+          PPF_IOS_PRIME_SEARCH_MODE: ${{ inputs.prime_search_mode || '0' }}
         run: bash scripts/build-ios-native.sh
 
       # CFBundleVersion deve ser > último upload no TestFlight (Apple rejeita duplicata).
@@ -287,10 +294,12 @@ jobs:
       - name: Resumo da entrega iOS
         env:
           DID_UPLOAD: ${{ github.event_name == 'push' || inputs.upload_testflight == true }}
+          PRIME_SEARCH_MODE: ${{ inputs.prime_search_mode || '0' }}
         run: |
           echo "## PrimeProFast iOS" >> "$GITHUB_STEP_SUMMARY"
           echo "Commit: $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
           echo "Build: $IOS_BUILD_NUMBER" >> "$GITHUB_STEP_SUMMARY"
+          echo "Motor experimental: $PRIME_SEARCH_MODE (0 original, 1 roda, 2 agrupado, 3 lotes)" >> "$GITHUB_STEP_SUMMARY"
           echo "Threads iOS: selecionáveis no aplicativo (1-8; padrão inicial 6)." >> "$GITHUB_STEP_SUMMARY"
           if [ "$DID_UPLOAD" = "true" ]; then
             echo "IPA enviado ao App Store Connect para TestFlight. Aguarde o processamento da Apple e confira a disponibilidade para seu grupo de testes." >> "$GITHUB_STEP_SUMMARY"

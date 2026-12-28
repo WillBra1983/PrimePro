@@ -29,8 +29,16 @@
 #include <fstream>
 #include <iostream>
 #include <gmpxx.h>
+#if defined(PPF_IOS_PRIME_SEARCH_MODE)
+#include "ppf_prime_wheel.h"
+#include "ppf_batch_filter.h"
+#endif
 #if defined(__ANDROID__)
 #include <sched.h>
+#endif
+#if defined(PPF_ANDROID_DIAGNOSTIC)
+#include <android/log.h>
+#include <time.h>
 #endif
 #if defined(__ANDROID__) || defined(PPF_TEST_ANDROID_THREAD_POLICY)
 #include "ppf_android_thread_policy.h"
@@ -116,6 +124,9 @@ static int threads_adaptativas(int num_bits) {
 static int escolher_threads_job(int num_bits, int solicitado, bool random_card = false) {
 #if defined(__ANDROID__) || defined(PPF_TEST_ANDROID_THREAD_POLICY)
     (void)num_bits;
+#if defined(PPF_ANDROID_RANDOM_THREAD_SELECTION) || defined(PPF_ANDROID_DIAGNOSTIC)
+    if (random_card) return solicitado > 0 ? std::min(solicitado, 8) : 6;
+#endif
     return android_threads_for_capacity(android_available_cpus(), solicitado);
 #else
 #if defined(PPF_IOS_RANDOM_THREAD_SELECTION)
@@ -151,6 +162,7 @@ struct PrimeGenerationJob {
     int bits = 0;
     int quantity = 0;
     int threads = 0;
+    int search_mode = 0;
     std::string error;
     std::string caminho_saida;
     std::vector<PrimoMpzEntry> primos_mpz;
@@ -200,6 +212,11 @@ static std::string montar_resultado_job(const PrimeGenerationJob& job) {
     resultado << "Quantidade encontrada: " << job.primos_mpz.size() << "\n";
     resultado << "Threads utilizadas: " << job.threads << "\n";
     resultado << "Tentativas realizadas: " << job.attempts.load() << "\n";
+#if defined(PPF_IOS_PRIME_SEARCH_MODE)
+    if (job.search_mode > 0) {
+        resultado << "Busca experimental: " << (job.search_mode == 1 ? "roda" : job.search_mode == 2 ? "roda + filtros agrupados" : "roda + filtros agrupados + lotes") << "\n";
+    }
+#endif
     if (!job.caminho_saida.empty()) {
         resultado << "Arquivo com primos completos (decimal): " << job.caminho_saida << "\n";
     }
@@ -271,6 +288,10 @@ void iniciar_geracao_primos_gigantes_job(
         g_prime_job.bits = num_bits;
         g_prime_job.quantity = num_primos;
         g_prime_job.threads = escolher_threads_job(num_bits, num_threads, random_card);
+        g_prime_job.search_mode = 0;
+#if defined(PPF_IOS_PRIME_SEARCH_MODE)
+        if (random_card && moderate_random && num_bits >= 13) g_prime_job.search_mode = PPF_IOS_PRIME_SEARCH_MODE;
+#endif
         g_prime_job.caminho_saida = std::move(caminho_out);
         g_prime_job.error.clear();
         g_prime_job.primos_mpz.clear();
@@ -309,7 +330,30 @@ void iniciar_geracao_primos_gigantes_job(
                 return !parar_threads.load() && !g_prime_job.stop_requested.load() &&
                        (!moderate_random || std::chrono::steady_clock::now() < deadline);
             };
+#if defined(PPF_IOS_PRIME_SEARCH_MODE)
+            const int search_mode = g_prime_job.search_mode;
+            const ppf_search::WheelSampler wheel(search_mode > 0 ? bits_locais : 13);
+            const int sieve_bound = search_mode > 0 && bits_locais < 18 ? std::min(8192, (1 << (bits_locais - 1)) - 1) : 8192;
+            const auto groups = search_mode >= 2 ? ppf_search::grouped_sieve(search_mode == 3 ? std::min(257, sieve_bound) : sieve_bound, 13) : std::vector<unsigned long>{};
+            mpz_class low_product, extra_product;
+            if (search_mode == 3) {
+                const int bound = bits_locais < 22 ? std::min(1048576, (1 << (bits_locais - 1)) - 1) : 1048576;
+                mpz_class full_product;
+                mpz_primorial_ui(full_product.get_mpz_t(), bound);
+                mpz_primorial_ui(low_product.get_mpz_t(), std::min(65536, bound));
+                mpz_divexact(extra_product.get_mpz_t(), full_product.get_mpz_t(), low_product.get_mpz_t());
+            }
+#endif
             auto thread_func = [&](int thread_id) {
+#if defined(PPF_ANDROID_DIAGNOSTIC)
+                using DiagClock = std::chrono::steady_clock;
+                const auto diag_start = DiagClock::now();
+                timespec diag_cpu_start{}, diag_cpu_end{};
+                clock_gettime(CLOCK_THREAD_CPUTIME_ID, &diag_cpu_start);
+                unsigned long long diag_attempts = 0, diag_gmp = 0, diag_found = 0;
+                double diag_random_s = 0, diag_filter_s = 0, diag_gmp_s = 0, diag_count_s = 0;
+                auto diag_elapsed = [](auto a, auto b) { return std::chrono::duration<double>(b-a).count(); };
+#endif
                 gmp_randclass rng(gmp_randinit_default);
                 std::vector<unsigned char> bytes;
                 if (moderate_random) {
@@ -323,6 +367,46 @@ void iniciar_geracao_primos_gigantes_job(
                     3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97
                 };
                 const int reps_mr = moderate_random ? 25 : (bits_locais > 8192 ? 2 : 3);
+#if defined(PPF_IOS_PRIME_SEARCH_MODE)
+                std::vector<mpz_class> ready;
+                std::size_t next_ready = 0;
+                std::vector<unsigned char> batch_bytes;
+                mpz_class wheel_scratch, wheel_candidate, divisor;
+                const std::size_t batch_size = search_mode == 3 ? 128 : 32;
+                if (search_mode > 0) batch_bytes.resize(wheel.bytes() * batch_size);
+                auto next_wheel = [&](mpz_class& output) {
+                    while (next_ready >= ready.size()) {
+                        if (!continuar()) return false;
+                        ready.clear();
+                        next_ready = 0;
+                        preencher_aleatorio(batch_bytes);
+                        for (std::size_t offset = 0; offset < batch_bytes.size() && continuar(); offset += wheel.bytes()) {
+                            if (!wheel.sample(wheel_candidate, wheel_scratch, batch_bytes.data() + offset, wheel.bytes())) continue;
+                            g_prime_job.attempts.fetch_add(1);
+                            if (search_mode == 1) {
+                                if (!passa_filtros_moderados(wheel_candidate)) continue;
+                            } else if (!ppf_search::passes_groups(wheel_candidate, groups)) continue;
+                            if (search_mode == 3) {
+                                mpz_gcd(divisor.get_mpz_t(), wheel_candidate.get_mpz_t(), low_product.get_mpz_t());
+                                if (divisor != 1) continue;
+                            }
+                            ready.push_back(wheel_candidate);
+                        }
+                        if (search_mode == 3 && !ready.empty() && continuar()) {
+                            std::vector<std::size_t> indices(ready.size());
+                            std::iota(indices.begin(), indices.end(), 0);
+                            const auto survivors = ppf_batch::filter(ready, indices, extra_product);
+                            std::vector<mpz_class> filtered;
+                            filtered.reserve(survivors.size());
+                            for (auto index : survivors) filtered.push_back(std::move(ready[index]));
+                            ready.swap(filtered);
+                        }
+                    }
+                    if (!continuar()) return false;
+                    output = std::move(ready[next_ready++]);
+                    return true;
+                };
+#endif
 
                 while (continuar()) {
                     // Evita mutex no caminho quente: found_count atualiza junto com cada primo aceito.
@@ -332,6 +416,14 @@ void iniciar_geracao_primos_gigantes_job(
                     }
 
                     mpz_class candidato;
+#if defined(PPF_ANDROID_DIAGNOSTIC)
+                    auto diag_a = DiagClock::now();
+#endif
+#if defined(PPF_IOS_PRIME_SEARCH_MODE)
+                    if (search_mode > 0) {
+                        if (!next_wheel(candidato)) break;
+                    } else {
+#endif
                     if (moderate_random) {
                         preencher_aleatorio(bytes);
                         bytes.front() &= first_byte_mask;
@@ -341,16 +433,44 @@ void iniciar_geracao_primos_gigantes_job(
                     }
                     mpz_setbit(candidato.get_mpz_t(), bits_locais - 1);
                     mpz_setbit(candidato.get_mpz_t(), 0);
+#if defined(PPF_ANDROID_DIAGNOSTIC)
+                    auto diag_b = DiagClock::now();
+                    diag_random_s += diag_elapsed(diag_a, diag_b);
+#endif
                     g_prime_job.attempts.fetch_add(1);
+#if defined(PPF_ANDROID_DIAGNOSTIC)
+                    ++diag_attempts;
+                    auto diag_c = DiagClock::now();
+                    diag_count_s += diag_elapsed(diag_b, diag_c);
+#endif
 
                     if (moderate_random) {
-                        if (!passa_filtros_moderados(candidato)) continue;
+                        const bool passes = passa_filtros_moderados(candidato);
+#if defined(PPF_ANDROID_DIAGNOSTIC)
+                        diag_filter_s += diag_elapsed(diag_c, DiagClock::now());
+#endif
+                        if (!passes) continue;
                     } else {
                         const auto divisivel = std::any_of(std::begin(filtros_gigantes), std::end(filtros_gigantes),
                             [&](unsigned long p) { return mpz_divisible_ui_p(candidato.get_mpz_t(), p) != 0; });
+#if defined(PPF_ANDROID_DIAGNOSTIC)
+                        diag_filter_s += diag_elapsed(diag_c, DiagClock::now());
+#endif
                         if (divisivel) continue;
                     }
-                    if (mpz_probab_prime_p(candidato.get_mpz_t(), reps_mr) > 0) {
+#if defined(PPF_IOS_PRIME_SEARCH_MODE)
+                    }
+                    if (!continuar()) break;
+#endif
+#if defined(PPF_ANDROID_DIAGNOSTIC)
+                    ++diag_gmp;
+                    auto diag_d = DiagClock::now();
+#endif
+                    const bool probable = mpz_probab_prime_p(candidato.get_mpz_t(), reps_mr) > 0;
+#if defined(PPF_ANDROID_DIAGNOSTIC)
+                    diag_gmp_s += diag_elapsed(diag_d, DiagClock::now());
+#endif
+                    if (probable) {
                         std::lock_guard<std::mutex> lock(resultados_mutex);
                         if (continuar() &&
                             (int)resultados_locais.size() < quantidade_local &&
@@ -359,6 +479,9 @@ void iniciar_geracao_primos_gigantes_job(
                             entrada.valor = candidato;
                             entrada.thread_id = thread_id;
                             resultados_locais.push_back(std::move(entrada));
+#if defined(PPF_ANDROID_DIAGNOSTIC)
+                            ++diag_found;
+#endif
                             g_prime_job.found_count.store((int)resultados_locais.size());
                             {
                                 std::lock_guard<std::mutex> lock_preview(g_prime_job.mutex);
@@ -371,6 +494,11 @@ void iniciar_geracao_primos_gigantes_job(
                         }
                     }
                 }
+#if defined(PPF_ANDROID_DIAGNOSTIC)
+                clock_gettime(CLOCK_THREAD_CPUTIME_ID, &diag_cpu_end);
+                const double cpu = (diag_cpu_end.tv_sec-diag_cpu_start.tv_sec) + (diag_cpu_end.tv_nsec-diag_cpu_start.tv_nsec)/1e9;
+                __android_log_print(ANDROID_LOG_INFO, "PPF_DIAG", "WORKER threads=%d id=%d attempts=%llu gmp_calls=%llu found=%llu wall_s=%.6f cpu_s=%.6f random_prepare_s=%.6f filter_s=%.6f counter_s=%.6f gmp_s=%.6f", threads_locais, thread_id, diag_attempts, diag_gmp, diag_found, diag_elapsed(diag_start, DiagClock::now()), cpu, diag_random_s, diag_filter_s, diag_count_s, diag_gmp_s);
+#endif
             };
 
             std::vector<std::thread> threads;

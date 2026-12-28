@@ -384,7 +384,7 @@ public class MainActivity extends AppCompatActivity {
 
     public native String calcularPrimos(long n);
     private static native String specialPrimesNativo(int family, long limit, int count);
-    private static native String shortPrimesNativo(int bits, int count);
+    private static native String shortPrimesNativo(int bits, int count, int threads);
     private static native int shortPrimeCountNativo(int bits);
     private static native long nextPrimeBetweenNativo(long lower, long upper);
     private static native boolean ehPrimo64Nativo(long bits);
@@ -445,7 +445,9 @@ public class MainActivity extends AppCompatActivity {
     public native String superPrimosNativo(int bits, int quantidade, int threads, String caminhoArquivo);
     public native boolean testarPrimalidadeGiganteNativo(String numero, int repeticoes);
     public native void iniciarGeracaoPrimosGigantesJob(int bits, int quantidade, int threads, String caminhoArquivoSaida);
-    private native boolean iniciarPrimosAleatoriosJob(int bits, int quantidade, String caminhoArquivoSaida);
+    private native boolean iniciarPrimosAleatoriosJob(int bits, int quantidade, int threads, String caminhoArquivoSaida);
+    private static final String PREF_RANDOM_PRIME_THREADS = "ppf.randomPrimeThreads";
+    private Spinner randomPrimeThreadSelector;
     public native String obterStatusGeracaoPrimosGigantesJob();
     public native boolean geracaoPrimosGigantesJobConcluido();
     public native String obterResultadoGeracaoPrimosGigantesJob();
@@ -3015,6 +3017,18 @@ public class MainActivity extends AppCompatActivity {
         estilizarCampoEntrada(inputBits);
         contentContainer.addView(inputBits);
 
+        adicionarRotuloCampo("Threads");
+        Spinner threadSelector = new Spinner(this);
+        ArrayAdapter<String> threadAdapter = new ArrayAdapter<>(this,
+                android.R.layout.simple_spinner_item, new String[]{"1", "2", "3", "4", "5", "6", "7", "8"});
+        threadAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        threadSelector.setAdapter(threadAdapter);
+        int lastThreads = preferences.getInt(PREF_RANDOM_PRIME_THREADS, 6);
+        threadSelector.setSelection((lastThreads >= 1 && lastThreads <= 8 ? lastThreads : 6) - 1);
+        threadSelector.setEnabled(!geracaoAleatoriaAtiva.get());
+        randomPrimeThreadSelector = threadSelector;
+        contentContainer.addView(threadSelector);
+
         // Informações sobre bits vs dígitos
         TextView infoBits = new TextView(this);
         infoBits.setText("💡 Informações sobre tamanhos:\n" +
@@ -3056,6 +3070,7 @@ public class MainActivity extends AppCompatActivity {
 
                 int quantidade = Integer.parseInt(quantidadeStr);
                 int bits = Integer.parseInt(bitsStr);
+                int threads = threadSelector.getSelectedItemPosition() + 1;
 
                 if (quantidade <= 0 || quantidade > 50) {
                     Toast.makeText(this, "Quantidade deve ser entre 1 e 50", Toast.LENGTH_SHORT).show();
@@ -3083,16 +3098,18 @@ public class MainActivity extends AppCompatActivity {
                             + bits + " bits. Reduza a quantidade.", Toast.LENGTH_LONG).show();
                         return;
                     }
-                    mostrarPrimosCurtos(bits, quantidade);
+                    mostrarPrimosCurtos(bits, quantidade, threads);
                     return;
                 }
 
                 if (bits > LIMIAR_BITS_ROTA_NATIVA) {
-                    mostrarDialogoEscolhaPrimosUltra(bits, quantidade);
+                    mostrarDialogoEscolhaPrimosUltra(bits, quantidade, threads);
                     return;
                 }
 
                 if (!geracaoAleatoriaAtiva.compareAndSet(false, true)) return;
+                preferences.edit().putInt(PREF_RANDOM_PRIME_THREADS, threads).apply();
+                threadSelector.setEnabled(false);
                 cancelarOperacaoAtual.set(false);
                 if (btnCancelarOperacaoAtual != null) {
                     btnCancelarOperacaoAtual.setVisibility(View.VISIBLE);
@@ -3105,7 +3122,7 @@ public class MainActivity extends AppCompatActivity {
                     "Bits: " + bits
                 );
 
-                new Thread(() -> executarThreadPrimosAleatorios(bits, quantidade, cronometroAtivo)).start();
+                new Thread(() -> executarThreadPrimosAleatorios(bits, quantidade, threads, cronometroAtivo)).start();
 
             } catch (NumberFormatException e) {
                 Toast.makeText(this, "Digite números válidos", Toast.LENGTH_SHORT).show();
@@ -7086,13 +7103,14 @@ public class MainActivity extends AppCompatActivity {
 
 
 
-    private void mostrarPrimosCurtos(int bits, int quantidade) {
+    private void mostrarPrimosCurtos(int bits, int quantidade, int threads) {
         try {
-            String report = shortPrimesNativo(bits, quantidade);
+            String report = shortPrimesNativo(bits, quantidade, threads);
             if (report == null || report.isEmpty()) {
                 throw new IllegalStateException("Resultado nativo indisponivel");
             }
             registrarCalculo();
+            preferences.edit().putInt(PREF_RANDOM_PRIME_THREADS, threads).apply();
             salvarResultadoTemporario(report, "primos_aleatorios_bits");
         } catch (IllegalStateException e) {
             Log.e(TAG, "Falha ao sortear primos curtos", e);
@@ -7103,13 +7121,15 @@ public class MainActivity extends AppCompatActivity {
     /**
      * Acima de {@link #LIMIAR_BITS_ROTA_NATIVA}: avisar sobrecarga local ou compra in-app de entrega por e-mail.
      */
-    private void mostrarDialogoEscolhaPrimosUltra(int bits, int quantidade) {
+    private void mostrarDialogoEscolhaPrimosUltra(int bits, int quantidade, int threads) {
         AlertDialog.Builder dialogo = new AlertDialog.Builder(this)
                 .setTitle("Primos acima de " + LIMIAR_BITS_ROTA_NATIVA + " bits")
                 .setMessage("Gerar neste aparelho pode demorar muito, consumir bateria e esquentar o celular."
                         + (MONETIZACAO_ATIVA ? "\n\nTambém é possível comprar a entrega por e-mail." : ""))
                 .setPositiveButton("Gerar neste aparelho", (d, w) -> {
                     if (!geracaoAleatoriaAtiva.compareAndSet(false, true)) return;
+                    preferences.edit().putInt(PREF_RANDOM_PRIME_THREADS, threads).apply();
+                    if (randomPrimeThreadSelector != null) randomPrimeThreadSelector.setEnabled(false);
                     cancelarOperacaoAtual.set(false);
                     if (btnCancelarOperacaoAtual != null) {
                         btnCancelarOperacaoAtual.setVisibility(View.VISIBLE);
@@ -7122,7 +7142,7 @@ public class MainActivity extends AppCompatActivity {
                     if (resultadoView != null) {
                         resultadoView.setText("⏳ Preparando busca nativa...");
                     }
-                    new Thread(() -> executarThreadPrimosAleatorios(bits, quantidade, cronometroAtivo)).start();
+                    new Thread(() -> executarThreadPrimosAleatorios(bits, quantidade, threads, cronometroAtivo)).start();
                 });
         if (MONETIZACAO_ATIVA) {
             dialogo.setNeutralButton("Comprar Número de " + bits + " bits", (d, w) -> {
@@ -7174,12 +7194,12 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void executarThreadPrimosAleatorios(
-            int bits, int quantidade, CronometroOperacaoHandle cronometroAtivo) {
+            int bits, int quantidade, int threads, CronometroOperacaoHandle cronometroAtivo) {
         try {
             File arquivoPrimos = criarArquivoTempPrimosGigantes("primos_gigantes_");
             String resultado;
             try {
-                String relatorio = executarJobNativoPrimosGigantes(bits, quantidade, 0, status -> {
+                String relatorio = executarJobNativoPrimosGigantes(bits, quantidade, threads, status -> {
                     pararCronometroOperacao(cronometroAtivo);
                     runOnUiThread(() -> resultadoView.setText(status));
                 }, arquivoPrimos, true);
@@ -7206,6 +7226,7 @@ public class MainActivity extends AppCompatActivity {
             cancelarOperacaoAtual.set(false);
             runOnUiThread(() -> {
                 geracaoAleatoriaAtiva.set(false);
+                if (randomPrimeThreadSelector != null) randomPrimeThreadSelector.setEnabled(true);
                 if (btnCancelarOperacaoAtual != null) {
                     btnCancelarOperacaoAtual.setVisibility(View.GONE);
                 }
@@ -9204,12 +9225,13 @@ public class MainActivity extends AppCompatActivity {
             throw new IllegalArgumentException("arquivoSaidaPrimos");
         }
         if (modoAleatorio) {
-            if (!iniciarPrimosAleatoriosJob(bits, quantidade, arquivoSaidaPrimos.getAbsolutePath())) {
+            if (!iniciarPrimosAleatoriosJob(bits, quantidade, threads, arquivoSaidaPrimos.getAbsolutePath())) {
                 throw new IllegalStateException("Não foi possível iniciar a geração.");
             }
         } else {
             iniciarGeracaoPrimosGigantesJob(bits, quantidade, threads, arquivoSaidaPrimos.getAbsolutePath());
         }
+        final long inicioBusca = android.os.SystemClock.elapsedRealtime();
         while (!geracaoPrimosGigantesJobConcluido()) {
             if (cancelarOperacaoAtual.get()) {
                 cancelarGeracaoPrimosGigantesJob();
@@ -9217,7 +9239,11 @@ public class MainActivity extends AppCompatActivity {
                 throw new RuntimeException("Busca nativa cancelada pelo usuário");
             }
             if (onStatus != null) {
-                onStatus.accept(obterStatusGeracaoPrimosGigantesJob());
+                String status = obterStatusGeracaoPrimosGigantesJob();
+                if (modoAleatorio && android.os.SystemClock.elapsedRealtime() - inicioBusca >= 120000L) {
+                    status += "\n\nA busca ultrapassou 120 segundos. Se desejar, cancele e tente novamente com outra quantidade de threads.";
+                }
+                onStatus.accept(status);
             }
             try {
                 Thread.sleep(250);

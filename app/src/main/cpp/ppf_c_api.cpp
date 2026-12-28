@@ -63,7 +63,7 @@ extern "C" const char* ppf_short_primes(int bits, int count) {
 }
 
 extern "C" const char* ppf_short_primes_com_threads(int bits, int count, int threads) {
-#if defined(PPF_IOS_RANDOM_THREAD_SELECTION)
+#if defined(PPF_IOS_RANDOM_THREAD_SELECTION) || defined(PPF_ANDROID_RANDOM_THREAD_SELECTION) || defined(PPF_ANDROID_DIAGNOSTIC)
     if (threads < 1 || threads > 8) return nullptr;
     try {
         return retain_string(ppf::short_primes_report(bits, count, threads));
@@ -175,7 +175,7 @@ extern "C" bool ppf_iniciar_primos_aleatorios_job_com_threads(int bits, int quan
     if (bits <= PPF_SHORT_PRIME_MAX_BITS || bits > 33000 || quantidade < 1 || quantidade > 50 ||
         !caminho || !*caminho) return false;
     if (threads < 0 || threads > 8) return false;
-#if !defined(PPF_IOS_RANDOM_THREAD_SELECTION)
+#if !defined(PPF_IOS_RANDOM_THREAD_SELECTION) && !defined(PPF_ANDROID_RANDOM_THREAD_SELECTION) && !defined(PPF_ANDROID_DIAGNOSTIC)
     if (threads != 0) return false;
 #endif
     try {

@@ -43,6 +43,7 @@ public final class PrimeChainView extends LinearLayout {
         handle=create(73917);try{JSONArray array=new JSONArray(prefs.getString("board","[]"));if(array.length()==64){long[] saved=new long[64];for(int i=0;i<64;i++)saved[i]=array.getLong(i);restore(handle,saved);}}catch(Exception ignored){}
         LinearLayout header=new LinearLayout(context);header.setGravity(Gravity.CENTER_VERTICAL);addView(header);
         metrics=label("",18,0xFF235C65);metrics.setTypeface(null,Typeface.BOLD);metrics.setSingleLine(true);header.addView(metrics,new LayoutParams(0,dp(44),1));
+        Button back=button("‹",exit);back.setTextSize(26);back.setContentDescription("Voltar ao menu");header.addView(back,new LayoutParams(dp(44),dp(44)));
         soundButton=button("",this::toggleSound);header.addView(soundButton,new LayoutParams(dp(108),dp(44)));
         Button details=button("⋯",this::options);details.setTextSize(24);details.setContentDescription("Detalhes da partida");header.addView(details,new LayoutParams(dp(44),dp(44)));
         board=new Board(context);addView(board,new LayoutParams(LayoutParams.MATCH_PARENT,0,1));
@@ -176,7 +177,7 @@ public final class PrimeChainView extends LinearLayout {
                 if(path.size()>1){StringBuilder preview=new StringBuilder();long base=s[16+path.get(0)];for(int n=Math.max(1,path.size()-5);n<=path.size();n++){if(preview.length()>0)preview.append(" → ");preview.append(number(base*n));}status.setText(preview+" • solte para acumular iguais de "+number(base));}invalidate();return true;
             }
             if(e.getActionMasked()==MotionEvent.ACTION_CANCEL){path.clear();invalidate();return true;}
-            if(e.getActionMasked()==MotionEvent.ACTION_UP){performClick();if(path.size()>=2){int[] indices=new int[path.size()];for(int i=0;i<indices.length;i++)indices[i]=path.get(i);long value=s[16+indices[0]];int result=drag(handle,indices);selected=-1;if(result>0){String equation=number(value)+" × "+indices.length+" = "+number(value*indices.length);addCalculation(equation+" • acumulado");showResult(equation,"Acumulado",false);effect(path,false);play("combo");refresh(equation+". Agora selecione duas peças para tentar um primo.");}else refresh("Sequência inválida ou valor grande demais. Nada foi perdido.");}else if(!path.isEmpty()&&index==path.get(0))click(index);path.clear();invalidate();return true;}
+            if(e.getActionMasked()==MotionEvent.ACTION_UP){performClick();if(path.size()>=2){int[] indices=new int[path.size()];for(int i=0;i<indices.length;i++)indices[i]=path.get(i);long value=s[16+indices[0]];int result=drag(handle,indices);selected=-1;if(result>0){String equation=number(value)+" × "+indices.length+" = "+number(value*indices.length);addCalculation(equation+" • acumulado");resultAt=0;effect(path,false);play("combo");refresh(equation+". Agora selecione duas peças para tentar um primo.");}else refresh("Sequência inválida ou valor grande demais. Nada foi perdido.");}else if(!path.isEmpty()&&index==path.get(0))click(index);path.clear();invalidate();return true;}
             return true;
         }
         @Override public boolean performClick(){super.performClick();return true;}

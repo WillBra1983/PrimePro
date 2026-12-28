@@ -1364,6 +1364,7 @@ struct PrimeChainView: View {
                 HStack(spacing:8) {
                     Text("\(model.s[2].formatted()) pontos").font(.headline.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.5).accessibilityLabel("Pontuação: \(model.s[2])")
                     Spacer(minLength:0)
+                    Button {dismiss()} label:{Image(systemName:"chevron.left").frame(width:44,height:44)}.accessibilityLabel("Voltar ao menu")
                     Button {sound.toggle();if !sound{audio.stop()}} label:{Image(systemName:sound ? "speaker.wave.2.fill" : "speaker.slash.fill").frame(width:44,height:44)}.accessibilityLabel(sound ? "Som ligado. Desligar som" : "Som desligado. Ligar som")
                     Button {path=[];showHistory=true} label:{Image(systemName:"ellipsis.circle").frame(width:44,height:44)}.accessibilityLabel("Detalhes da partida")
                 }
@@ -1464,7 +1465,7 @@ struct PrimeChainView: View {
                 if path.count>1 {let base=model.s[16+path[0]];model.message=(max(1,path.count-5)...path.count).map {model.number(base*Int64($0))}.joined(separator:" → ")+" • solte para acumular iguais de \(model.number(base))"}
             }.onEnded{value in
                 let original=path
-                if original.count>=2 {let result=model.accumulate(original);if result>0{showCalculation(false,accumulated:true);showEffect(original,false);audio.play("ppf_pm_combo",enabled:sound)}}
+                if original.count>=2 {let result=model.accumulate(original);if result>0{resultEquation=nil;showEffect(original,false);audio.play("ppf_pm_combo",enabled:sound)}}
                 else if let first=original.first,first == index(value.location,cellWidth,cellHeight){attempt(first)}
                 path=[]
             })
@@ -1479,10 +1480,10 @@ struct PrimeChainView: View {
         path.append(i);model.selected=nil;audio.play("ppf_pm_tap",enabled:sound)
     }
     private func attempt(_ index:Int){let first=model.selected;let result=model.tap(index);if result>0,let first {showCalculation(result == 2);showEffect([first,index],result == 2);audio.play(result == 2 ? "ppf_pm_prime" : "ppf_pm_composite",enabled:sound)}}
-    private func showCalculation(_ prime:Bool,accumulated:Bool=false){
+    private func showCalculation(_ prime:Bool){
         resultPrime=prime
-        resultEquation=accumulated ? "\(model.number(model.s[7])) × \(model.s[8]) = \(model.number(model.s[9]))" : "\(model.number(model.s[7])) + \(model.operand(model.s[8])) = \(model.number(model.s[9]))"
-        resultLabel=accumulated ? "Acumulado" : prime ? "Primo · +\(model.s[9]) pontos" : model.s[9]>=2 ? "Composto · sem pontos" : "Não é primo · sem pontos"
+        resultEquation="\(model.number(model.s[7])) + \(model.operand(model.s[8])) = \(model.number(model.s[9]))"
+        resultLabel=prime ? "Primo · +\(model.s[9]) pontos" : model.s[9]>=2 ? "Composto · sem pontos" : "Não é primo · sem pontos"
         resultSerial+=1
     }
     private func showEffect(_ indices:[Int],_ prime:Bool){effects=Set(indices);primeEffect=prime;effectSeed+=1}
