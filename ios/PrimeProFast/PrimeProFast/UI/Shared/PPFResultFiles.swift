@@ -11,6 +11,77 @@ struct PPFReport: Sendable {
 /// Prepara relatórios e arquivos temporários para visualização ou exportação.
 enum PPFResultFiles {
     static let tempSubfolder = "temp_primos"
+    static let randomHistoryPrefix = "primos_aleatorios_bits_"
+
+    static func randomHistoryDirectory() throws -> URL {
+        let documents = try FileManager.default.url(
+            for: .documentDirectory, in: .userDomainMask, appropriateFor: nil, create: true
+        )
+        let directory = documents.appendingPathComponent("Historico dos Primos", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return directory
+    }
+
+    private static func isRandomReport(_ url: URL) -> Bool {
+        url.lastPathComponent.hasPrefix(randomHistoryPrefix)
+            && ["html", "txt"].contains(url.pathExtension.lowercased())
+    }
+
+    /// The old build wrote full reports to tmp. Copy them verbatim; never erase
+    /// the source or overwrite a different existing report.
+    static func recoverRandomPrimeReports() throws {
+        let directory = try randomHistoryDirectory()
+        let source = try tempDirectory()
+        let files = try FileManager.default.contentsOfDirectory(
+            at: source, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles]
+        )
+        var firstError: Error?
+        for file in files where isRandomReport(file) {
+            do {
+                guard try file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { continue }
+                let data = try Data(contentsOf: file)
+                guard !data.isEmpty else { continue }
+                let target = directory.appendingPathComponent(file.lastPathComponent)
+                if FileManager.default.fileExists(atPath: target.path) {
+                    guard try Data(contentsOf: target) == data else {
+                        throw CocoaError(.fileWriteFileExists)
+                    }
+                } else {
+                    try FileManager.default.copyItem(at: file, to: target)
+                    guard try Data(contentsOf: target) == data else {
+                        throw CocoaError(.fileWriteUnknown)
+                    }
+                }
+            } catch {
+                if firstError == nil { firstError = error }
+            }
+        }
+        if let firstError { throw firstError }
+    }
+
+    static func randomHistoryURLs() throws -> [URL] {
+        try FileManager.default.contentsOfDirectory(
+            at: randomHistoryDirectory(), includingPropertiesForKeys: [.isRegularFileKey],
+            options: [.skipsHiddenFiles]
+        ).filter { isRandomReport($0) }.sorted {
+            $0.lastPathComponent > $1.lastPathComponent
+        }
+    }
+
+    static func randomHistoryText(at url: URL) throws -> String {
+        let content = try readUTF8(at: url)
+        guard url.pathExtension.lowercased() == "html" else { return content }
+        guard let start = content.range(of: "<pre id=\"raw\">"),
+              let end = content.range(of: "</pre>", range: start.upperBound..<content.endIndex) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        return String(content[start.upperBound..<end.lowerBound])
+            .replacingOccurrences(of: "&lt;", with: "<")
+            .replacingOccurrences(of: "&gt;", with: ">")
+            .replacingOccurrences(of: "&quot;", with: "\"")
+            .replacingOccurrences(of: "&#39;", with: "'")
+            .replacingOccurrences(of: "&amp;", with: "&")
+    }
 
     static func timestamp() -> String {
         let f = DateFormatter()
@@ -203,7 +274,13 @@ enum PPFResultFiles {
         let plain = !prefix.hasPrefix("tutorial_") && content.utf8.count > 500_000
         let ext = plain ? "txt" : extensionForPrefix(prefix)
         let name = "\(prefix)_\(timestamp())_\(UUID().uuidString).\(ext)"
-        let url = try tempDirectory().appendingPathComponent(name)
+        let directory: URL
+        if prefix == "primos_aleatorios_bits" {
+            directory = try randomHistoryDirectory()
+        } else {
+            directory = try tempDirectory()
+        }
+        let url = directory.appendingPathComponent(name)
         let finalContent: String
         if prefix.hasPrefix("tutorial_") || plain {
             finalContent = content

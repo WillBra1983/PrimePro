@@ -28,6 +28,13 @@ struct RandomPrimesView: View {
             title: "Primos Aleatórios",
             subtitle: "O tempo de busca pode variar mesmo com a mesma quantidade de bits."
         ) { result, loading in
+            NavigationLink {
+                RandomPrimeHistoryView()
+            } label: {
+                Label("Histórico de resultados", systemImage: "clock.arrow.circlepath")
+            }
+            .disabled(loading.wrappedValue)
+
             TextField("Quantidade (1–50)", text: $quantidade)
                 .keyboardType(.numberPad)
                 .textFieldStyle(.roundedBorder)
@@ -219,5 +226,72 @@ struct RandomPrimesView: View {
         )
         guard !relatorio.isEmpty else { return "" }
         return PPFResultFiles.appendFullDecimals(from: arquivoPrimos, to: relatorio)
+    }
+}
+
+/// Opens the saved report with its complete decimal values and certificates.
+private struct RandomPrimeHistoryView: View {
+    @EnvironmentObject private var appState: AppState
+    @State private var files: [URL] = []
+    @State private var warning: String?
+    @State private var loading = true
+
+    var body: some View {
+        List {
+            if loading {
+                ProgressView("Buscando relatórios...")
+            } else if files.isEmpty {
+                Text("Nenhum relatório disponível. Arquivos temporários que o iOS já removeu não podem ser recuperados.")
+                    .foregroundStyle(.secondary)
+            }
+            if let warning {
+                Text(warning).font(.footnote).foregroundStyle(.orange)
+            }
+            ForEach(files, id: \.self) { file in
+                Button {
+                    do {
+                        let text = try PPFResultFiles.randomHistoryText(at: file)
+                        appState.openExistingResultViewer(url: file, title: "Primos Aleatórios", text: text)
+                    } catch {
+                        warning = "Não foi possível abrir este relatório: \(error.localizedDescription)"
+                    }
+                } label: {
+                    Label(dateLabel(file), systemImage: "doc.text")
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .navigationTitle("Histórico de resultados")
+        .navigationBarTitleDisplayMode(.inline)
+        .task { @MainActor in refresh() }
+        .refreshable { await MainActor.run { refresh() } }
+    }
+
+    @MainActor private func refresh() {
+        loading = true
+        warning = nil
+        do {
+            try PPFResultFiles.recoverRandomPrimeReports()
+        } catch {
+            warning = "Alguns arquivos antigos não puderam ser recuperados. Os originais foram preservados."
+        }
+        do {
+            files = try PPFResultFiles.randomHistoryURLs()
+        } catch {
+            warning = "Não foi possível consultar o histórico: \(error.localizedDescription)"
+        }
+        loading = false
+    }
+
+    private func dateLabel(_ file: URL) -> String {
+        let pieces = file.deletingPathExtension().lastPathComponent.split(separator: "_")
+        guard pieces.count >= 5 else { return file.lastPathComponent }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyyMMdd_HHmmss"
+        guard let date = formatter.date(from: "\(pieces[3])_\(pieces[4])") else { return file.lastPathComponent }
+        formatter.locale = Locale(identifier: "pt_BR")
+        formatter.dateFormat = "dd/MM/yyyy – HH:mm:ss"
+        return formatter.string(from: date)
     }
 }

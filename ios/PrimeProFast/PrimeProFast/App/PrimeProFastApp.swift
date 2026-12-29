@@ -31,7 +31,9 @@ struct PrimeProFastApp: App {
     @StateObject private var appState = AppState()
 
     init() {
-        PPFResultFiles.purgeOldTemporaryResults()
+        // Preserve the previous TestFlight reports before any cleanup.
+        // The history screen retries if the protected files are unavailable.
+        try? PPFResultFiles.recoverRandomPrimeReports()
     }
 
     var body: some Scene {
