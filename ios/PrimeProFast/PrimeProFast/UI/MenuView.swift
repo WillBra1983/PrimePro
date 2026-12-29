@@ -17,7 +17,7 @@ struct MenuView: View {
 
     private var cards: [MenuCard] {
         [
-            MenuCard(title: "Primos por Intervalo", emoji: "📊", description: "Liste todos os primos até N.") { AnyView(IntervalPrimesView()) },
+            MenuCard(title: "Primos por Intervalo", emoji: "📊", description: "Liste primos até um limite ou entre dois valores.") { AnyView(IntervalPrimesView()) },
             MenuCard(title: "Primos Especiais", emoji: "✨", description: "Gêmeos, Sophie Germain, Fermat e mais.") { AnyView(SpecialPrimesView()) },
             MenuCard(title: "Primos Aleatórios", emoji: "🎲", description: "Gere primos com o tamanho escolhido.") { AnyView(RandomPrimesView()) },
             MenuCard(title: "Conjectura de Legendre", emoji: "📐", description: "Explore a conjectura de Legendre.") { AnyView(LegendreView()) },
@@ -121,22 +121,25 @@ private struct GuideContent: UIViewRepresentable {
         let configuration = WKWebViewConfiguration()
         configuration.defaultWebpagePreferences.allowsContentJavaScript = false
         let view = WKWebView(frame: .zero, configuration: configuration)
-        let body = sections.compactMap { section -> String? in
-            guard section.count == 2 else { return nil }
-            return "<section><h2>\(section[0])</h2>\(section[1])</section>"
+        let valid = sections.filter { $0.count == 2 }
+        let navigation = valid.enumerated().map { index, section in
+            "<a href='#secao\(index)'>\(section[0])</a>"
+        }.joined()
+        let body = valid.enumerated().map { index, section in
+            "<section id='secao\(index)'><h2>\(section[0])</h2>\(section[1])</section>"
         }.joined()
         view.loadHTMLString("""
             <!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
             <meta name="viewport" content="width=device-width, initial-scale=1">
             <style>
-            :root { color-scheme: light dark; }
-            body { margin: 0 auto; max-width: 46rem; padding: 0 18px 24px;
-                   font: -apple-system-body; line-height: 1.55; }
-            h2 { font-size: 1.15em; margin: 0 0 8px; }
-            p { margin: 0 0 10px; }
-            section { padding: 18px 0; border-bottom: 1px solid rgba(128,128,128,.35); }
-            .exemplo { padding: 8px 12px; border-left: 3px solid #2e7d6f; }
-            </style></head><body>\(body)</body></html>
+            :root{color-scheme:light dark;--paper:#fff;--ink:#203047;--muted:#506079;--line:#dce4ec;--accent:#156d64;--example:#eef8f5;--nav:#f1f5f9}
+            @media(prefers-color-scheme:dark){:root{--paper:#171d26;--ink:#edf2f7;--muted:#b8c4d1;--line:#3a4658;--accent:#76d5bf;--example:#243b36;--nav:#26313e}}
+            *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.65 system-ui,sans-serif;overflow-wrap:break-word}
+            main{max-width:46rem;margin:auto;padding:20px 18px 32px}h2{font-size:1.22rem;line-height:1.35;margin:0 0 12px;color:var(--accent)}
+            p{margin:0 0 12px}ul,ol{padding-left:1.35rem;margin:0 0 12px}li{margin:7px 0}section{padding:22px 0;border-bottom:1px solid var(--line);scroll-margin-top:12px}
+            nav{background:var(--nav);border:1px solid var(--line);border-radius:12px;padding:12px 16px}nav strong{display:block;margin-bottom:4px}nav a{display:block;color:var(--accent);padding:6px 0;text-decoration:underline;text-underline-offset:3px}
+            .exemplo{background:var(--example);padding:12px 14px;border-left:3px solid var(--accent);border-radius:6px;margin:12px 0}details{border:1px solid var(--line);border-radius:9px;padding:12px 14px;margin-top:10px}summary{cursor:pointer;color:var(--accent);font-weight:600}details p{margin:12px 0 0}
+            </style></head><body><main><nav aria-label="Conteúdo da aula"><strong>Nesta aula</strong>\(navigation)</nav>\(body)</main></body></html>
             """, baseURL: nil)
         return view
     }

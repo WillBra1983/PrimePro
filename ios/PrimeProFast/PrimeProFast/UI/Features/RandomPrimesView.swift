@@ -8,6 +8,7 @@ struct RandomPrimesView: View {
     @State private var bits = "1024"
     @AppStorage("ppf.randomPrimeThreads") private var lastUsedThreads = 6
     @State private var selectedThreads = 6
+    @State private var certified = false
     @State private var startedAt: Date?
     @State private var cancellation: PPFNative.Cancellation?
     @State private var confirmsLargeRequest = false
@@ -19,6 +20,7 @@ struct RandomPrimesView: View {
         let bits: Int
         let quantity: Int
         let threads: Int
+        let certified: Bool
     }
 
     var body: some View {
@@ -43,6 +45,13 @@ struct RandomPrimesView: View {
             .pickerStyle(.menu)
             .disabled(loading.wrappedValue)
 
+            Toggle("Maurer / Pocklington (experimental)", isOn: $certified)
+                .disabled(loading.wrappedValue)
+            if certified {
+                Text("A partir de 13 bits: gera e verifica o certificado. A busca pode demorar mais; a amostragem é estruturada.")
+                    .font(.footnote)
+            }
+
             Button("Gerar primos aleatórios") {
                 guard let q = Int(quantidade), (1...50).contains(q),
                       let b = Int(bits), (1...33000).contains(b) else {
@@ -51,7 +60,7 @@ struct RandomPrimesView: View {
                 }
                 focusedField = nil
                 let threads = (1...8).contains(selectedThreads) ? selectedThreads : 6
-                let request = GenerationRequest(bits: b, quantity: q, threads: threads)
+                let request = GenerationRequest(bits: b, quantity: q, threads: threads, certified: certified)
                 if b > appState.limiarBitsNativo {
                     pendingRequest = request
                     confirmsLargeRequest = true
@@ -156,6 +165,7 @@ struct RandomPrimesView: View {
                 bits: b,
                 quantity: q,
                 threads: request.threads,
+                certified: request.certified,
                 token: token,
                 onStatus: { status in
                     Task { @MainActor in
@@ -185,6 +195,7 @@ struct RandomPrimesView: View {
         bits: Int,
         quantity: Int,
         threads: Int,
+        certified: Bool,
         token: PPFNative.Cancellation,
         onStatus: @escaping (String) -> Void
     ) -> String {
@@ -203,7 +214,8 @@ struct RandomPrimesView: View {
             caminho: arquivoPrimos,
             onStatus: onStatus,
             shouldCancel: { token.isRequested },
-            randomCard: true
+            randomCard: true,
+            certified: certified
         )
         guard !relatorio.isEmpty else { return "" }
         return PPFResultFiles.appendFullDecimals(from: arquivoPrimos, to: relatorio)

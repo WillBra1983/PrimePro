@@ -230,8 +230,9 @@ enum PPFResultFiles {
         return try writeText(finalContent, to: url)
     }
 
-    static func writeIntervalTextExport(_ content: String, n: Int64) throws -> URL {
-        let name = "primos_\(n)_\(timestamp()).txt"
+    static func writeIntervalTextExport(_ content: String, n: Int64, inicio: Int64 = 1) throws -> URL {
+        let range = inicio == 1 ? "\(n)" : "\(inicio)_a_\(n)"
+        let name = "primos_\(range)_\(timestamp()).txt"
         let directory = try tempDirectory().appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let url = directory.appendingPathComponent(name)

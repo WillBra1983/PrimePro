@@ -1,4 +1,5 @@
 #include "ppf_prime_cards.h"
+#include "ppf_segmented_sieve.h"
 #include "ppf_c_api.h"
 
 #include <algorithm>
@@ -126,6 +127,86 @@ u64 odd_palindrome(u64 prefix) {
     return result;
 }
 
+// Exact odd-only sieve for exhaustive special-prime queries. Packed flags
+// use about 0.625 MB at the existing limit, improving cache locality.
+class SpecialSieve {
+    std::vector<bool> composite;
+public:
+    explicit SpecialSieve(int limit) : composite(static_cast<std::size_t>(limit / 2 + 1), 0) {
+        for (int p = 3; p <= limit / p; p += 2) {
+            if (composite[p / 2]) continue;
+            for (int i = p * p; i <= limit; i += 2 * p) composite[i / 2] = 1;
+        }
+    }
+    bool prime(u64 p) const {
+        return p == 2 || (p >= 3 && (p & 1) && !composite[p / 2]);
+    }
+};
+
+constexpr u64 special_wheel = 30030;
+constexpr std::array<u64, 6> wheel_primes{{2,3,5,7,11,13}};
+
+const std::vector<int>& pair_residues(int family) {
+    static const auto all = [] {
+        std::array<std::vector<int>, 4> result;
+        for (int f=0; f<4; ++f) {
+            for (u64 p=1; p<special_wheel; ++p) {
+                const auto q=partner(f,p);
+                bool keep=true;
+                for (auto d : wheel_primes) {
+                    if (p%d==0 || q%d==0) { keep=false; break; }
+                }
+                if (keep) result[f].push_back(static_cast<int>(p));
+            }
+        }
+        return result;
+    }();
+    return all[family];
+}
+
+// Every candidate occupies one equally likely slot. Include small exceptional
+// primes separately, since a prime may itself divide the wheel modulus.
+class PairPopulation {
+    const std::vector<int>& residues;
+    std::vector<u64> exceptions;
+    u64 offset=0, regular=0;
+public:
+    PairPopulation(int family, u64 limit) : residues(pair_residues(family)) {
+        const u64 max_p = family == PPF_SPECIAL_SOPHIE
+            ? (limit-1)/2 : limit-(partner(family,3)-3);
+        for (auto p : wheel_primes) {
+            if (p <= max_p && is_prime_u64(partner(family,p))) exceptions.push_back(p);
+        }
+        if (max_p < 17) return;
+        offset=static_cast<u64>(std::lower_bound(residues.begin(),residues.end(),17)-residues.begin());
+        const auto all= max_p/special_wheel*residues.size()
+            + static_cast<u64>(std::upper_bound(residues.begin(),residues.end(),
+                static_cast<int>(max_p%special_wheel))-residues.begin());
+        regular=all>offset ? all-offset : 0;
+    }
+    u64 size() const { return regular+exceptions.size(); }
+    u64 at(u64 slot) const {
+        if (slot<exceptions.size()) return exceptions[slot];
+        const auto index=slot-exceptions.size()+offset;
+        return index/residues.size()*special_wheel+residues[index%residues.size()];
+    }
+};
+
+bool pair_passes_small_filter(u64 p, u64 q) {
+    for (u64 d : {17,19,23,29,31,37,41,43,47,53,59,61,67,71,73,79,83,89,97}) {
+        if ((p!=d && p%d==0) || (q!=d && q%d==0)) return false;
+    }
+    return true;
+}
+
+std::mt19937_64 special_random_engine() {
+    std::random_device entropy;
+    std::array<std::uint32_t, 8> seeds{};
+    for (auto& seed : seeds) seed=entropy();
+    std::seed_seq sequence(seeds.begin(),seeds.end());
+    return std::mt19937_64(sequence);
+}
+
 std::vector<u64> sample_special_primes(int family, u64 limit, int count, std::mt19937_64& rng) {
     const bool palindromes = family == PPF_SPECIAL_PALINDROMES;
     struct PrefixRange { u64 first, size; };
@@ -141,11 +222,12 @@ std::vector<u64> sample_special_primes(int family, u64 limit, int count, std::mt
             population += size;
         }
         ++population;  // 11 is the only prime palindrome with even length.
-    } else {
-        const u64 max_p = family == PPF_SPECIAL_SOPHIE ? (limit - 1) / 2
-                                                      : limit - (partner(family, 3) - 3);
-        population = (max_p - 1) / 2 + (family == PPF_SPECIAL_SOPHIE);
     }
+    // Only construct a wheel for pair families. The palindrome branch uses
+    // its own uniformly indexed prefix population.
+    const PairPopulation pairs(palindromes ? PPF_SPECIAL_TWINS : family, limit);
+    if (!palindromes) population = pairs.size();
+    if (population == 0) return {};
     std::uniform_int_distribution<u64> choose(0, population - 1);
     std::unordered_set<u64> seen;
     std::vector<u64> result;
@@ -164,11 +246,11 @@ std::vector<u64> sample_special_primes(int family, u64 limit, int count, std::mt
                 slot -= range.size;
             }
         } else {
-            p = family == PPF_SPECIAL_SOPHIE && slot == population - 1 ? 2 : 2 * slot + 3;
+            p = pairs.at(slot);
         }
         if (seen.count(p) != 0) continue;
         const auto q = partner(family, p);
-        if (q != 0 && (!is_prime_u64(q) || q > limit)) continue;
+        if (q != 0 && (q > limit || !pair_passes_small_filter(p,q) || !is_prime_u64(q))) continue;
         if (!is_prime_u64(p)) continue;
         seen.insert(p);
         result.push_back(p);
@@ -248,31 +330,47 @@ std::string ppf::special_primes_report(int family, std::int64_t limit, int count
         return report;
     }
     const bool exhaustive = limit <= PPF_SPECIAL_SIEVE_LIMIT;
-    std::mt19937_64 rng(std::random_device{}());
+    auto rng = special_random_engine();
     std::vector<u64> sample;
     sample.reserve(count);
     int matches = 0;
     if (!exhaustive) {
         sample = sample_special_primes(family, static_cast<u64>(limit), count, rng);
     } else {
-        const auto sieve_limit = static_cast<int>(limit);
-        const auto flags = prime_flags(sieve_limit);
-        // Reservoir sampling avoids retaining the full list and gives each match the same chance.
-        for (int p = 2; p <= sieve_limit; ++p) {
-            if (!flags[p]) continue;
-            const auto q = partner(family, p);
-            if (q != 0) {
-                if (q > static_cast<u64>(sieve_limit) || !flags[q]) continue;
-            } else {
-                const auto decimal = std::to_string(p);
-                if (!std::equal(decimal.begin(), decimal.end(), decimal.rbegin())) continue;
-            }
+        const SpecialSieve sieve(static_cast<int>(limit));
+        // Reservoir sampling: every eligible prime/pair has equal chance
+        // of inclusion, even when not enough results are requested to list all.
+        const auto record = [&](u64 p) {
             ++matches;
-            if (static_cast<int>(sample.size()) < count) {
-                sample.push_back(p);
-            } else {
+            if (static_cast<int>(sample.size()) < count) sample.push_back(p);
+            else {
                 const int index = std::uniform_int_distribution<int>(0, matches - 1)(rng);
                 if (index < count) sample[index] = p;
+            }
+        };
+        if (family == PPF_SPECIAL_PALINDROMES) {
+            for (u64 prefix=1; ; ++prefix) {
+                const auto p=odd_palindrome(prefix);
+                if (p>static_cast<u64>(limit)) break;
+                if (sieve.prime(p)) record(p);
+            }
+            if (limit>=11) record(11);
+        } else {
+            const auto consider = [&](u64 p) {
+                const u64 q=partner(family,p);
+                if (q<=static_cast<u64>(limit) && sieve.prime(p) && sieve.prime(q)) record(p);
+            };
+            for (u64 p : wheel_primes) if (p<=static_cast<u64>(limit)) consider(p);
+            const auto& residues=pair_residues(family);
+            const auto max_p=family==PPF_SPECIAL_SOPHIE ? (static_cast<u64>(limit)-1)/2
+                : (static_cast<u64>(limit)>partner(family,3)-3
+                    ? static_cast<u64>(limit)-(partner(family,3)-3) : 0);
+            for (u64 base=0; base<=max_p; base+=special_wheel) {
+                for (int residue : residues) {
+                    const auto p=base+residue;
+                    if (p>max_p) break;
+                    if (p>=17) consider(p);
+                }
             }
         }
     }
@@ -345,29 +443,30 @@ std::string ppf::legendre_report(std::int64_t first, std::int64_t last) {
     }
     const auto lo = first * first + 1;
     const auto hi = (last + 1) * (last + 1) - 1;
-    std::vector<bool> flags(static_cast<std::size_t>(hi - lo + 1), true);
-    const auto bases = prime_flags(static_cast<int>(last + 1));
-    for (std::int64_t p = 2; p <= last + 1; ++p) {
-        if (!bases[p]) continue;
-        const auto start = std::max(p * p, ((lo + p - 1) / p) * p);
-        for (auto multiple = start; multiple <= hi; multiple += p) flags[multiple - lo] = false;
-    }
+    const auto total = static_cast<std::size_t>(last - first + 1);
+    std::vector<std::string> lists(total);
+    std::vector<int> counts(total, 0);
+    std::size_t index = 0;
+    auto square = (first + 1) * (first + 1);
+    // Reuse the exact odd-only segmented sieve, retaining only the decimal
+    // lists required by the existing report, not a second full flag array.
+    visit_interval_primes(lo, hi, [&](std::int64_t p) {
+        while (p >= square && index + 1 < total) {
+            ++index;
+            const auto next = first + static_cast<std::int64_t>(index) + 1;
+            square = next * next;
+        }
+        if (counts[index]++) lists[index] += ", ";
+        lists[index] += std::to_string(p);
+    });
     std::ostringstream report;
     report << "CONJECTURA DE LEGENDRE";
     for (auto n = first; n <= last; ++n) {
+        const auto i = static_cast<std::size_t>(n - first);
         const auto a = n * n;
         const auto b = (n + 1) * (n + 1);
-        int count = 0;
-        for (auto p = a + 1; p < b; ++p) if (flags[p - lo]) ++count;
         report << "\n\nn = " << n << " | Intervalo (" << a << ", " << b
-               << ")\nPrimos encontrados: " << count << "\n";
-        bool first_prime = true;
-        for (auto p = a + 1; p < b; ++p) {
-            if (!flags[p - lo]) continue;
-            if (!first_prime) report << ", ";
-            report << p;
-            first_prime = false;
-        }
+               << ")\nPrimos encontrados: " << counts[i] << "\n" << lists[i];
     }
     return report.str();
 }
@@ -391,28 +490,7 @@ std::string ppf::prime_stats_report(std::int64_t limit) {
         if (gap == 2) ++twins;
         previous = p;
     };
-    constexpr std::int64_t block_odds = 1 << 19;
-    const int root = static_cast<int>(std::sqrt(static_cast<double>(limit)));
-    const auto base_flags = prime_flags(std::max(root, 2));
-    std::vector<int> bases;
-    for (int p = 3; p <= root; p += 2) {
-        if (base_flags[p]) bases.push_back(p);
-    }
-    std::vector<unsigned char> composite(static_cast<std::size_t>(block_odds));
-    for (std::int64_t low = 3; low <= limit; low += 2 * block_odds) {
-        const auto high = std::min(limit, low + 2 * (block_odds - 1));
-        const auto count_odds = (high - low) / 2 + 1;
-        std::fill_n(composite.begin(), count_odds, 0);
-        for (std::int64_t p : bases) {
-            if (p * p > high) break;
-            auto first = std::max(p * p, ((low + p - 1) / p) * p);
-            if (first % 2 == 0) first += p;
-            for (auto idx = (first - low) / 2; idx < count_odds; idx += p) composite[idx] = 1;
-        }
-        for (std::int64_t idx = 0; idx < count_odds; ++idx) {
-            if (!composite[idx]) record(low + 2 * idx);
-        }
-    }
+    visit_interval_primes(limit, [&](std::int64_t p) { if (p != 2) record(p); });
     const double estimate = logarithmic_integral_from_two(limit);
     const auto elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - start);
     std::ostringstream report;

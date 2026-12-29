@@ -52,6 +52,10 @@ enum PPFNative {
         withCStringResult { ppf_calcular_primos(n) }
     }
 
+    static func calcularPrimosIntervalo(_ inicio: Int64, _ fim: Int64) -> String {
+        withCStringResult { ppf_calcular_primos_intervalo(inicio, fim) }
+    }
+
     static func specialPrimes(family: Int32, limit: Int, count: Int) -> String {
         withCStringResult { ppf_special_primes(family, Int64(limit), Int32(clamping: count)) }
     }
@@ -141,13 +145,15 @@ enum PPFNative {
         caminho: URL,
         onStatus: @escaping (String) -> Void,
         shouldCancel: @escaping () -> Bool,
-        randomCard: Bool = false
+        randomCard: Bool = false,
+        certified: Bool = false
     ) -> String {
         guard !shouldCancel() else { return "Operação cancelada." }
         let path = caminho.path
         if randomCard {
             let started = path.withCString {
-                ppf_iniciar_primos_aleatorios_job_com_threads(Int32(bits), Int32(quantidade), Int32(threads), $0)
+                certified ? ppf_iniciar_primos_comprovados_job(Int32(bits), Int32(quantidade), Int32(threads), $0)
+                    : ppf_iniciar_primos_aleatorios_job_com_threads(Int32(bits), Int32(quantidade), Int32(threads), $0)
             }
             guard started else { return "Não foi possível iniciar a geração." }
         } else {

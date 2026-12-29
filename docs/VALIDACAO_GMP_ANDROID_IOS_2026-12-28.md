@@ -98,3 +98,24 @@ Na fonte do aplicativo completo, a chamada anterior encaminhava zero threads à 
 Linkagem ARM64 de `libsuper_primos.so` com todos os componentes nativos e GMP otimizada concluída, com `--no-undefined`, sem `TEXTREL`, símbolos JNI `MainActivity_iniciarPrimosAleatoriosJob` e `MainActivity_shortPrimesNativo` exportados. SHA256 `2C95576753EE5578BEB913247FE658D92BC394E83EF805723079F4951659DFA1`. O compilador relatou um aviso preexistente em `ppf_arcade.cpp` sobre infinito e `-ffast-math`; não foi alterado nesta auditoria.
 
 O Gradle offline avançou com cópia do cache local de dependências, porém a primeira tentativa falhou em `compileDebugJavaWithJavac` com `AccessDeniedException` em `jetified-kotlin-stdlib-1.8.22.jar` e erros de resolução de classes presentes no projeto. Log `build/gradle-android-full-offline.log`. A opção `-PppfExperimentalGmpDir` foi adicionada e exige `-PppfDiagnostic=true`, de forma que a GMP alternativa não seja incorporada inadvertidamente a uma versão de produção. Uma nova tentativa de build não incremental foi iniciada; log `build/gradle-android-full-optimized-offline.log`. Não confundir validação da biblioteca nativa com validação do APK completo.
+## Validação do card completo, via USB (versão 1.0.12-experimental)
+
+O pacote `com.primeprofast.app.diagnostic` versão 17, atividade `MainActivity`, foi exercitado pela interface do usuário. Comprovado pelo mapa de memória do processo: `libppf_random_primes.so` e `libsuper_primos.so` foram carregadas separadamente. A versão principal instalada foi preservada.
+
+Oito buscas de 50 primos de 8192 bits foram interrompidas pelo botão Cancelar após aproximadamente 20 segundos. Os tempos até arquivo são estimativas de ponta a ponta (ADB, toque, cancelamento, preparação e detecção do relatório HTML); diferem da antiga medição isolada de `join` de workers. O tempo total exibido é arredondado a uma casa decimal pelo aplicativo.
+
+| Threads | Tempo total (s) | Tentativas | Primos | Toque até arquivo (s) |
+|---:|---:|---:|---:|---:|
+| 1 | 20,8 | 327 | 0 | 0,988 |
+| 2 | 20,6 | 704 | 0 | 0,981 |
+| 3 | 20,5 | 1033 | 1 | 0,896 |
+| 4 | 20,6 | 1224 | 2 | 0,844 |
+| 5 | 20,8 | 1265 | 0 | 1,238 |
+| 6 | 21,0 | 1433 | 0 | 2,501 |
+| 7 | 20,7 | 1390 | 0 | 0,954 |
+| 8 | 21,6 | 1265 | 0 | 1,843 |
+
+Todos os oito cancelamentos retornaram relatórios. Média do tempo toque-HTML 1,281 s; intervalo 0,844–2,501 s. O resultado não estabelece superioridade estatística de seis sobre oito threads, mas sustenta a configuração padrão de seis. Em duas buscas exploratórias adicionais, seis threads encontraram dois primos em 37,7 s (2293 tentativas); oito threads encontraram um primo em 23,2 s (1548 tentativas). As seis saídas decimais únicas encontradas nessas buscas e nas rodadas controladas passaram na revalidação GMP 25 no computador, todas com 8192 bits. Bateria 34,0–34,6 °C. Logs: `build/gmp-android-audit/full-app-ui/controlled-summary.csv` e `validation-interim.txt`.
+
+Detectado detalhe de interface: ao retornar do visualizador, o card ainda mostrava o último estado de busca em andamento. Corrigido na fonte Java para publicar o resumo final e restringir o status ao painel que iniciou a busca, sem alterar o motor nem os demais cards. A correção ainda não faz parte do APK testado; compilar e testar a nova versão antes de publicar.
+Teste final sem cancelamento: uma busca de 1 primo de 8192 bits, 8 threads, iniciou e terminou normalmente no card completo em 53,1 s, 3935 tentativas (74,1 candidatos/s), resultado HTML aberto automaticamente. Tempo externamente medido até o arquivo: 53,532 s. O novo candidato também entrou na revalidação final. Bateria final 34,7 °C. Logs `build/gmp-android-audit/full-app-ui/single-8192-8t.html` e `validation-final.txt`.

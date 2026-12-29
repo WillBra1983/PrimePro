@@ -383,6 +383,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     public native String calcularPrimos(long n);
+    public native String calcularPrimosIntervalo(long inicio, long fim);
     private static native String specialPrimesNativo(int family, long limit, int count);
     private static native String shortPrimesNativo(int bits, int count, int threads);
     private static native int shortPrimeCountNativo(int bits);
@@ -445,7 +446,6 @@ public class MainActivity extends AppCompatActivity {
     public native String superPrimosNativo(int bits, int quantidade, int threads, String caminhoArquivo);
     public native boolean testarPrimalidadeGiganteNativo(String numero, int repeticoes);
     public native void iniciarGeracaoPrimosGigantesJob(int bits, int quantidade, int threads, String caminhoArquivoSaida);
-    private native boolean iniciarPrimosAleatoriosJob(int bits, int quantidade, int threads, String caminhoArquivoSaida);
     private static final String PREF_RANDOM_PRIME_THREADS = "ppf.randomPrimeThreads";
     private Spinner randomPrimeThreadSelector;
     public native String obterStatusGeracaoPrimosGigantesJob();
@@ -1327,7 +1327,7 @@ public class MainActivity extends AppCompatActivity {
         menuContainer.setOrientation(LinearLayout.VERTICAL);
 
         // Ordem e descrições conforme apresentação vertical
-        View card1 = criarCard("Primos por Intervalo", "Encontre primos em um intervalo específico.", false);
+        View card1 = criarCard("Primos por Intervalo", "Liste primos até um limite ou entre dois valores.", false);
         card1.setLayoutParams(layoutCardMenuParams());
         menuContainer.addView(card1);
 
@@ -2132,133 +2132,28 @@ public class MainActivity extends AppCompatActivity {
     /** Gera página HTML do guia do card (secções com navegação). */
     private String gerarTutorialHTMLNivel(String titulo, String[][] secoes) {
         StringBuilder html = new StringBuilder();
-
-        html.append("<!DOCTYPE html>\n");
-        html.append("<html lang='pt-BR'>\n");
-        html.append("<head>\n");
-        html.append("    <meta charset='UTF-8'>\n");
-        html.append("    <meta name='viewport' content='width=device-width, initial-scale=1.0'>\n");
-        html.append("    <title>").append(titulo).append(" — Guia</title>\n");
-        html.append("    <style>\n");
-        html.append("        * { margin: 0; padding: 0; box-sizing: border-box; }\n");
-        html.append("        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; line-height: 1.6; color: #333; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); min-height: 100vh; }\n");
-        html.append("        .container { width: 100%; margin: 0; padding: 0; }\n");
-        html.append("        .header { text-align: center; margin-bottom: 40px; color: white; }\n");
-        html.append("        .header h1 { font-size: 2.5em; margin-bottom: 10px; text-shadow: 2px 2px 4px rgba(0,0,0,0.3); }\n");
-        html.append("        .header p { font-size: 1.2em; opacity: 0.9; }\n");
-        html.append("        .progress-bar { width: 100%; height: 6px; background: rgba(255,255,255,0.2); border-radius: 3px; margin: 20px 0; overflow: hidden; }\n");
-        html.append("        .progress-fill { height: 100%; background: linear-gradient(90deg, #4CAF50, #45a049); width: 0%; transition: width 0.3s ease; }\n");
-        html.append("        .content { background: white; border-radius: 0; padding: 20px; box-shadow: none; margin: 0; }\n");
-        html.append("        .exemplo { background: #e8f4fd; padding: 15px; border-radius: 8px; margin: 10px 0; border-left: 4px solid #2196F3; font-size: 0.95em; }\n");
-        html.append("        .exemplo strong { color: #1976D2; }\n");
-        html.append("        h3 { color: #1976D2; margin: 20px 0 10px 0; font-size: 1.3em; }\n");
-        html.append("        h4 { color: #424242; margin: 15px 0 8px 0; font-size: 1.1em; }\n");
-        html.append("        ol, ul { margin: 10px 0; padding-left: 25px; }\n");
-        html.append("        li { margin: 5px 0; }\n");
-        html.append("        p { margin: 10px 0; text-align: justify; }\n");
-        html.append("        .secao { margin-bottom: 30px; padding: 20px; border-left: 5px solid #667eea; background: #f8f9fa; border-radius: 0 10px 10px 0; transition: transform 0.3s ease, box-shadow 0.3s ease; }\n");
-        html.append("        .secao:hover { transform: translateX(10px); box-shadow: 0 10px 25px rgba(0,0,0,0.15); }\n");
-        html.append("        .secao h3 { color: #667eea; font-size: 1.4em; margin-bottom: 15px; display: flex; align-items: center; }\n");
-        html.append("        .secao h3::before { content: ''; width: 8px; height: 8px; background: #667eea; border-radius: 50%; margin-right: 12px; }\n");
-        html.append("        .secao p { font-size: 1.1em; line-height: 1.8; color: #555; }\n");
-        html.append("        .navigation { position: fixed; top: 20px; right: 20px; background: white; border-radius: 15px; padding: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); z-index: 1000; }\n");
-        html.append("        .nav-item { display: block; padding: 10px 15px; margin: 5px 0; text-decoration: none; color: #667eea; border-radius: 8px; transition: all 0.3s ease; }\n");
-        html.append("        .nav-item:hover { background: #667eea; color: white; transform: translateX(5px); }\n");
-        html.append("        .nav-item.active { background: #667eea; color: white; }\n");
-        html.append("        .nivel-selector { text-align: center; margin-bottom: 20px; }\n");
-        html.append("        .footer { text-align: center; margin-top: 40px; padding: 20px; color: white; font-size: 0.9em; }\n");
-        html.append("        @media (max-width: 768px) { .navigation { position: static; margin-bottom: 20px; } .container { padding: 10px; } .content { padding: 20px; } }\n");
-        html.append("    </style>\n");
-        html.append("</head>\n");
-        html.append("<body>\n");
-        html.append("    <div class='container'>\n");
-        html.append("        <div class='header'>\n");
-        html.append("            <h1>💡 ").append(titulo).append("</h1>\n");
-        html.append("            <p>Guia do card — função, uso e contexto</p>\n");
-        html.append("            <div class='progress-bar'>\n");
-        html.append("                <div class='progress-fill' id='progress'></div>\n");
-        html.append("            </div>\n");
-        html.append("        </div>\n");
-        html.append("        \n");
-        html.append("        <div class='navigation'>\n");
-        html.append("            <h4 style='margin-bottom: 15px; color: #333;'>📚 Navegação</h4>\n");
-
-        // Adicionar itens de navegação
+        html.append("<!doctype html><html lang='pt-BR'><head><meta charset='utf-8'>")
+            .append("<meta name='viewport' content='width=device-width, initial-scale=1'>")
+            .append("<title>").append(titulo).append(" — Aula</title><style>")
+            .append(":root{color-scheme:light dark;--paper:#fff;--ink:#203047;--muted:#506079;--line:#dce4ec;--accent:#156d64;--example:#eef8f5;--nav:#f1f5f9}")
+            .append("@media(prefers-color-scheme:dark){:root{--paper:#171d26;--ink:#edf2f7;--muted:#b8c4d1;--line:#3a4658;--accent:#76d5bf;--example:#243b36;--nav:#26313e}}")
+            .append("*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.65 system-ui,sans-serif;overflow-wrap:break-word}")
+            .append("main{max-width:46rem;margin:auto;padding:20px 18px 32px}h1{font-size:1.65rem;line-height:1.2;margin:0 0 10px}h2{font-size:1.22rem;line-height:1.35;margin:0 0 12px;color:var(--accent)}")
+            .append("p{margin:0 0 12px}ul,ol{padding-left:1.35rem;margin:0 0 12px}li{margin:7px 0}section{padding:22px 0;border-bottom:1px solid var(--line);scroll-margin-top:12px}")
+            .append("nav{background:var(--nav);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:20px 0 0}nav strong{display:block;margin-bottom:4px}nav a{display:block;color:var(--accent);padding:6px 0;text-decoration:underline;text-underline-offset:3px}")
+            .append(".exemplo{background:var(--example);padding:12px 14px;border-left:3px solid var(--accent);border-radius:6px;margin:12px 0}details{border:1px solid var(--line);border-radius:9px;padding:12px 14px;margin-top:10px}summary{cursor:pointer;color:var(--accent);font-weight:600}details p{margin:12px 0 0}")
+            .append("</style></head><body><main><h1>").append(titulo).append("</h1>")
+            .append("<nav aria-label='Conteúdo da aula'><strong>Nesta aula</strong>");
         for (int i = 0; i < secoes.length; i++) {
-            String tituloSecao = secoes[i][0];
-            html.append("            <a href='#secao").append(i).append("' class='nav-item' onclick='scrollToSection(").append(i).append(")'>").append(tituloSecao).append("</a>\n");
+            html.append("<a href='#secao").append(i).append("'>").append(secoes[i][0]).append("</a>");
         }
-
-        html.append("        </div>\n");
-        html.append("        \n");
-        html.append("        <div class='content'>\n");
-
-        // Adicionar seções
+        html.append("</nav>");
         for (int i = 0; i < secoes.length; i++) {
-            String tituloSecao = secoes[i][0];
-            String conteudoSecao = secoes[i][1];
-
-            html.append("            <div class='secao' id='secao").append(i).append("'>\n");
-            html.append("                <h3>").append(tituloSecao).append("</h3>\n");
-            html.append("                <p>").append(conteudoSecao).append("</p>\n");
-            html.append("            </div>\n");
+            html.append("<section id='secao").append(i).append("'><h2>")
+                .append(secoes[i][0]).append("</h2>").append(secoes[i][1]).append("</section>");
         }
-
-        html.append("        </div>\n");
-        html.append("        \n");
-        html.append("        <div class='footer'>\n");
-        html.append("            <p>🎓 PrimeProFast — ").append(titulo).append("</p>\n");
-        html.append("            <p>📅 ").append(new SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(new Date())).append("</p>\n");
-        html.append("        </div>\n");
-        html.append("    </div>\n");
-        html.append("    \n");
-        html.append("    <script>\n");
-        html.append("        // Atualizar barra de progresso baseada no scroll\n");
-        html.append("        window.addEventListener('scroll', () => {\n");
-        html.append("            const scrollTop = window.pageYOffset || document.documentElement.scrollTop;\n");
-        html.append("            const scrollHeight = document.documentElement.scrollHeight - window.innerHeight;\n");
-        html.append("            const scrollPercent = (scrollTop / scrollHeight) * 100;\n");
-        html.append("            document.getElementById('progress').style.width = scrollPercent + '%';\n");
-        html.append("        });\n");
-        html.append("        \n");
-        html.append("        // Navegação suave para seções\n");
-        html.append("        function scrollToSection(index) {\n");
-        html.append("            const section = document.getElementById('secao' + index);\n");
-        html.append("            section.scrollIntoView({ behavior: 'smooth' });\n");
-        html.append("            \n");
-        html.append("            // Atualizar navegação ativa\n");
-        html.append("            document.querySelectorAll('.nav-item').forEach(item => item.classList.remove('active'));\n");
-        html.append("            event.target.classList.add('active');\n");
-        html.append("        }\n");
-        html.append("        \n");
-        html.append("        // Destacar seção atual no scroll\n");
-        html.append("        window.addEventListener('scroll', () => {\n");
-        html.append("            const sections = document.querySelectorAll('.secao');\n");
-        html.append("            const navItems = document.querySelectorAll('.nav-item');\n");
-        html.append("            \n");
-        html.append("            let current = '';\n");
-        html.append("            sections.forEach((section, index) => {\n");
-        html.append("                const sectionTop = section.offsetTop;\n");
-        html.append("                if (pageYOffset >= sectionTop - 200) {\n");
-        html.append("                    current = index;\n");
-        html.append("                }\n");
-        html.append("            });\n");
-        html.append("            \n");
-        html.append("            navItems.forEach((item, index) => {\n");
-        html.append("                item.classList.remove('active');\n");
-        html.append("                if (index === current) {\n");
-        html.append("                    item.classList.add('active');\n");
-        html.append("            });\n");
-        html.append("        });\n");
-        html.append("        });\n");
-        html.append("        \n");
-        html.append("    </script>\n");
-        html.append("</body>\n");
-        html.append("</html>");
-
-        return html.toString();
+        return html.append("</main></body></html>").toString();
     }
-
 
     private void abrirFuncao(String funcao) {
         if ("Corrida Prima".equals(funcao) || "Resgate Espacial".equals(funcao)) {
@@ -2355,6 +2250,13 @@ public class MainActivity extends AppCompatActivity {
         estilizarCampoEntrada(inputN);
         contentContainer.addView(inputN);
 
+        adicionarRotuloCampo("Limite inicial (opcional)");
+        EditText inputInicio = new EditText(this);
+        inputInicio.setHint("Em branco: começa em 1");
+        inputInicio.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        estilizarCampoEntrada(inputInicio);
+        contentContainer.addView(inputInicio);
+
         // Botões com design moderno
         Button btnTela = criarBotaoModerno("📱 Calcular e Mostrar na Tela",
             Color.parseColor("#4CAF50"), Color.parseColor("#66BB6A"));
@@ -2364,7 +2266,7 @@ public class MainActivity extends AppCompatActivity {
             Color.parseColor("#2196F3"), Color.parseColor("#42A5F5"));
         contentContainer.addView(btnTxt);
         TextView viewerTip = new TextView(this);
-        viewerTip.setText("Para melhor tempo de apresentação, use HTML ou TXT em um visualizador compatível. Listas grandes usam TXT; a leitura no aplicativo é uma alternativa se o arquivo não abrir.");
+        viewerTip.setText("Os relatórios abrem no aplicativo. Listas grandes usam leitura paginada; use a opção TXT para salvar a lista completa.");
         viewerTip.setTextSize(13);
         viewerTip.setPadding(0, dpUi(8), 0, dpUi(8));
         contentContainer.addView(viewerTip);
@@ -2389,6 +2291,15 @@ public class MainActivity extends AppCompatActivity {
                     return;
                 }
 
+                String inicioTexto = inputInicio.getText().toString().trim();
+                final long inicio = inicioTexto.isEmpty() ? 1L : Long.parseLong(inicioTexto);
+                if (inicio < 1 || inicio > n) {
+                    Toast.makeText(this, "O limite inicial deve estar entre 1 e o limite final.", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                final String faixa = inicio == 1 ? "Valor máximo: " + String.format("%,d", n)
+                    : "Intervalo: " + String.format("%,d", inicio) + " a " + String.format("%,d", n);
+
                 // Verificar limites de monetização do card
                 if (!podeRealizarCalculoCard(n, false)) {
                     mostrarDialogoLimiteCard(n, false);
@@ -2399,13 +2310,13 @@ public class MainActivity extends AppCompatActivity {
                 CronometroOperacaoHandle cronometroAtivo = iniciarCronometroOperacao(
                     resultadoView,
                     "Primos por Intervalo",
-                    "Valor máximo: " + String.format("%,d", n)
+                    faixa
                 );
 
                 new Thread(() -> {
                     try {
                         Log.d(TAG, "Chamando função nativa calcularPrimos");
-                        String resultado = calcularPrimos(n);
+                        String resultado = inicio == 1 ? calcularPrimos(n) : calcularPrimosIntervalo(inicio, n);
                         Log.d(TAG, "Resultado recebido: " + resultado.substring(0, Math.min(100, resultado.length())));
 
                         long fimMs = System.currentTimeMillis();
@@ -2455,6 +2366,15 @@ public class MainActivity extends AppCompatActivity {
                     return;
                 }
 
+                String inicioTexto = inputInicio.getText().toString().trim();
+                final long inicio = inicioTexto.isEmpty() ? 1L : Long.parseLong(inicioTexto);
+                if (inicio < 1 || inicio > n) {
+                    Toast.makeText(this, "O limite inicial deve estar entre 1 e o limite final.", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                final String faixa = inicio == 1 ? "Valor máximo: " + String.format("%,d", n)
+                    : "Intervalo: " + String.format("%,d", inicio) + " a " + String.format("%,d", n);
+
                 // Verificar limites de monetização do card
                 if (!podeRealizarCalculoCard(n, false)) {
                     mostrarDialogoLimiteCard(n, false);
@@ -2465,14 +2385,14 @@ public class MainActivity extends AppCompatActivity {
                 CronometroOperacaoHandle cronometroAtivo = iniciarCronometroOperacao(
                     resultadoView,
                     "Primos por Intervalo",
-                    "Valor máximo: " + String.format("%,d", n),
+                    faixa,
                     "Modo: salvar em TXT"
                 );
 
                 new Thread(() -> {
                     try {
                         Log.d(TAG, "Chamando função nativa calcularPrimos para TXT");
-                        String resultado = calcularPrimos(n);
+                        String resultado = inicio == 1 ? calcularPrimos(n) : calcularPrimosIntervalo(inicio, n);
                         Log.d(TAG, "Resultado recebido para TXT: " + resultado.substring(0, Math.min(100, resultado.length())));
 
                         long fimMs = System.currentTimeMillis();
@@ -2486,7 +2406,7 @@ public class MainActivity extends AppCompatActivity {
                         // Salvar em arquivo TXT (Downloads/PrimeProFast via MediaStore em Android 10+)
                         try {
                             String timestamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(new Date());
-                            String fileName = "primos_" + n + "_" + timestamp + ".txt";
+                            String fileName = "primos_" + (inicio == 1 ? "" : inicio + "_a_") + n + "_" + timestamp + ".txt";
                             String caminhoSalvo = salvarTxtDownloadsPrimeProFast(fileName, resultado);
 
                             Log.d(TAG, "Arquivo TXT criado: " + caminhoSalvo);
@@ -3028,6 +2948,14 @@ public class MainActivity extends AppCompatActivity {
         threadSelector.setEnabled(!geracaoAleatoriaAtiva.get());
         randomPrimeThreadSelector = threadSelector;
         contentContainer.addView(threadSelector);
+        final CheckBox certifiedSelector = new CheckBox(this);
+        certifiedSelector.setText("Maurer / Pocklington (experimental, prova matemática)");
+        certifiedSelector.setChecked(false);
+        contentContainer.addView(certifiedSelector);
+        TextView certifiedInfo = new TextView(this);
+        certifiedInfo.setText("A partir de 13 bits: gera e verifica o certificado. A busca pode demorar mais; a amostragem é estruturada.");
+        certifiedInfo.setTextSize(12);
+        contentContainer.addView(certifiedInfo);
 
         // Informações sobre bits vs dígitos
         TextView infoBits = new TextView(this);
@@ -3103,7 +3031,7 @@ public class MainActivity extends AppCompatActivity {
                 }
 
                 if (bits > LIMIAR_BITS_ROTA_NATIVA) {
-                    mostrarDialogoEscolhaPrimosUltra(bits, quantidade, threads);
+                    mostrarDialogoEscolhaPrimosUltra(bits, quantidade, threads, certifiedSelector.isChecked());
                     return;
                 }
 
@@ -3122,7 +3050,8 @@ public class MainActivity extends AppCompatActivity {
                     "Bits: " + bits
                 );
 
-                new Thread(() -> executarThreadPrimosAleatorios(bits, quantidade, threads, cronometroAtivo)).start();
+                final boolean certified = certifiedSelector.isChecked();
+                new Thread(() -> executarThreadPrimosAleatorios(bits, quantidade, threads, cronometroAtivo, certified)).start();
 
             } catch (NumberFormatException e) {
                 Toast.makeText(this, "Digite números válidos", Toast.LENGTH_SHORT).show();
@@ -7121,7 +7050,7 @@ public class MainActivity extends AppCompatActivity {
     /**
      * Acima de {@link #LIMIAR_BITS_ROTA_NATIVA}: avisar sobrecarga local ou compra in-app de entrega por e-mail.
      */
-    private void mostrarDialogoEscolhaPrimosUltra(int bits, int quantidade, int threads) {
+    private void mostrarDialogoEscolhaPrimosUltra(int bits, int quantidade, int threads, boolean certified) {
         AlertDialog.Builder dialogo = new AlertDialog.Builder(this)
                 .setTitle("Primos acima de " + LIMIAR_BITS_ROTA_NATIVA + " bits")
                 .setMessage("Gerar neste aparelho pode demorar muito, consumir bateria e esquentar o celular."
@@ -7142,7 +7071,7 @@ public class MainActivity extends AppCompatActivity {
                     if (resultadoView != null) {
                         resultadoView.setText("⏳ Preparando busca nativa...");
                     }
-                    new Thread(() -> executarThreadPrimosAleatorios(bits, quantidade, threads, cronometroAtivo)).start();
+                    new Thread(() -> executarThreadPrimosAleatorios(bits, quantidade, threads, cronometroAtivo, certified)).start();
                 });
         if (MONETIZACAO_ATIVA) {
             dialogo.setNeutralButton("Comprar Número de " + bits + " bits", (d, w) -> {
@@ -7194,23 +7123,34 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void executarThreadPrimosAleatorios(
-            int bits, int quantidade, int threads, CronometroOperacaoHandle cronometroAtivo) {
+            int bits, int quantidade, int threads, CronometroOperacaoHandle cronometroAtivo, boolean certified) {
+        final TextView painelDaBusca = resultadoView;
         try {
             File arquivoPrimos = criarArquivoTempPrimosGigantes("primos_gigantes_");
             String resultado;
+            String resumo;
             try {
                 String relatorio = executarJobNativoPrimosGigantes(bits, quantidade, threads, status -> {
                     pararCronometroOperacao(cronometroAtivo);
-                    runOnUiThread(() -> resultadoView.setText(status));
-                }, arquivoPrimos, true);
+                    runOnUiThread(() -> {
+                        if (painelDaBusca != null && painelDaBusca == resultadoView && !cancelarOperacaoAtual.get()) {
+                            painelDaBusca.setText(status);
+                        }
+                    });
+                }, arquivoPrimos, true, certified);
+                resumo = relatorio.split("(?m)^Arquivo com primos completos", 2)[0].trim();
                 resultado = relatorio + "\n\n--- PRIMOS (DECIMAL COMPLETO) ---\n"
                         + lerTextoUtf8(arquivoPrimos);
             } finally {
                 arquivoPrimos.delete();
             }
-            resultado = alinharTempoRelatorioNativoComCronometro(
-                    resultado, cronometroAtivo.inicioMs, System.currentTimeMillis());
+            long fimMs = System.currentTimeMillis();
+            resultado = alinharTempoRelatorioNativoComCronometro(resultado, cronometroAtivo.inicioMs, fimMs);
+            final String resumoFinal = alinharTempoRelatorioNativoComCronometro(resumo, cronometroAtivo.inicioMs, fimMs);
             pararCronometroOperacao(cronometroAtivo);
+            runOnUiThread(() -> {
+                if (painelDaBusca != null && painelDaBusca == resultadoView) painelDaBusca.setText(resumoFinal);
+            });
             salvarResultadoTemporario(resultado, "primos_aleatorios_bits");
 
         } catch (Throwable t) {
@@ -9220,26 +9160,29 @@ public class MainActivity extends AppCompatActivity {
         return File.createTempFile(prefixo, ".txt", dir);
     }
 
-    private synchronized String executarJobNativoPrimosGigantes(int bits, int quantidade, int threads, java.util.function.Consumer<String> onStatus, File arquivoSaidaPrimos, boolean modoAleatorio) {
+    private synchronized String executarJobNativoPrimosGigantes(int bits, int quantidade, int threads, java.util.function.Consumer<String> onStatus, File arquivoSaidaPrimos, boolean modoAleatorio, boolean certified) {
         if (arquivoSaidaPrimos == null) {
             throw new IllegalArgumentException("arquivoSaidaPrimos");
         }
         if (modoAleatorio) {
-            if (!iniciarPrimosAleatoriosJob(bits, quantidade, threads, arquivoSaidaPrimos.getAbsolutePath())) {
+            if (!RandomPrimeNative.start(bits, quantidade, threads, arquivoSaidaPrimos.getAbsolutePath(), certified)) {
                 throw new IllegalStateException("Não foi possível iniciar a geração.");
             }
         } else {
             iniciarGeracaoPrimosGigantesJob(bits, quantidade, threads, arquivoSaidaPrimos.getAbsolutePath());
         }
         final long inicioBusca = android.os.SystemClock.elapsedRealtime();
-        while (!geracaoPrimosGigantesJobConcluido()) {
+        while (!(modoAleatorio ? RandomPrimeNative.done() : geracaoPrimosGigantesJobConcluido())) {
             if (cancelarOperacaoAtual.get()) {
+                if (modoAleatorio) {
+                    RandomPrimeNative.cancel();
+                    return RandomPrimeNative.result();
+                }
                 cancelarGeracaoPrimosGigantesJob();
-                if (modoAleatorio) return obterResultadoGeracaoPrimosGigantesJob();
                 throw new RuntimeException("Busca nativa cancelada pelo usuário");
             }
             if (onStatus != null) {
-                String status = obterStatusGeracaoPrimosGigantesJob();
+                String status = modoAleatorio ? RandomPrimeNative.status() : obterStatusGeracaoPrimosGigantesJob();
                 if (modoAleatorio && android.os.SystemClock.elapsedRealtime() - inicioBusca >= 120000L) {
                     status += "\n\nA busca ultrapassou 120 segundos. Se desejar, cancele e tente novamente com outra quantidade de threads.";
                 }
@@ -9248,12 +9191,13 @@ public class MainActivity extends AppCompatActivity {
             try {
                 Thread.sleep(250);
             } catch (InterruptedException e) {
-                cancelarGeracaoPrimosGigantesJob();
+                if (modoAleatorio) RandomPrimeNative.cancel();
+                else cancelarGeracaoPrimosGigantesJob();
                 Thread.currentThread().interrupt();
                 throw new RuntimeException("Busca nativa interrompida", e);
             }
         }
-        return obterResultadoGeracaoPrimosGigantesJob();
+        return modoAleatorio ? RandomPrimeNative.result() : obterResultadoGeracaoPrimosGigantesJob();
     }
 
     private static String lerTextoUtf8(File f) throws IOException {
@@ -9289,7 +9233,7 @@ public class MainActivity extends AppCompatActivity {
             throw new RuntimeException(e);
         }
         try {
-            executarJobNativoPrimosGigantes(bits, quantidade, 0, null, out, false);
+            executarJobNativoPrimosGigantes(bits, quantidade, 0, null, out, false, false);
             List<BigInteger> primos = lerPrimosDecimaisDoArquivo(out, quantidade);
             if (primos.size() < quantidade) {
                 throw new RuntimeException("Rota nativa retornou apenas " + primos.size() + " de " + quantidade + " primos");
@@ -9440,34 +9384,29 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    private void openFileWithHtmlViewer(File file) {
+    // Report navigation is owned by the app, never by an external HTML viewer.
+    private void abrirResultadoSalvo(File file, String titulo, String resultado,
+                                      String tipo, String htmlOriginal, boolean tutorial) {
         if (isFinishing() || isDestroyed()) return;
-        oferecerLeituraAlternativa(file);
-        if (!tentarVisualizadorExterno(file)) lerResultadoComoExcecao(file, true);
+        Runnable abrir = () -> {
+            if (isFinishing() || isDestroyed()) return;
+            if (tutorial) {
+                lerRelatorioSalvo(file, titulo);
+            } else if (resultado.length() > 500000) {
+                mostrarResultadoEmTexto(titulo, resultado);
+            } else {
+                abrirRelatorio(titulo, resultado, tipo, htmlOriginal);
+            }
+        };
+        oferecerReaberturaRelatorio(abrir);
+        abrir.run();
     }
 
-    private boolean tentarVisualizadorExterno(File file) {
-        try {
-            Uri uri = FileProvider.getUriForFile(this, getPackageName()+".fileprovider", file);
-            String mime = file.getName().toLowerCase(Locale.ROOT).endsWith(".html") ? "text/html" : "text/plain";
-            Intent intent = new Intent(Intent.ACTION_VIEW).setDataAndType(uri,mime)
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            intent.setClipData(ClipData.newRawUri(file.getName(),uri));
-            // Attempt directly: package visibility can make resolveActivity return
-            // false even when Android can launch a compatible document viewer.
-            startActivity(intent);
-            return true;
-        } catch (RuntimeException unavailable) {
-            Log.i(TAG,"Visualizador externo indisponivel; usando leitura alternativa.");
-            return false;
-        }
-    }
-
-    private void oferecerLeituraAlternativa(File file) {
+    private void oferecerReaberturaRelatorio(Runnable abrir) {
         if (contentContainer == null) return;
         if (leituraAlternativaButton == null) {
             leituraAlternativaButton = new Button(this);
-            leituraAlternativaButton.setText("Não abriu? Ler no aplicativo");
+            leituraAlternativaButton.setText("Reabrir relatório");
             leituraAlternativaButton.setAllCaps(false);
         }
         if (leituraAlternativaButton.getParent() != contentContainer) {
@@ -9475,13 +9414,11 @@ public class MainActivity extends AppCompatActivity {
                 ((ViewGroup)leituraAlternativaButton.getParent()).removeView(leituraAlternativaButton);
             contentContainer.addView(leituraAlternativaButton);
         }
-        leituraAlternativaButton.setOnClickListener(view -> lerResultadoComoExcecao(file));
+        leituraAlternativaButton.setOnClickListener(view -> abrir.run());
     }
 
-    private void lerResultadoComoExcecao(File file) { lerResultadoComoExcecao(file, false); }
-
-    private void lerResultadoComoExcecao(File file, boolean tentarTxt) {
-        // No reader, HTML parsing or internal UI is built on the successful path.
+    private void lerRelatorioSalvo(File file, String titulo) {
+        // Tutorials are already HTML; derive readable text for the fallback.
         new Thread(() -> {
             try {
                 StringBuilder content = new StringBuilder();
@@ -9489,29 +9426,26 @@ public class MainActivity extends AppCompatActivity {
                     char[] buffer = new char[8192];
                     for (int size; (size = reader.read(buffer)) != -1;) content.append(buffer, 0, size);
                 }
-                boolean html = file.getName().toLowerCase(Locale.ROOT).endsWith(".html");
                 String original = content.toString();
-                String displayHtml = html ? java.util.regex.Pattern.compile("<head\\b[^>]*>.*?</head>|<script\\b[^>]*>.*?</script>",java.util.regex.Pattern.CASE_INSENSITIVE|java.util.regex.Pattern.DOTALL).matcher(original).replaceAll("") : original;
-                String text = html ? android.text.Html.fromHtml(displayHtml, android.text.Html.FROM_HTML_MODE_LEGACY).toString() : original;
-                // Try an actual TXT when HTML has no handler, never raw HTML
-                // mislabeled as text. This second attempt is also exceptional.
-                if (html && tentarTxt) {
-                    File txt = new File(file.getParentFile(), file.getName()+".txt");
-                    try (java.io.Writer writer = new java.io.OutputStreamWriter(new java.io.FileOutputStream(txt),StandardCharsets.UTF_8)) {writer.write(text);}
-                    arquivosTemporarios.add(txt);
-                    runOnUiThread(() -> {
-                        if (isFinishing() || isDestroyed()) return;
-                        if (!tentarVisualizadorExterno(txt)) abrirRelatorio("Resultado",text,"resultado",original);
-                    });
-                } else runOnUiThread(() -> {
-                    if (text.length()>500000) mostrarResultadoEmTexto("Resultado",text);
-                    else abrirRelatorio("Resultado",text,"resultado",html ? original : null);
+                String displayHtml = java.util.regex.Pattern.compile("<head\\b[^>]*>.*?</head>|<script\\b[^>]*>.*?</script>",java.util.regex.Pattern.CASE_INSENSITIVE|java.util.regex.Pattern.DOTALL).matcher(original).replaceAll("");
+                String text = android.text.Html.fromHtml(displayHtml, android.text.Html.FROM_HTML_MODE_LEGACY).toString();
+                runOnUiThread(() -> {
+                    if (text.length()>500000) mostrarResultadoEmTexto(titulo,text);
+                    else abrirRelatorio(titulo,text,"resultado",original);
                 });
             } catch (IOException | RuntimeException error) {
                 Log.e(TAG, "Falha ao ler resultado local", error);
                 runOnUiThread(() -> Toast.makeText(this, "Não foi possível ler este resultado. Gere-o novamente para visualizar no aplicativo.", Toast.LENGTH_LONG).show());
             }
         }, "PPF-Read-Result").start();
+    }
+
+    private Button criarBotaoVoltarRelatorio() {
+        Button voltar = new Button(this);
+        voltar.setText("← Voltar");
+        voltar.setAllCaps(false);
+        voltar.setContentDescription("Voltar ao aplicativo e fechar relatório");
+        return voltar;
     }
 
     /**
@@ -9676,10 +9610,15 @@ public class MainActivity extends AppCompatActivity {
         preview.getSettings().setJavaScriptEnabled(true);
         LinearLayout reportLayout = new LinearLayout(this);
         reportLayout.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout toolbar = new LinearLayout(this);
+        toolbar.setOrientation(LinearLayout.HORIZONTAL);
+        Button voltar = criarBotaoVoltarRelatorio();
         Button textMode = new Button(this);
-        textMode.setText("Ler em texto no aplicativo");
+        textMode.setText("Ler em texto");
         textMode.setAllCaps(false);
-        reportLayout.addView(textMode, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dpUi(48)));
+        toolbar.addView(voltar, new LinearLayout.LayoutParams(0, dpUi(48), 1f));
+        toolbar.addView(textMode, new LinearLayout.LayoutParams(0, dpUi(48), 1f));
+        reportLayout.addView(toolbar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         reportLayout.addView(preview, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         AlertDialog dialog = new AlertDialog.Builder(this)
             .setView(reportLayout)
@@ -9687,6 +9626,7 @@ public class MainActivity extends AppCompatActivity {
             .setNeutralButton("Copiar", null)
             .setPositiveButton("PDF", null)
             .create();
+        voltar.setOnClickListener(view -> dialog.dismiss());
         File[] pdf = {null};
         dialog.setOnDismissListener(ignored -> {
             if (preview.getParent() instanceof ViewGroup) {
@@ -9773,6 +9713,8 @@ public class MainActivity extends AppCompatActivity {
         java.util.ArrayList<Integer> boundaries = ResultTextPages.boundaries(text);
         int[] page = {0};
         LinearLayout layout = new LinearLayout(this);layout.setOrientation(LinearLayout.VERTICAL);
+        Button voltar = criarBotaoVoltarRelatorio();
+        layout.addView(voltar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dpUi(48)));
         LinearLayout navigation = new LinearLayout(this);
         Button previous = new Button(this);previous.setText("Anterior");previous.setAllCaps(false);
         TextView counter = new TextView(this);counter.setGravity(Gravity.CENTER);
@@ -9793,6 +9735,7 @@ public class MainActivity extends AppCompatActivity {
         next.setOnClickListener(view -> {if(page[0]+2<boundaries.size()){page[0]++;update.run();}});
         update.run();
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle(titulo).setView(layout).setNegativeButton("Fechar",null).create();
+        voltar.setOnClickListener(view -> dialog.dismiss());
         dialog.show();dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT,(int)(getWindow().getDecorView().getHeight()*.92f));
     }
 
@@ -9855,14 +9798,14 @@ public class MainActivity extends AppCompatActivity {
                 File directory = new File(getCacheDir(), "temp_primos");
                 if (!directory.isDirectory() && !directory.mkdirs()) throw new IOException("Pasta temporaria indisponivel");
                 boolean tutorial = prefixo.startsWith("tutorial_");
-                // Large lists stay plain TXT: no HTML conversion, PDF generation
-                // or WebView allocation before handing the file to its reader.
+                // Large lists stay plain TXT and use the internal paginated reader.
                 boolean plain = !tutorial && resultado.length() > 500000;
                 String content = tutorial || plain ? resultado : gerarHTMLResultado(tituloResultadoPorPrefixo(prefixo),resultado,tipoResultadoPorPrefixo(prefixo));
                 File file = new File(directory,prefixo+"_"+java.util.UUID.randomUUID()+(plain?".txt":".html"));
                 try(java.io.Writer writer=new java.io.OutputStreamWriter(new java.io.FileOutputStream(file),StandardCharsets.UTF_8)){writer.write(content);}
                 arquivosTemporarios.add(file);
-                runOnUiThread(() -> openFileWithHtmlViewer(file));
+                runOnUiThread(() -> abrirResultadoSalvo(file, tituloResultadoPorPrefixo(prefixo),
+                    resultado, tipoResultadoPorPrefixo(prefixo), plain ? null : content, tutorial));
             } catch(IOException | RuntimeException error){
                 Log.e(TAG,"Falha ao preparar resultado",error);
                 // An export failure must not hide an already computed result.
@@ -10536,8 +10479,8 @@ public class MainActivity extends AppCompatActivity {
             Log.d(TAG, "Arquivo persistente criado: " + tempFile.getAbsolutePath());
 
             runOnUiThread(() -> {
-                // Abrir com visualizador HTML diretamente
-                openFileWithHtmlViewer(tempFile);
+                abrirResultadoSalvo(tempFile, tituloResultadoPorPrefixo(prefixo),
+                    resultado, tipoResultadoPorPrefixo(prefixo), conteudoFinal, isTutorial);
             });
         } catch (IOException e) {
             Log.e(TAG, "Erro ao salvar arquivo persistente", e);

@@ -128,6 +128,12 @@ bool is_odd_perfect_exact(std::int64_t n) {
             term += power;
         } while (remaining % p == 0);
         sigma *= term;
+        // Sigma is multiplicative for coprime factors. The partial product
+        // must divide sigma(n) = 2*n for every perfect number.
+        if ((2 * n) % sigma != 0) return false;
+        // A prime cofactor contributes exactly remaining + 1 to sigma.
+        if (remaining > 1 && ppf_is_prime_u64(remaining))
+            return sigma * (remaining + 1) == 2 * n;
     }
     if (remaining > 1) sigma *= remaining + 1;
     return sigma == 2 * n;

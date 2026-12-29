@@ -1,71 +1,236 @@
 {
   "Primos por Intervalo": [
-    ["O que este card faz","<p>Você escolhe um <strong>limite máximo N</strong> e o aplicativo <strong>lista todos os números primos de 2 até N</strong> (ou o intervalo indicado na tela, conforme a opção disponível).</p><div class='exemplo'><strong>Em outras palavras:</strong> é uma forma rápida de ver “quais são os primos até aqui”, útil para estudo, conferência de listas ou curiosidade.</div>"],
-    ["Como usar","<p>Digite o valor limite (ou intervalo, se a tela pedir início e fim), confirme e aguarde o resultado. Números muito grandes podem demorar mais ou exigir limites por segurança.</p><ul><li>Use valores moderados primeiro para se familiarizar com o ritmo do app.</li><li>O resultado costuma poder ser guardado ou partilhado como nos outros cards.</li></ul>"],
-    ["Um pouco de contexto (sem “aula longa”)","<p>Há séculos se usa a ideia de <strong>marcar múltiplos</strong> de primos pequenos para achar primos num intervalo — o famoso <strong>crivo de Eratóstenes</strong> na escola. O importante aqui: <strong>este card é a ferramenta prática</strong> que faz esse trabalho pesado por você.</p><p>Quanto maior N, mais números existem para analisar; por isso o app pode avisar limites ou tempo de espera.</p>"]
+    [
+      "O que torna um número primo?",
+      "<p>Um número primo é um inteiro maior que 1 que possui exatamente dois divisores positivos: 1 e ele mesmo. O 2 é o único primo par. O 1 não é primo nem composto.</p><div class='exemplo'><strong>Exemplo:</strong> 7 é primo; 9 é composto, pois 9 = 3 × 3.</div>"
+    ],
+    [
+      "Experimente o crivo de Eratóstenes",
+      "<p>Imagine os números de 2 a 30. Elimine os múltiplos de 2, 3 e 5, preservando esses três primos. Os sobreviventes são precisamente os primos.</p><div class='exemplo'>2, 3, 5, 7, 11, 13, 17, 19, 23, 29.</div><p>O PrimeProFast aplica um crivo segmentado: trabalha em blocos e elimina múltiplos coletivamente, em vez de testar cada inteiro isoladamente.</p>"
+    ],
+    [
+      "Use o card",
+      "<ol><li>Informe o limite final, N.</li><li>Deixe o limite inicial vazio para listar os primos de 1 até N, ou informe um início para buscar apenas nessa faixa.</li><li>Escolha mostrar na tela ou salvar em TXT. Os limites são inclusivos.</li></ol><div class='exemplo'>Limite inicial 10 e final 30: 11, 13, 17, 19, 23, 29.</div><p>Listas enormes exigem tempo, memória e espaço em disco. Se quiser apenas contar os primos, use Estatísticas.</p>"
+    ],
+    [
+      "Desafio",
+      "<p>Quantos primos existem até 100? E quantos estão entre 90 e 100?</p><details><summary>Ver resposta</summary><p>Até 100 existem 25 primos. Entre 90 e 100 há apenas um: 97.</p></details>"
+    ]
   ],
   "Primos Especiais": [
-    ["O que este card faz","<p>Aqui você <strong>não lista todos os primos até N</strong>, mas sim pede exemplos de <strong>famílias famosas</strong>: gêmeos (p e p+2), Sophie Germain, primos “cousins”, sexy, palíndromos, Fermat, etc.</p><div class='exemplo'><strong>Objetivo:</strong> explorar padrões e nomes que a teoria dos números deu a certos primos que se comportam de modo especial.</div>"],
-    ["Como usar","<p>Escolha o <strong>tipo</strong> no menu, informe <strong>quantos exemplos</strong> quer e, se pedido, até onde buscar. O app gera uma lista que você pode ler e comparar com o que estudou.</p>"],
-    ["Por que isso interessa","<p>Muitas conjecturas abertas da matemática falam justamente dessas famílias (por exemplo, se existem infinitos primos gêmeos). Ver exemplos concretos ajuda a entender <strong>o que cada definição significa</strong>, sem precisar calcular à mão.</p>"]
+    [
+      "Famílias de primos",
+      "<p>Primos especiais obedecem a condições adicionais. Alguns formam pares; outros têm uma estrutura particular.</p><ul><li><strong>Gêmeos:</strong> p e p+2, como (11, 13).</li><li><strong>Sophie Germain:</strong> p e 2p+1 são primos, como (11, 23).</li><li><strong>Cousins:</strong> diferença 4, como (13, 17).</li><li><strong>Sexy:</strong> diferença 6, como (23, 29); o nome vem do latim sex, seis.</li><li><strong>Palíndromos:</strong> leem-se igualmente nos dois sentidos, como 101 e 131.</li><li><strong>Fermat:</strong> F(k) = 2<sup>2<sup>k</sup></sup> + 1; os conhecidos são 3, 5, 17, 257 e 65.537.</li></ul>"
+    ],
+    [
+      "Experimente o sorteio",
+      "<ol><li>Escolha uma família e informe a quantidade desejada.</li><li>Defina o limite superior: para pares, ambos os termos devem estar dentro da faixa.</li><li>Repita o sorteio e compare os resultados.</li></ol><p>Fermat é uma exceção: o card apresenta os cinco primos conhecidos, não realiza sorteio.</p>"
+    ],
+    [
+      "Como interpretar a variedade",
+      "<p>O motor evita repetir resultados dentro de uma consulta e sorteia candidatos distribuídos pela faixa. Até 10 milhões, examina a população inteira; acima disso, utiliza amostragem. Uma consulta pode encontrar menos resultados que o solicitado, sem significar que não existam outros.</p><p>Repetições em consultas diferentes são naturais, especialmente quando a população é pequena. Nos pares, a proximidade é parte da definição, não falha do sorteio.</p>"
+    ],
+    [
+      "Desafio",
+      "<p>Por que (17, 19) é um par gêmeo, mas não é um par de Sophie Germain? E 101 é palíndromo?</p><details><summary>Ver resposta</summary><p>19 − 17 = 2; porém 2 × 17 + 1 = 35, composto. 101 lê-se igualmente nos dois sentidos e é primo.</p></details>"
+    ]
   ],
   "Primos Aleatórios": [
-    ["O que este card faz","<p>Você define <strong>quantos primos</strong> quer e <strong>de qual tamanho em bits</strong> (ordem de grandeza do número). O app <strong>procura candidatos aleatórios</strong> desse tamanho e <strong>confirma se são primos</strong>, até completar a quantidade pedida.</p><div class='exemplo'><strong>Diferença do “intervalo”:</strong> aqui não listamos todos até um limite; geramos poucos primos <em>muito grandes</em>, um por um.</div>"],
-    ["Como usar","<p>Preencha quantidade e bits conforme a tela. Comece com <strong>poucos bits</strong> para ver o fluxo; valores enormes podem levar tempo ou atingir limites do aparelho — isso é normal em qualquer ferramenta séria.</p>"],
-    ["Por que primos “gigantes” importam","<p>No dia a dia digital, chaves de <strong>HTTPS</strong>, aplicativos bancários e mensagens seguras dependem de números que, na prática, são produtos de <strong>primos enormes</strong>. Não é exagero: a “força” de muitos sistemas vem justamente de usar primos grandes e bem escolhidos.</p><p>Projetos coletivos (como buscas por <strong>primos de Mersenne</strong>) mostram também o lado humano: milhares de pessoas contribuem CPU para descobrir recordes — mistura de matemática, engenharia e curiosidade.</p><p>Este card coloca você no papel de <strong>pedir primos grandes de propósito</strong>, como fazem, em escala profissional, geradores de chaves criptográficas — sempre dentro do que o app permite em tempo e memória.</p>"]
+    [
+      "Por que sorteamos primos grandes?",
+      "<p>Um inteiro de b bits está entre 2<sup>b−1</sup> e 2<sup>b</sup>−1. Por exemplo, os inteiros de 5 bits vão de 16 a 31. O tamanho em bits não é o mesmo que a quantidade de dígitos decimais.</p><div class='exemplo'>Os primos de 5 bits são 17, 19, 23, 29 e 31. Não existem seis primos distintos desse tamanho.</div>"
+    ],
+    [
+      "Como o motor procura",
+      "<p>O app sorteia candidatos de tamanho exato, elimina compostos óbvios com filtros e aplica testes de primalidade. Para entradas muito grandes, um resultado positivo indica um <strong>primo provável</strong>, não uma demonstração formal. Primos pequenos podem ser verificados exatamente.</p><p>Em uma mesma geração, os números encontrados são distintos. O tempo varia porque cada sorteio pode encontrar um candidato adequado cedo ou tarde.</p>"
+    ],
+    [
+      "Escolha as threads",
+      "<ol><li>Escolha a quantidade de primos e o tamanho em bits.</li><li>Escolha de 1 a 8 threads. O valor inicial é 6; o app guarda sua última escolha.</li><li>Se a busca demorar, você pode cancelar. Após 120 segundos, o app sugere experimentar outra quantidade de threads.</li></ol><p>Mais threads não garantem uma aceleração proporcional: as capacidades dos núcleos, a memória e o trabalho de cada candidato influenciam o resultado.</p>"
+    ],
+    [
+      "Faça um experimento",
+      "<p>Gere três primos de 16 bits e depois três de 32 bits. Compare quantidade de dígitos, tentativas e tempo. Repita com outra quantidade de threads, sem comparar apenas uma execução.</p><div class='exemplo'><strong>Importante:</strong> o card é uma ferramenta de estudo e geração matemática. Não use seus resultados diretamente como chaves criptográficas de produção; estas exigem processos próprios de segurança.</div>"
+    ]
   ],
   "Conjectura de Legendre": [
-    ["O que é a conjectura de Legendre","<p><strong>Ideia central:</strong> para cada número natural <em>n</em>, deveria sempre existir pelo menos um primo entre <strong>n²</strong> e <strong>(n+1)²</strong>. É uma afirmação simples de enunciar e <strong>ainda não demonstrada</strong> em geral, embora tenha sido verificada para valores enormes com computador.</p>"],
-    ["O que este card faz","<p>O app <strong>testa a conjectura</strong> para o intervalo de <em>n</em> que você indicar: para cada <em>n</em>, verifica se há primo entre os quadrados consecutivos. O resultado mostra onde a conjectura “passa” ou onde encontrou falha (se alguma aparecer no intervalo testado).</p><div class='exemplo'>Use isto como <strong>exploração numérica</strong>, não como prova matemática do problema em todo o infinito.</div>"],
-    ["Como interpretar","<p>Se em todos os <em>n</em> testados apareceu pelo menos um primo no intervalo, você só viu evidência <strong>naquele trecho</strong>. A matemática continua aberta para uma demonstração geral ou um contra-exemplo teórico.</p>"]
+    [
+      "Uma conjectura simples de enunciar",
+      "<p>Para todo inteiro n ≥ 1, a conjectura afirma que existe pelo menos um primo p tal que n² &lt; p &lt; (n+1)². Os extremos não pertencem ao intervalo.</p><div class='exemplo'>n = 3: entre 9 e 16 encontramos 11 e 13. n = 4: entre 16 e 25 encontramos 17, 19 e 23.</div><p>Os quadrados consecutivos se afastam por 2n+1. A questão é saber se essa distância sempre comporta pelo menos um primo.</p>"
+    ],
+    [
+      "Três modos de investigação",
+      "<ul><li><strong>Um valor:</strong> informe n para investigar um intervalo.</li><li><strong>Faixa:</strong> informe n inicial e n final para verificar vários pares de quadrados.</li><li><strong>Busca contínua:</strong> prossiga de n em n. Pare e retome a partir do ponto registrado.</li></ul><p>Você pode usar expressões, como 10^100, dentro dos limites do aplicativo. Para faixas pequenas, o app pode fornecer a lista completa; nas grandes, procura uma testemunha (um primo ou provável primo).</p>"
+    ],
+    [
+      "O que uma testemunha demonstra?",
+      "<p>Um primo no intervalo confirma aquele caso específico. Um provável primo constitui evidência computacional. Encontrar milhões de casos não demonstra a conjectura para todos os inteiros.</p><div class='exemplo'><strong>Se não houver resultado:</strong> uma busca interrompida, limitada ou inconclusiva não refuta a conjectura. Uma refutação exigiria provar que o intervalo inteiro não contém nenhum primo.</div>"
+    ],
+    [
+      "Desafio",
+      "<p>Quais são os quadrados consecutivos para n = 5? Liste os primos estritamente entre eles.</p><details><summary>Ver resposta</summary><p>25 e 36; os primos são 29 e 31.</p></details>"
+    ]
   ],
   "Números de Mersenne": [
-    ["O que são números de Mersenne","<p>Leva o nome do padre e estudioso <strong>Marin Mersenne</strong>. Um <strong>número de Mersenne</strong> tem a forma <strong>M(p) = 2<sup>p</sup> − 1</strong> (na definição clássica que você vê no card).</p><p>Quando esse número <em>também</em> é primo, chamamo-lo de <strong>primo de Mersenne</strong>. Nem todo <em>p</em> primo gera um Mersenne primo — há contra-exemplos clássicos nos livros.</p>"],
-    ["O que este card faz","<p>Você informa o <strong>expoente p</strong> (pode ser um número ou uma expressão que o app calcula). O app calcula <strong>2<sup>p</sup> − 1</strong>, diz se <em>p</em> é primo (condição necessária para Mersenne primo), testa se <strong>M(p)</strong> é primo e compara com uma <strong>lista de expoentes já conhecidos</strong> pela comunidade matemática.</p>"],
-    ["Ligação com números perfeitos (ideia curta)","<p>Um teorema clássico (Euclides/Euler) liga <strong>primos de Mersenne</strong> a <strong>números perfeitos pares</strong>. Se quiser a fundo, use também o card de Números Perfeitos; aqui basta saber que Mersenne não é só curiosidade: é peça de um quebra-cabeça histórico da teoria dos números.</p>"]
+    [
+      "A forma 2 elevado a p menos 1",
+      "<p>Um número de Mersenne tem a forma M(p) = 2<sup>p</sup> − 1. Se M(p) é primo, p necessariamente é primo. A recíproca é falsa.</p><div class='exemplo'>M(3) = 7, primo. M(5) = 31, primo. M(11) = 2.047 = 23 × 89, composto, embora 11 seja primo.</div>"
+    ],
+    [
+      "No card",
+      "<ul><li><strong>Listar Mersenne primos:</strong> escolha o expoente máximo.</li><li><strong>Calcular número de Mersenne:</strong> informe p ou uma expressão e compare o valor, a quantidade de dígitos e o estado da primalidade.</li></ul><p>O app utiliza referências de expoentes conhecidos e o teste de Lucas-Lehmer quando o cálculo local é suportado. Para expoentes enormes, pode apresentar apenas a quantidade de dígitos ou um resultado indeterminado.</p>"
+    ],
+    [
+      "A ligação com números perfeitos",
+      "<p>Quando 2<sup>p</sup>−1 é primo, o número 2<sup>p−1</sup>(2<sup>p</sup>−1) é perfeito. Todo número perfeito par tem essa forma.</p><div class='exemplo'>p = 3: 2² × 7 = 28. Confira 28 no card Números Perfeitos.</div>"
+    ],
+    [
+      "Desafio",
+      "<p>M(7) é primo? Que número perfeito par ele produz?</p><details><summary>Ver resposta</summary><p>M(7) = 127 é primo; 2⁶ × 127 = 8.128.</p></details>"
+    ]
   ],
   "Números Perfeitos": [
-    ["O que é número perfeito","<p>Um número é <strong>perfeito</strong> quando é igual à <strong>soma dos seus divisores próprios</strong> (todos os divisores positivos menores que ele). O exemplo clássico é <strong>6 = 1 + 2 + 3</strong>.</p>"],
-    ["O que este card faz","<p>Dependendo do modo que a tela oferece, você pode <strong>verificar um candidato</strong>, <strong>buscar exemplos</strong> com certo número de dígitos ou explorar modos educativos que o app descreve nos botões. O objetivo é <strong>ligar a definição</strong> a <strong>experimentos numéricos</strong>.</p>"],
-    ["Contexto breve","<p>Todos os perfeitos <strong>pares</strong> conhecidos seguem a forma ligada a <strong>primos de Mersenne</strong>; não se conhece hoje um perfeito <strong>ímpar</strong> — problema ainda em aberto. O card ajuda a sentir o tamanho e a raridade desses objetos.</p>"]
+    [
+      "Perfeito, abundante ou deficiente?",
+      "<p>Um inteiro positivo é perfeito se a soma de seus divisores próprios (positivos e menores que ele) é igual ao próprio número. Se a soma é maior, é abundante; se menor, deficiente.</p><div class='exemplo'>6 = 1+2+3. Já 12 é abundante, pois 1+2+3+4+6 = 16. O 8 é deficiente, pois 1+2+4 = 7.</div>"
+    ],
+    [
+      "Explore os modos do card",
+      "<ul><li>Busque números perfeitos pares até um limite ou pela quantidade de dígitos.</li><li>Verifique um inteiro ou uma expressão, como 2^4+12.</li><li>Teste candidatos ímpares, em amostra ou sequência. Você pode interromper e retomar a busca sequencial salva.</li></ul><p>Os pares conhecidos estão ligados aos primos de Mersenne; a busca de ímpares é limitada pelo tamanho suportado pelo motor.</p>"
+    ],
+    [
+      "O problema dos ímpares",
+      "<p>Não se conhece nenhum número perfeito ímpar. Isso não demonstra que eles não existam. Uma busca sem encontrados só se refere aos candidatos efetivamente examinados. Números ímpares grandes demais para uma verificação exata podem receber resultado inconclusivo.</p>"
+    ],
+    [
+      "Desafio",
+      "<p>Os divisores próprios de 28 são 1, 2, 4, 7 e 14. Some-os. Depois verifique 496 no aplicativo.</p><details><summary>Ver resposta</summary><p>A soma é 28. 496 também é perfeito: 2⁴ × 31.</p></details>"
+    ]
   ],
   "Segurança Digital": [
-    ["Gerar chaves RSA","<p>O exemplo público mostra p, q, n, φ(n), e e d. O par real, temporário, é criado separadamente: só a parte pública aparece no relatório da chave de cifra. A assinatura usa outro par.</p>"],
-    ["Cifrar e decifrar texto","<p>Compare o texto original, a cifra em Base64 e o texto recuperado. Textos curtos usam RSA-OAEP com SHA-256. Para textos que passam do limite, AES-256-GCM protege a mensagem e RSA-OAEP protege a chave AES. Use textos de exemplo: os relatórios mostram as mensagens digitadas.</p>"],
-    ["Gerar hashes","<p>Um hash é um resumo, não uma cifra reversível. O exemplo acrescenta ! ao texto e conta quantos dos 256 bits mudaram no SHA-256. MD5 e SHA-1 aparecem apenas para comparação histórica.</p>"],
-    ["Assinar e verificar","<p>RSA-PSS com SHA-256 assina com a chave privada. A mesma assinatura é verificada com a chave pública, primeiro com o texto original e depois com o texto alterado. Assinar não esconde a mensagem.</p>"]
+    [
+      "Por que primos aparecem no RSA?",
+      "<p>O RSA usa um módulo n = p × q, formado por dois primos. Conhecer p e q facilita calcular parâmetros relacionados à chave privada; recuperar os fatores a partir de um módulo grande é um problema difícil nas configurações adequadas.</p><div class='exemplo'>Exemplo didático: p = 11, q = 17, n = 187. φ(n) = (11−1)(17−1) = 160. Números tão pequenos não oferecem segurança real.</div>"
+    ],
+    [
+      "Cifrar, decifrar, assinar",
+      "<p>Os exemplos do app usam pares temporários. A chave pública cifra e a privada decifra; a assinatura usa a privada e é verificada com a pública. Uma assinatura não esconde a mensagem.</p><p>Mensagens curtas usam RSA-OAEP com SHA-256; mensagens maiores são protegidas por AES-256-GCM e a chave AES por RSA-OAEP. A assinatura usa RSA-PSS com SHA-256.</p>"
+    ],
+    [
+      "Hashes: resumos de conteúdo",
+      "<p>Um hash transforma uma mensagem em um resumo de tamanho fixo. Não é uma cifra reversível. Uma alteração pequena pode mudar muitos bits do resultado. SHA-256 e SHA-512 são exemplos. MD5 e SHA-1 aparecem apenas para fins históricos, não para segurança moderna.</p>"
+    ],
+    [
+      "Experimente com segurança",
+      "<ol><li>Digite uma mensagem de exemplo e calcule seu SHA-256.</li><li>Acrescente um caractere, como !, e compare os resumos.</li><li>Cifre e decifre uma mensagem fictícia. Depois teste a assinatura com a mensagem original e com a alterada.</li></ol><div class='exemplo'>Não use senhas, dados bancários ou mensagens confidenciais: os relatórios podem conter o texto inserido. O card é demonstrativo, não um serviço de armazenamento ou gestão de chaves.</div>"
+    ]
   ],
   "Teste de Primalidade": [
-    ["O que este card faz","<p>Você digita um <strong>número inteiro</strong> ou uma <strong>expressão</strong> (por exemplo, somas, produtos, potências com ^) e o app <strong>calcula o valor</strong> e responde se é <strong>primo ou composto</strong>, com fatoração quando isso é viável para o tamanho do número.</p><div class='exemplo'><strong>Primo:</strong> só divide por 1 e por si. <strong>Composto:</strong> tem outros divisores. O 1 é tratado como caso especial na matemática escolar.</div>"],
-    ["Como usar bem","<p>Use a caixa de texto para números grandes ou expressões; leia o relatório com calma — ele mostra o valor analisado, quantos dígitos tem e o veredito. Números com <strong>muitíssimos dígitos</strong> podem limitar o detalhe da fatoração; o teste de composto/primo continua o foco.</p>"],
-    ["Por que isso é útil","<p>É o “<strong>multímetro</strong>” do app: antes de explorar Mersenne, RSA de brinquedo ou estatísticas, você confirma <strong>o status de um inteiro concreto</strong>. Ajuda também a validar contas de exercícios e a construir intuição sobre o quão rápido cresce a dificuldade quando o número aumenta.</p>"]
+    [
+      "Primo, composto ou indefinido?",
+      "<p>Um inteiro maior que 1 é primo se seus únicos divisores positivos são 1 e ele mesmo. É composto se possui outros divisores. 0 e 1 não são primos nem compostos.</p><div class='exemplo'>97 é primo. 221 = 13 × 17 é composto.</div>"
+    ],
+    [
+      "O poder das expressões",
+      "<p>Digite diretamente um número ou use expressões inteiras com potências, multiplicações e parênteses. Exemplos: 2^31-1, 13*17 e 2^127-1. Use o sinal de menos do teclado se for necessário.</p><p>O relatório mostra o inteiro avaliado, os dígitos e os bits. O motor usa teste determinístico até 64 bits; acima disso, o teste de 25 repetições indica um provável primo quando não detecta composição.</p>"
+    ],
+    [
+      "Primalidade não é fatoração",
+      "<p>Determinar que um número é composto não exige necessariamente encontrar todos os seus fatores. A fatoração é um problema diferente e pode ser muito mais demorado.</p><p>Quando o relatório exibe somente fatores encontrados ou um cofator restante, a fatoração é parcial. A ausência de um fator pequeno não torna um inteiro primo.</p>"
+    ],
+    [
+      "Desafio",
+      "<p>Teste 360, 2^31-1 e 2^127-1. Observe a diferença entre fatoração, primalidade determinística e provável primo.</p><details><summary>Ver resposta</summary><p>360 = 2³ × 3² × 5. Os dois números da forma 2^p−1 citados são primos conhecidos de Mersenne; o card pode classificá-los de maneira diferente conforme o tamanho do teste.</p></details>"
+    ]
   ],
   "Estatísticas": [
-    ["O que este card faz","<p>Concentra-se em <strong>visão geral</strong>: quantos primos existem até um certo limite, <strong>densidade</strong>, comparações com aproximações clássicas (como a ideia de que “aos poucos os primos ficam mais raros” em proporção), e outras métricas que a tela listar.</p><div class='exemplo'>Pense em um <strong>painel de resumo</strong> da “floresta” dos primos, não em achar um primo específico.</div>"],
-    ["Como usar","<p>Informe o limite ou parâmetros pedidos e interprete os números como <strong>tendências</strong>. Suba o limite gradualmente para ver como tempo de cálculo e memória reagem.</p>"],
-    ["O que aprender com isso","<p>A distribuição dos primos foi um dos grandes temas dos últimos séculos; ver <strong>contagens reais</strong> ajuda a conectar o que os livros chamam de teorema dos números primos ou função π(n) com <strong>dados que você mesmo gerou</strong> no aparelho.</p>"]
+    [
+      "Como os primos se distribuem",
+      "<p>Chamamos π(N) à quantidade de primos menores ou iguais a N. A densidade até N é π(N)/N.</p><div class='exemplo'>Até 100: 25 primos, densidade 25%. Até 1.000: 168 primos, densidade 16,8%. Existem mais primos, mas a proporção é menor.</div>"
+    ],
+    [
+      "Contagem ou aproximação?",
+      "<ul><li><strong>Estatística completa:</strong> conta exatamente os primos até o limite suportado, calcula densidade, último dígito, intervalos entre primos e pares gêmeos.</li><li><strong>Aproximação logarítmica:</strong> estima a quantidade quando a contagem exata fica impraticável. Não é uma lista de primos nem uma contagem comprovada.</li></ul><p>O teorema dos números primos diz que π(N) se aproxima de N/ln(N) em proporção quando N cresce. A integral logarítmica é outra aproximação clássica.</p>"
+    ],
+    [
+      "O que os últimos dígitos revelam",
+      "<p>Com exceção de 2 e 5, todo primo termina em 1, 3, 7 ou 9. Isso não significa que todo número com esses finais seja primo: 21, 33, 27 e 49 são compostos.</p><p>A distribuição e as distâncias variam localmente. Uma tendência estatística não permite prever exatamente o próximo primo.</p>"
+    ],
+    [
+      "Desafio",
+      "<p>Compare os limites 100, 1.000 e 10.000. Observe contagem, densidade e distância máxima. Depois use a aproximação para esses limites e compare com os números exatos.</p><details><summary>Ver resposta da contagem</summary><p>25, 168 e 1.229 primos, respectivamente.</p></details>"
+    ]
   ],
   "Jogo dos Primos": [
-    ["Ideia do jogo","<p>O jogo mistura tabuleiro casual com teoria dos números: você combina bolinhas da mesma cor, soma os valores e tenta formar <strong>números primos</strong>. Somas primas de peças comuns formam uma peça preta <strong>G1</strong>. Ela não é coringa: cada geração combina somente com peças da mesma geração. Uma soma prima de G1 forma G2, com outra cor, e assim sucessivamente. Se a soma de uma geração for composta, o grupo estoura sem pontos e deixa o total na mesma geração. Somas compostas de peças comuns apenas abrem espaço.</p>"],
-    ["Como a fase funciona","<p>Cada fase tem uma meta alta de valor acumulado e um número limitado de jogadas. O desempenho final vira estrelas: 0 a 32% não gera estrela, 33% a 65% gera uma, 66% a 99% gera duas e 100% gera três.</p>"],
-    ["Poderes acumulados","<p>Ao vencer fases, você guarda ferramentas especiais. Nem todas aparecem ao mesmo tempo: cada fase mostra uma linha pequena de poderes ativos abaixo do tabuleiro, variando conforme o avanço.</p>"],
-    ["O que treina","<p>Além de diversão, o jogo cria intuição sobre paridade, divisibilidade, compostos óbvios e primos pequenos, sem transformar a experiência em uma aula formal.</p>"]
+    [
+      "A matemática por trás do jogo",
+      "<p>Combine peças de mesma cor para formar grupos. A soma determina se você criou um primo ou um composto. Um número ímpar não é necessariamente primo: 9, 15 e 21 são compostos.</p><div class='exemplo'>8 + 10 + 13 = 31, primo. 6 + 8 + 10 = 24, composto.</div>"
+    ],
+    [
+      "Gerações de peças",
+      "<p>Somas primas de peças comuns criam uma peça preta G1. Ela não é coringa: peças de uma geração combinam somente com a mesma geração. Uma soma prima de G1 forma G2, e assim por diante. Uma soma composta de uma geração explode sem pontuar e deixa o total na mesma geração; grupos compostos comuns abrem espaço.</p>"
+    ],
+    [
+      "Meta, jogadas e poderes",
+      "<p>Cada fase apresenta uma meta em pontos e quantidade limitada de jogadas. Ao final, o desempenho resulta em estrelas: de 0 a 32% nenhuma; 33 a 65% uma; 66 a 99% duas; 100% três. As ferramentas disponíveis variam conforme as fases e os poderes acumulados.</p>"
+    ],
+    [
+      "Aprenda jogando",
+      "<p>Antes de completar um grupo, some seus valores mentalmente e use divisibilidade por 2, 3 e 5 como primeira triagem. Isso ajuda a antecipar quais grupos podem gerar primos.</p><details><summary>Desafio: 14 + 12 + 11 é primo?</summary><p>Sim, a soma é 37.</p></details>"
+    ]
   ],
   "Corrida Prima": [
-    ["Ideia do jogo","<p>Dispute posição com outros sete carros. Os primos grandes acompanham o comprimento da pista. Esferas raras entregam peças para o Depósito na Corrida Real. Esferas douradas têm primos palíndromos: ao coletá-las, você avança alguns metros instantaneamente. No Teste, peças não entram no estoque.</p>"],
-    ["Como jogar","<p>No menu da corrida, escolha o circuito e de 1 a 5 voltas. Segure o celular na horizontal e incline-o para virar ou escolha direção por toque. Segure <strong>Acelerar</strong> e solte para reduzir. No câmbio manual, solte o acelerador, segure a embreagem e arraste a partir da marcha iluminada. A prova termina ao cruzar a linha na última volta. O ranking local da Corrida Real compara o tempo total entre provas da mesma configuração. No Teste, nada é gravado.</p>"],
-    ["O que treina","<p>Os números na pista mostram primos de vários tamanhos. Não é preciso resolver cálculos para correr.</p>"]
+    [
+      "Ideia do jogo",
+      "<p>Dispute posição com outros sete carros. Os primos grandes acompanham o comprimento da pista. Esferas raras entregam peças para o Depósito na Corrida Real. Esferas douradas têm primos palíndromos: ao coletá-las, você avança alguns metros instantaneamente. No Teste, peças não entram no estoque.</p>"
+    ],
+    [
+      "Como jogar",
+      "<p>No menu da corrida, escolha o circuito e de 1 a 5 voltas. Segure o celular na horizontal e incline-o para virar ou escolha direção por toque. Segure <strong>Acelerar</strong> e solte para reduzir. No câmbio manual, solte o acelerador, segure a embreagem e arraste a partir da marcha iluminada. A prova termina ao cruzar a linha na última volta. O ranking local da Corrida Real compara o tempo total entre provas da mesma configuração. No Teste, nada é gravado.</p>"
+    ],
+    [
+      "O que treina",
+      "<p>Os números na pista mostram primos de vários tamanhos. Não é preciso resolver cálculos para correr.</p>"
+    ]
   ],
   "Resgate Espacial": [
-    ["Objetivo","<p>Resgate Espacial agora é um jogo de nave 2D visto de cima. Atravesse Costa Esmeralda, Cidade sitiada e Estação orbital. Cada missão tem 2 minutos e 30 segundos de percurso antes de um chefe com três módulos. Destrua todos os módulos para vencer. Não existe uma meta de pontos que interrompa a ação.</p>"],
-    ["Controles","<p>Arraste em qualquer área livre para mover a nave. O tiro é automático. Os botões <strong>Leque</strong>, <strong>Laser</strong> e <strong>Mísseis</strong> trocam a arma sem abrir menus. Leque cobre uma área maior; laser concentra o fogo; mísseis procuram inimigos à frente.</p><p><strong>Pulso</strong> limpa os tiros inimigos e causa dano em todos os inimigos. São três usos por missão. É possível continuar arrastando a nave e apertar um botão com outro dedo. Pausa interrompe toda a simulação; Continuar retoma.</p>"],
-    ["Melhorias e defesa","<p>Há três vidas, escudo e casco. O escudo absorve danos antes do casco. Ao perder uma vida, você reaparece protegido por alguns segundos. Colete <strong>↑</strong> para melhorar a arma até o nível 4, <strong>S</strong> para recuperar o escudo e <strong>+</strong> para reparar o casco. Cada nova missão começa com recursos completos.</p>"],
-    ["Bônus de primos","<p>As cápsulas claras mostram números. Colete as que têm números primos, como 2, 3, 5, 7 e 11, para ganhar pontos e recuperar parte do escudo. Evite compostos, como 4, 6 e 9. Uma escolha errada é registrada, sem tirar uma vida nem bloquear a missão. Essas cápsulas não são inimigos e não são destruídas pelo tiro automático. No final, confira os acertos e o recorde local da missão.</p>"],
-    ["Campanha e recordes","<p>Vencer libera a próxima missão. Os recordes de cada missão ficam salvos neste aparelho. Depois de vencer ou perder, use Rejogar ou Escolher missão para treinar as que já desbloqueou. O jogo anterior não é usado nesta campanha; seus dados antigos são preservados separadamente.</p>"]
+    [
+      "Objetivo",
+      "<p>Resgate Espacial agora é um jogo de nave 2D visto de cima. Atravesse Costa Esmeralda, Cidade sitiada e Estação orbital. Cada missão tem 2 minutos e 30 segundos de percurso antes de um chefe com três módulos. Destrua todos os módulos para vencer. Não existe uma meta de pontos que interrompa a ação.</p>"
+    ],
+    [
+      "Controles",
+      "<p>Arraste em qualquer área livre para mover a nave. O tiro é automático. Os botões <strong>Leque</strong>, <strong>Laser</strong> e <strong>Mísseis</strong> trocam a arma sem abrir menus. Leque cobre uma área maior; laser concentra o fogo; mísseis procuram inimigos à frente.</p><p><strong>Pulso</strong> limpa os tiros inimigos e causa dano em todos os inimigos. São três usos por missão. É possível continuar arrastando a nave e apertar um botão com outro dedo. Pausa interrompe toda a simulação; Continuar retoma.</p>"
+    ],
+    [
+      "Melhorias e defesa",
+      "<p>Há três vidas, escudo e casco. O escudo absorve danos antes do casco. Ao perder uma vida, você reaparece protegido por alguns segundos. Colete <strong>↑</strong> para melhorar a arma até o nível 4, <strong>S</strong> para recuperar o escudo e <strong>+</strong> para reparar o casco. Cada nova missão começa com recursos completos.</p>"
+    ],
+    [
+      "Bônus de primos",
+      "<p>As cápsulas claras mostram números. Colete as que têm números primos, como 2, 3, 5, 7 e 11, para ganhar pontos e recuperar parte do escudo. Evite compostos, como 4, 6 e 9. Uma escolha errada é registrada, sem tirar uma vida nem bloquear a missão. Essas cápsulas não são inimigos e não são destruídas pelo tiro automático. No final, confira os acertos e o recorde local da missão.</p>"
+    ],
+    [
+      "Campanha e recordes",
+      "<p>Vencer libera a próxima missão. Os recordes de cada missão ficam salvos neste aparelho. Depois de vencer ou perder, use Rejogar ou Escolher missão para treinar as que já desbloqueou. O jogo anterior não é usado nesta campanha; seus dados antigos são preservados separadamente.</p>"
+    ]
   ],
   "Trilha dos Primos": [
-    ["Dois movimentos","<p><strong>Arraste iguais vizinhos</strong> para acumular. As peças precisam ter o mesmo valor inicial e estar encostadas pela lateral, acima ou abaixo. Seis peças de 4 formam 24. Não pode pular espaços, usar diagonais ou contar a mesma peça duas vezes. Ao soltar, fica uma peça com a soma, sem pontuar.</p>"],
-    ["Tente formar um primo","<p>Toque em uma peça e depois em outra, mesmo distante. Se a soma for prima, as duas explodem com um raio e você ganha o valor do primo em pontos. Caso contrário, perde as duas peças sem pontuar. Exemplos: <strong>24 + 7 = 31</strong>, <strong>6 + (−1) = 5</strong> e <strong>24 + 9 = 33</strong>, que não é primo. Uma soma ímpar nem sempre é prima.</p>"],
-    ["Pratique sem pressa","<p>Novas peças caem após a jogada. A fila mostra as próximas três. Não há cronômetro nem encerramento automático por pontos. A cada cinco primos, chegam faixas de valores maiores. <strong>Desfazer</strong> recupera a última jogada; <strong>Misturar</strong> conserva os valores e reorganiza as peças; <strong>Dica</strong> mostra uma possibilidade. Novo quadro zera a sessão, mas preserva o recorde. Seu quadro é salvo no aparelho.</p>"]
+    [
+      "Construa números para encontrar primos",
+      "<p>O tabuleiro permite dois tipos de movimento: acumular peças iguais adjacentes e combinar duas peças para testar a soma. A ideia é planejar seus valores para criar primos.</p>"
+    ],
+    [
+      "Acumule sem pontuar",
+      "<p>Arraste peças iguais encostadas pela lateral, acima ou abaixo. Não use diagonais, não pule espaços e não visite a mesma peça duas vezes. Ao soltar, forma-se uma peça com a soma.</p><div class='exemplo'>Seis peças de valor 4 formam uma peça 24.</div>"
+    ],
+    [
+      "Combine duas peças",
+      "<p>Toque em uma peça e depois em outra, mesmo distante. Se a soma for prima, elas explodem e você ganha o valor em pontos. Se não for, as duas desaparecem sem pontuar.</p><div class='exemplo'>24 + 7 = 31, primo. 24 + 9 = 33, composto. Até valores negativos podem ajudar: 6 + (−1) = 5.</div>"
+    ],
+    [
+      "Pratique e planeje",
+      "<p>A fila mostra as próximas três peças. A cada cinco primos, chegam faixas de valores maiores. Não há cronômetro. Desfazer recupera a última jogada, Misturar conserva valores e reorganiza a disposição, Dica apresenta uma possibilidade. Novo quadro reinicia a sessão e mantém o recorde local.</p><details><summary>Desafio: que soma gera um primo, 18 + 5 ou 18 + 3?</summary><p>18 + 5 = 23 é primo; 18 + 3 = 21 é composto.</p></details>"
+    ]
   ]
 }

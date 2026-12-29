@@ -25,6 +25,15 @@ extern "C" const char* ppf_calcular_primos(int64_t n) {
     return retain_string(ppf::calcular_primos(n));
 }
 
+extern "C" const char* ppf_calcular_primos_intervalo(int64_t lower, int64_t upper) {
+    if (lower < 1 || upper < lower || upper > 50000000000LL) return nullptr;
+    try {
+        return retain_string(ppf::calcular_primos_intervalo(lower, upper));
+    } catch (...) {
+        return nullptr;
+    }
+}
+
 extern "C" const char* ppf_gerar_primos_grandes(int bits, int quantidade, const char* nome_arquivo, bool salvar_arquivo) {
     std::string path = nome_arquivo ? nome_arquivo : "";
     return retain_string(ppf::gerar_primos_grandes(bits, quantidade, path, salvar_arquivo));
@@ -184,6 +193,15 @@ extern "C" bool ppf_iniciar_primos_aleatorios_job_com_threads(int bits, int quan
     } catch (...) {
         return false;
     }
+}
+
+extern "C" bool ppf_iniciar_primos_comprovados_job(int bits, int quantidade, int threads, const char* caminho) {
+    if (bits < 13 || bits > 33000 || quantidade < 1 || quantidade > 50 ||
+        threads < 1 || threads > 8 || !caminho || !*caminho) return false;
+    try {
+        ppf::iniciar_geracao_primos_gigantes_job(bits, quantidade, threads, caminho, false, true, true);
+        return true;
+    } catch (...) { return false; }
 }
 
 extern "C" const char* ppf_obter_status_job(void) {

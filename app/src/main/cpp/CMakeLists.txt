@@ -1,5 +1,7 @@
 cmake_minimum_required(VERSION 3.4.1)
 project(PrimeProFast)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -O3 -ffast-math -funroll-loops -DNDEBUG")
 set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -O3 -ffast-math -funroll-loops -DNDEBUG")
@@ -63,6 +65,22 @@ find_library(log-lib log)
 
 target_link_libraries(super_primos ppf_engine ${log-lib})
 target_link_libraries(super_primos_exe ppf_engine ${log-lib})
+
+# Only the random-prime card uses the audited optimized ARM64 GMP archive.
+# Keep all engine and GMP symbols private to prevent interposition with the
+# original libsuper_primos / libsuper_primos_exe loaded in the same process.
+add_library(ppf_random_primes SHARED ppf_engine.cpp random_prime_jni.cpp)
+target_compile_definitions(ppf_random_primes PRIVATE PPF_ANDROID_RANDOM_THREAD_SELECTION=1)
+target_compile_options(ppf_random_primes PRIVATE -fvisibility=hidden -fvisibility-inlines-hidden -ffunction-sections -fdata-sections)
+set_property(TARGET ppf_random_primes APPEND_STRING PROPERTY LINK_FLAGS " -Wl,--exclude-libs,ALL -Wl,--gc-sections -Wl,--no-undefined -Wl,-Bsymbolic")
+if(ANDROID_ABI STREQUAL "arm64-v8a")
+    set(RANDOM_GMP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/gmp/random-arm64")
+    target_include_directories(ppf_random_primes BEFORE PRIVATE "${RANDOM_GMP_DIR}/include")
+    target_link_libraries(ppf_random_primes PRIVATE
+        "${GMP_LIBRARY_DIR}/arm64-v8a/libgmpxx.a" "${RANDOM_GMP_DIR}/lib/libgmp.a" ${log-lib})
+else()
+    target_link_libraries(ppf_random_primes PRIVATE "${GMP_LIB_PATH}/libgmpxx.a" "${GMP_LIB_PATH}/libgmp.a" ${log-lib})
+endif()
 
 if(PPF_ANDROID_DIAGNOSTIC)
     target_compile_definitions(ppf_engine PUBLIC PPF_ANDROID_DIAGNOSTIC=1)

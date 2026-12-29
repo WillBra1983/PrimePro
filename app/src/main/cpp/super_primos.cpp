@@ -752,3 +752,18 @@ Java_com_primeprofast_app_MainActivity_calcularPrimos(JNIEnv* env, jobject /* th
   std::string resultado = ppf::calcular_primos(n);
   return env->NewStringUTF(resultado.c_str());
 }
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_primeprofast_app_MainActivity_calcularPrimosIntervalo(JNIEnv* env, jobject /* this */, jlong lower, jlong upper) {
+  if (lower < 1 || upper < lower || upper > 50000000000LL) {
+    env->ThrowNew(env->FindClass("java/lang/IllegalArgumentException"), "Invalid prime interval");
+    return nullptr;
+  }
+  try {
+    const auto resultado = ppf::calcular_primos_intervalo(lower, upper);
+    return env->NewStringUTF(resultado.c_str());
+  } catch (...) {
+    env->ThrowNew(env->FindClass("java/lang/IllegalStateException"), "Unable to generate prime interval");
+    return nullptr;
+  }
+}

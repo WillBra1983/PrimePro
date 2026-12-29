@@ -2,6 +2,7 @@ import SwiftUI
 
 struct IntervalPrimesView: View {
     @State private var maxN = "1000000"
+    @State private var minN = ""
     @State private var textExport: PPFReportExport?
     @EnvironmentObject private var appState: AppState
 
@@ -15,6 +16,12 @@ struct IntervalPrimesView: View {
             TextField("Valor máximo N", text: $maxN)
                 .keyboardType(.numberPad)
                 .textFieldStyle(.roundedBorder)
+
+            TextField("Limite inicial (opcional)", text: $minN)
+                .keyboardType(.numberPad)
+                .textFieldStyle(.roundedBorder)
+            Text("Em branco: começa em 1.")
+                .font(.footnote).foregroundStyle(.secondary)
 
             Button("📱 Calcular e Mostrar na Tela") {
                 Task { await calcular(modo: .mostrarNaTela, result: result, loading: loading) }
@@ -61,11 +68,25 @@ struct IntervalPrimesView: View {
             return
         }
 
+        let initialText = minN.trimmingCharacters(in: .whitespacesAndNewlines)
+        let initialValue: Int64? = initialText.isEmpty ? Int64(1) : Int64(initialText)
+        guard let inicio = initialValue, inicio >= 1, inicio <= n else {
+            result.wrappedValue = "O limite inicial deve estar entre 1 e o limite final."
+            return
+        }
+
         loading.wrappedValue = true
-        result.wrappedValue = "⏳ Calculando primos até \(n.formatted())…"
+        result.wrappedValue = inicio == 1 ? "Calculando primos até \(n.formatted())."
+            : "Calculando primos de \(inicio.formatted()) a \(n.formatted())."
 
         let texto: String = await PPFNative.run {
-            PPFNative.calcularPrimos(n)
+            inicio == 1 ? PPFNative.calcularPrimos(n) : PPFNative.calcularPrimosIntervalo(inicio, n)
+        }
+
+        guard !texto.isEmpty else {
+            loading.wrappedValue = false
+            result.wrappedValue = "Não foi possível gerar o intervalo."
+            return
         }
 
         switch modo {
@@ -89,7 +110,7 @@ struct IntervalPrimesView: View {
         case .salvarTxt:
             do {
                 let url = try await Task.detached {
-                    try PPFResultFiles.writeIntervalTextExport(texto, n: n)
+                    try PPFResultFiles.writeIntervalTextExport(texto, n: n, inicio: inicio)
                 }.value
                 await MainActor.run {
                     loading.wrappedValue = false

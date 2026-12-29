@@ -1,4 +1,6 @@
 #include "ppf_engine.h"
+#include "ppf_segmented_sieve.h"
+#include "ppf_certified_prime.h"
 
 #include <string>
 #include <vector>
@@ -46,12 +48,11 @@
 
 namespace ppf {
 
-static std::string calcular_primos_segmentado(int64_t n);
-static std::string calcular_primos_crivo_simples(int64_t n);
 
 struct PrimoMpzEntry {
     mpz_class valor;
     int thread_id = 0;
+    std::vector<mpz_class> certificate;
 };
 
 static bool ja_encontrado(const std::vector<PrimoMpzEntry>& primos, const mpz_class& candidato) {
@@ -163,6 +164,7 @@ struct PrimeGenerationJob {
     int quantity = 0;
     int threads = 0;
     int search_mode = 0;
+    bool certified = false;
     std::string error;
     std::string caminho_saida;
     std::vector<PrimoMpzEntry> primos_mpz;
@@ -210,10 +212,17 @@ static std::string montar_resultado_job(const PrimeGenerationJob& job) {
     resultado << "Bits: " << job.bits << "\n";
     resultado << "Quantidade solicitada: " << job.quantity << "\n";
     resultado << "Quantidade encontrada: " << job.primos_mpz.size() << "\n";
-    resultado << "Threads utilizadas: " << job.threads << "\n";
+    resultado << "Threads utilizadas: " << (job.certified && job.bits <= 32 ? 1 : job.threads) << "\n";
     resultado << "Tentativas realizadas: " << job.attempts.load() << "\n";
+    if (job.certified) {
+        resultado << "Metodo: Maurer experimental / Pocklington\n";
+        resultado << "Certificados verificados: " << job.primos_mpz.size() << "\n";
+        resultado << "Tentativas incluem candidatos de todos os niveis da prova.\n";
+        resultado << "Amostragem estruturada; nao uniforme sobre todos os primos.\n";
+        if (job.bits <= 32) resultado << "Threads configuradas: " << job.threads << " (caso-base: divisao exata, um worker).\n";
+    }
 #if defined(PPF_IOS_PRIME_SEARCH_MODE)
-    if (job.search_mode > 0) {
+    if (!job.certified && job.search_mode > 0) {
         resultado << "Busca experimental: " << (job.search_mode == 1 ? "roda" : job.search_mode == 2 ? "roda + filtros agrupados" : "roda + filtros agrupados + lotes") << "\n";
     }
 #endif
@@ -230,6 +239,10 @@ static std::string montar_resultado_job(const PrimeGenerationJob& job) {
         resultado << "Primo #" << (i + 1) << " (Thread " << e.thread_id << "):\n";
         resultado << resumir_numero(decimal) << "\n";
         resultado << "(" << job.bits << " bits, " << decimal.size() << " digitos decimais)\n";
+        if (job.certified) {
+            resultado << "Certificado verificado (base exata; a=2; cadeia crescente q -> n):\n";
+            for (const auto& node : e.certificate) resultado << "  n=" << node.get_str() << "\n";
+        }
         resultado << "------------------------------------------\n";
     }
 
@@ -276,7 +289,7 @@ static void cancelar_job_nativo_se_necessario() {
 
 void iniciar_geracao_primos_gigantes_job(
     int num_bits, int num_primos, int num_threads, const std::string& caminho_arquivo, bool moderate_random,
-    bool random_card) {
+    bool random_card, bool certified) {
 
     std::lock_guard<std::mutex> lock_lifecycle(g_prime_job_lifecycle);
     cancelar_job_nativo_se_necessario();
@@ -287,7 +300,8 @@ void iniciar_geracao_primos_gigantes_job(
         std::lock_guard<std::mutex> lock(g_prime_job.mutex);
         g_prime_job.bits = num_bits;
         g_prime_job.quantity = num_primos;
-        g_prime_job.threads = escolher_threads_job(num_bits, num_threads, random_card);
+        g_prime_job.threads = certified ? std::max(1, std::min(num_threads, 8)) : escolher_threads_job(num_bits, num_threads, random_card);
+        g_prime_job.certified = certified;
         g_prime_job.search_mode = 0;
 #if defined(PPF_IOS_PRIME_SEARCH_MODE)
         if (random_card && moderate_random && num_bits >= 13) g_prime_job.search_mode = PPF_IOS_PRIME_SEARCH_MODE;
@@ -305,7 +319,7 @@ void iniciar_geracao_primos_gigantes_job(
         g_prime_job.end_time = {};
     }
 
-    g_prime_job.worker = std::thread([moderate_random]() {
+    g_prime_job.worker = std::thread([moderate_random, certified]() {
         std::vector<PrimoMpzEntry> resultados_locais;
         std::mutex resultados_mutex;
         std::atomic<bool> parar_threads(false);
@@ -323,12 +337,12 @@ void iniciar_geracao_primos_gigantes_job(
                 caminho_copy = g_prime_job.caminho_saida;
             }
 
-            const auto deadline = moderate_random
+            const auto deadline = moderate_random && !certified
                 ? std::chrono::steady_clock::now() + std::chrono::milliseconds(std::max(60000, bits_locais * 100))
                 : std::chrono::steady_clock::time_point::max();
             const auto continuar = [&]() {
                 return !parar_threads.load() && !g_prime_job.stop_requested.load() &&
-                       (!moderate_random || std::chrono::steady_clock::now() < deadline);
+                       (!moderate_random || certified || std::chrono::steady_clock::now() < deadline);
             };
 #if defined(PPF_IOS_PRIME_SEARCH_MODE)
             const int search_mode = g_prime_job.search_mode;
@@ -501,6 +515,27 @@ void iniciar_geracao_primos_gigantes_job(
 #endif
             };
 
+            if (certified) {
+                while (continuar() && (int)resultados_locais.size() < quantidade_local) {
+                    auto proof = ppf_certified::generate(bits_locais, threads_locais, continuar,
+                            preencher_aleatorio, [] { g_prime_job.attempts.fetch_add(1); });
+                    if (proof.chain.empty() || !continuar()) break;
+                    if (!ppf_certified::verify(proof, continuar)) {
+                        if (!continuar()) break;
+                        throw std::runtime_error("Falha na verificacao do certificado");
+                    }
+                    if (!continuar()) break;
+                    if (ja_encontrado(resultados_locais, proof.chain.back())) continue;
+                    PrimoMpzEntry entrada;
+                    entrada.valor = proof.chain.back();
+                    entrada.thread_id = proof.worker;
+                    entrada.certificate = std::move(proof.chain);
+                    resultados_locais.push_back(std::move(entrada));
+                    g_prime_job.found_count.store((int)resultados_locais.size());
+                    std::lock_guard<std::mutex> lock_preview(g_prime_job.mutex);
+                    g_prime_job.ultimo_resumo_preview = resumir_mpz(resultados_locais.back().valor);
+                }
+            } else {
             std::vector<std::thread> threads;
             threads.reserve((size_t)threads_locais);
             for (int i = 0; i < threads_locais; i++) {
@@ -511,6 +546,7 @@ void iniciar_geracao_primos_gigantes_job(
                 if (thread.joinable()) {
                     thread.join();
                 }
+            }
             }
 
             if (!caminho_copy.empty()) {
@@ -731,210 +767,39 @@ std::string gerar_primos_grandes(int num_bits, int num_primos, const std::string
     return resultado.str();
 }
 
-// Crivo de Eratóstenes clássico — muito mais rápido que divisão por primos até √n para N até ~10⁷
-static std::string calcular_primos_crivo_simples(int64_t n) {
-    auto start_time = std::chrono::high_resolution_clock::now();
-    long nn = static_cast<long>(n);
-    if (nn < 2) {
-        return "Tempo: 0.000 segundos\nTotal de primos encontrados: 0\nNúmeros primos até 0:\n";
-    }
-    std::vector<bool> comp(static_cast<size_t>(nn) + 1, false);
-    comp[0] = comp[1] = true;
-    long lim = (long)std::sqrt((double)nn);
-    for (long i = 2; i <= lim; i++) {
-        if (!comp[static_cast<size_t>(i)]) {
-            for (long j = i * i; j <= nn; j += i) {
-                comp[static_cast<size_t>(j)] = true;
-            }
-        }
-    }
-    long count = 0;
-    for (long i = 2; i <= nn; i++) {
-        if (!comp[static_cast<size_t>(i)]) count++;
-    }
-    auto end_time = std::chrono::high_resolution_clock::now();
-    double seconds = std::chrono::duration_cast<std::chrono::microseconds>(end_time - start_time).count() / 1e6;
-    std::stringstream final_result;
-    final_result << std::fixed << std::setprecision(3);
-    final_result << "Tempo: " << seconds << " segundos\n";
-    final_result << "Total de primos encontrados: " << count << "\n";
-    final_result << "Números primos até " << nn << ":\n";
-    bool first = true;
-    for (long i = 2; i <= nn; i++) {
-        if (!comp[static_cast<size_t>(i)]) {
-            if (!first) final_result << " ";
-            final_result << i;
-            first = false;
-        }
-    }
-    return final_result.str();
+// Exact segmented sieve, shared with the statistics card.
+std::string calcular_primos_intervalo(int64_t lower, int64_t n) {
+    const auto start = std::chrono::steady_clock::now();
+    std::string body;
+    std::int64_t count = 0;
+    // No retained integer vector or repeated trial division. The result's
+    // decimal text is still collected for the existing mobile report API.
+    visit_interval_primes(lower, n, [&](std::int64_t p) {
+        if (count != 0) body.push_back(' ');
+        char number[32];
+        char* end = number + sizeof(number);
+        char* first = end;
+        do {
+            *--first = static_cast<char>('0' + p % 10);
+            p /= 10;
+        } while (p != 0);
+        body.append(first, static_cast<std::size_t>(end - first));
+        ++count;
+    });
+    const double seconds = std::chrono::duration<double>(
+        std::chrono::steady_clock::now() - start).count();
+    std::ostringstream header;
+    header << std::fixed << std::setprecision(3)
+           << "Tempo: " << seconds << " segundos\n"
+           << "Total de primos encontrados: " << count << "\n";
+    if (lower <= 1) header << "N\u00fameros primos at\u00e9 " << n << ":\n";
+    else header << "N\u00fameros primos de " << lower << " at\u00e9 " << n << ":\n";
+    body.insert(0, header.str());
+    return body;
 }
 
 std::string calcular_primos(int64_t n) {
-    if (n < 2) {
-        return "Tempo: 0.000 segundos\nTotal de primos encontrados: 0\nNúmeros primos até 0:\n";
-    }
-    // Até 10 milhões: crivo clássico (ex.: 1..1.000.000 em poucos ms)
-    if (n <= 10000000L) {
-        return calcular_primos_crivo_simples(n);
-    }
-    // Acima de 100 milhões: crivo segmentado
-    if (n > 100000000L) {
-        return calcular_primos_segmentado(n);
-    }
-
-    auto start_time = std::chrono::high_resolution_clock::now();
-    
-    // Pré-alocar vetor para evitar realocações (10M < n <= 100M)
-    std::vector<long> primos;
-    primos.reserve(n / 10);
-    
-    // Adicionar os primeiros primos manualmente
-    if (n >= 2) primos.push_back(2);
-    if (n >= 3) primos.push_back(3);
-    if (n >= 5) primos.push_back(5);
-    
-    // Loop principal otimizado para números grandes
-    for (long x = 7; x <= n; x += 2) {
-        // Restrições modulares: números terminando em {1, 3, 7, 9}
-        long mod10 = x % 10;
-        if (mod10 != 1 && mod10 != 3 && mod10 != 7 && mod10 != 9) continue;
-        
-        // Verificar primalidade usando os primos já encontrados
-        bool ehPrimo = true;
-        long limite = sqrt(x);
-        
-        for (size_t i = 0; i < primos.size() && primos[i] <= limite; i++) {
-            if (x % primos[i] == 0) {
-                ehPrimo = false;
-                break;
-            }
-        }
-        
-        if (ehPrimo) {
-            primos.push_back(x);
-        }
-    }
-    
-    // Calcular tempo de execução em segundos
-    auto end_time = std::chrono::high_resolution_clock::now();
-    auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(end_time - start_time);
-    double seconds = duration.count() / 1000.0;
-    
-    // Formatar resultado com tempo no início
-    std::stringstream final_result;
-    final_result << "Tempo: " << std::fixed << std::setprecision(3) << seconds << " segundos\n";
-    final_result << "Total de primos encontrados: " << primos.size() << "\n";
-    final_result << "Números primos até " << static_cast<long>(n) << ":\n";
-    
-    // Mostrar primos em formato corrido
-    for (size_t i = 0; i < primos.size(); i++) {
-        final_result << primos[i];
-        if (i < primos.size() - 1) {
-            final_result << " ";
-        }
-    }
-    
-    return final_result.str();
-}
-
-static std::string calcular_primos_segmentado(int64_t n) {
-    auto start_time = std::chrono::high_resolution_clock::now();
-    
-    // Para números muito grandes, usar Crivo segmentado
-    const long segment_size = 10000000; // 10 milhões por segmento
-    std::vector<long> primos;
-    
-    // Primeiro, gerar primos pequenos até sqrt(n)
-    long sqrt_n = sqrt(static_cast<long>(n));
-    std::vector<bool> is_prime_small(sqrt_n + 1, true);
-    is_prime_small[0] = is_prime_small[1] = false;
-    
-    for (long i = 2; i * i <= sqrt_n; i++) {
-        if (is_prime_small[i]) {
-            for (long j = i * i; j <= sqrt_n; j += i) {
-                is_prime_small[j] = false;
-            }
-        }
-    }
-    
-    // Coletar primos pequenos
-    std::vector<long> primos_pequenos;
-    for (long i = 2; i <= sqrt_n; i++) {
-        if (is_prime_small[i]) {
-            primos_pequenos.push_back(i);
-        }
-    }
-    
-    // Adicionar primos pequenos ao resultado
-    for (long primo : primos_pequenos) {
-        if (primo <= static_cast<long>(n)) {
-            primos.push_back(primo);
-        }
-    }
-    
-    // Processar segmentos para números grandes
-    for (long segment_start = sqrt_n + 1; segment_start <= static_cast<long>(n); segment_start += segment_size) {
-        long segment_end = std::min(segment_start + segment_size - 1, static_cast<long>(n));
-        
-        // Criar segmento
-        std::vector<bool> is_prime_segment(segment_size, true);
-        
-        // Marcar múltiplos dos primos pequenos no segmento
-        for (long primo : primos_pequenos) {
-            long first_multiple = ((segment_start + primo - 1) / primo) * primo;
-            if (first_multiple % 2 == 0) first_multiple += primo;
-            
-            for (long multiple = first_multiple; multiple <= segment_end; multiple += 2 * primo) {
-                if (multiple >= segment_start) {
-                    is_prime_segment[multiple - segment_start] = false;
-                }
-            }
-        }
-        
-        // Adicionar primos do segmento ao resultado
-        for (long i = 0; i < segment_size && segment_start + i <= segment_end; i++) {
-            if (is_prime_segment[i] && (segment_start + i) % 2 == 1) {
-                // Verificação adicional para números muito grandes
-                bool eh_primo = true;
-                long num = segment_start + i;
-                
-                // Verificar divisibilidade pelos primos pequenos
-                for (long primo : primos_pequenos) {
-                    if (primo * primo > num) break;
-                    if (num % primo == 0) {
-                        eh_primo = false;
-                        break;
-                    }
-                }
-                
-                if (eh_primo) {
-                    primos.push_back(num);
-                }
-            }
-        }
-    }
-    
-    // Calcular tempo de execução
-    auto end_time = std::chrono::high_resolution_clock::now();
-    auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(end_time - start_time);
-    double seconds = duration.count() / 1000.0;
-    
-    // Formatar resultado
-    std::stringstream final_result;
-    final_result << "Tempo: " << std::fixed << std::setprecision(3) << seconds << " segundos\n";
-    final_result << "Total de primos encontrados: " << primos.size() << "\n";
-    final_result << "Números primos até " << static_cast<long>(n) << ":\n";
-    
-    // Mostrar primos em formato corrido
-    for (size_t i = 0; i < primos.size(); i++) {
-        final_result << primos[i];
-        if (i < primos.size() - 1) {
-            final_result << " ";
-        }
-    }
-    
-    return final_result.str();
+    return calcular_primos_intervalo(1, n);
 }
 
 }  // namespace ppf

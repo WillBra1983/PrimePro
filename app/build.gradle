@@ -21,8 +21,8 @@ android {
         applicationId = ppfDiagnostic ? "com.primeprofast.app.diagnostic" : "com.primeprofast.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = ppfDiagnostic ? 17 : 12
-        versionName = ppfDiagnostic ? "1.0.12-experimental" : "1.0.7"
+        versionCode = ppfDiagnostic ? 17 : 13
+        versionName = ppfDiagnostic ? "1.0.12-experimental" : "1.0.8"
         buildConfigField("boolean", "PPF_DIAGNOSTIC", "${ppfDiagnostic}")
         externalNativeBuild {
             cmake {
