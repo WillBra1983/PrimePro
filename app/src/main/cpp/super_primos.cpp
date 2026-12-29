@@ -767,3 +767,81 @@ Java_com_primeprofast_app_MainActivity_calcularPrimosIntervalo(JNIEnv* env, jobj
     return nullptr;
   }
 }
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_primeprofast_app_MainActivity_primeProofCreateNativo(JNIEnv*, jclass) {
+    return reinterpret_cast<jlong>(ppf_prime_proof_create(15000));
+}
+extern "C" JNIEXPORT jint JNICALL
+Java_com_primeprofast_app_MainActivity_primeProofRunNativo(JNIEnv* env, jclass, jlong handle, jstring input) {
+    if(!input) return -1;
+    const char* s=env->GetStringUTFChars(input,nullptr);
+    if(!s) return -1;
+    int result=ppf_prime_proof_run(reinterpret_cast<PPFPrimeProofJob*>(handle),s);
+    env->ReleaseStringUTFChars(input,s);
+    return result;
+}
+extern "C" JNIEXPORT jint JNICALL
+Java_com_primeprofast_app_MainActivity_primeProofPhaseNativo(JNIEnv*,jclass,jlong h) {
+    return ppf_prime_proof_phase(reinterpret_cast<PPFPrimeProofJob*>(h));
+}
+extern "C" JNIEXPORT void JNICALL
+Java_com_primeprofast_app_MainActivity_primeProofContinueNativo(JNIEnv*,jclass,jlong h) {
+    ppf_prime_proof_continue(reinterpret_cast<PPFPrimeProofJob*>(h));
+}
+extern "C" JNIEXPORT void JNICALL
+Java_com_primeprofast_app_MainActivity_primeProofCancelNativo(JNIEnv*,jclass,jlong h) {
+    ppf_prime_proof_cancel(reinterpret_cast<PPFPrimeProofJob*>(h));
+}
+extern "C" JNIEXPORT void JNICALL
+Java_com_primeprofast_app_MainActivity_primeProofDestroyNativo(JNIEnv*,jclass,jlong h) {
+    ppf_prime_proof_destroy(reinterpret_cast<PPFPrimeProofJob*>(h));
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_primeprofast_app_MainActivity_primeFactorRunNativo(JNIEnv* env, jclass, jlong h, jstring input) {
+    if(!input) return -1;
+    const char* s=env->GetStringUTFChars(input,nullptr);
+    if(!s) return -1;
+    int result=ppf_factor_job_run(reinterpret_cast<PPFPrimeProofJob*>(h),s,3000);
+    env->ReleaseStringUTFChars(input,s);
+    return result;
+}
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_primeprofast_app_MainActivity_primeFactorReportNativo(JNIEnv* env,jclass,jlong h) {
+    char* report=ppf_factor_job_copy_report(reinterpret_cast<PPFPrimeProofJob*>(h));
+    if(!report) return nullptr;
+    jstring text=env->NewStringUTF(report);
+    ppf_free_integer(report);
+    return text;
+}
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_primeprofast_app_MainActivity_intervalCreateNativo(JNIEnv*,jclass) {
+    return reinterpret_cast<jlong>(ppf_interval_job_create());
+}
+extern "C" JNIEXPORT void JNICALL
+Java_com_primeprofast_app_MainActivity_intervalCancelNativo(JNIEnv*,jclass,jlong h) {
+    ppf_interval_job_cancel(reinterpret_cast<PPFIntervalJob*>(h));
+}
+extern "C" JNIEXPORT void JNICALL
+Java_com_primeprofast_app_MainActivity_intervalDestroyNativo(JNIEnv*,jclass,jlong h) {
+    ppf_interval_job_destroy(reinterpret_cast<PPFIntervalJob*>(h));
+}
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_primeprofast_app_MainActivity_intervalCountNativo(JNIEnv*,jclass,jlong h) {
+    return ppf_interval_job_count(reinterpret_cast<PPFIntervalJob*>(h));
+}
+extern "C" JNIEXPORT jint JNICALL
+Java_com_primeprofast_app_MainActivity_intervalWriteNativo(JNIEnv* env,jclass,jlong h,jlong first,jlong last,jstring path) {
+    if(!path)return -2;
+    const char* s=env->GetStringUTFChars(path,nullptr);
+    if(!s)return -1;
+    int r=ppf_interval_job_write(reinterpret_cast<PPFIntervalJob*>(h),first,last,s);
+    env->ReleaseStringUTFChars(path,s);return r;
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_primeprofast_app_MainActivity_primeProofMethodNativo(JNIEnv*,jclass,jlong h) {
+    return ppf_prime_proof_method(reinterpret_cast<PPFPrimeProofJob*>(h));
+}

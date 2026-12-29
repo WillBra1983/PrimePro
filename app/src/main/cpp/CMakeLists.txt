@@ -46,6 +46,8 @@ add_library(ppf_engine STATIC
     ppf_legendre_large.cpp
     ppf_mersenne.cpp
     ppf_factorization.cpp
+    ppf_primality_proof.cpp
+    ppf_interval_stream.cpp
     ppf_integer_expression.cpp
     ppf_match.cpp
 )

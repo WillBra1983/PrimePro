@@ -17,6 +17,8 @@ add_library(ppf_core STATIC
     "${CPP_ROOT}/ppf_legendre_large.cpp"
     "${CPP_ROOT}/ppf_mersenne.cpp"
     "${CPP_ROOT}/ppf_factorization.cpp"
+    "${CPP_ROOT}/ppf_primality_proof.cpp"
+    "${CPP_ROOT}/ppf_interval_stream.cpp"
     "${CPP_ROOT}/ppf_integer_expression.cpp"
     "${CPP_ROOT}/ppf_match.cpp"
 )

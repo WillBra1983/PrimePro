@@ -10,9 +10,33 @@ extern "C" {
 
 const char* ppf_calcular_primos(int64_t n);
 const char* ppf_calcular_primos_intervalo(int64_t lower, int64_t upper);
+typedef struct PPFIntervalJob PPFIntervalJob;
+PPFIntervalJob* ppf_interval_job_create(void);
+void ppf_interval_job_cancel(PPFIntervalJob* job);
+void ppf_interval_job_destroy(PPFIntervalJob* job);
+int64_t ppf_interval_job_count(PPFIntervalJob* job);
+// Stream a full TXT report to a dedicated temporary path; 1 complete, 0 cancelled,
+// -1 I/O, -2 invalid range, -3 insufficient storage reserve.
+int ppf_interval_job_write(PPFIntervalJob* job, int64_t lower, int64_t upper, const char* path);
 const char* ppf_gerar_primos_grandes(int bits, int quantidade, const char* nome_arquivo, bool salvar_arquivo);
 const char* ppf_super_primos_nativo(int bits, int quantidade, int threads, const char* caminho_arquivo);
 bool ppf_testar_primalidade_gigante(const char* numero, int repeticoes);
+// Per-operation local proof. Caller destroys only after run returns.
+typedef struct PPFPrimeProofJob PPFPrimeProofJob;
+PPFPrimeProofJob* ppf_prime_proof_create(int wait_ms);
+int ppf_prime_proof_phase(PPFPrimeProofJob* job);
+// 0 none, 1 deterministic 64-bit, 2 GMP definitive, 3 Lucas-Lehmer, 4 Pocklington, 5 elliptic proof.
+int ppf_prime_proof_method(PPFPrimeProofJob* job);
+void ppf_prime_proof_continue(PPFPrimeProofJob* job);
+void ppf_prime_proof_cancel(PPFPrimeProofJob* job);
+void ppf_prime_proof_destroy(PPFPrimeProofJob* job);
+// -1 invalid/error, 0 composite, 1 probable only, 2 proved, 3 neither, 4 cancelled before screening.
+int ppf_prime_proof_run(PPFPrimeProofJob* job, const char* input);
+// Factorization phases: 5 rapid, 6 waiting for opt-in, 7 full, 4 finished.
+// Reuse the proof job after a composite verdict. Result: 2 complete, 1 partial, -1 error.
+int ppf_factor_job_run(PPFPrimeProofJob* job, const char* input, int quick_ms);
+// Thread-safe snapshot, caller owns allocation (free with ppf_free_integer).
+char* ppf_factor_job_copy_report(PPFPrimeProofJob* job);
 enum {
     PPF_SPECIAL_TWINS,
     PPF_SPECIAL_SOPHIE,

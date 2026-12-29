@@ -395,6 +395,20 @@ public class MainActivity extends AppCompatActivity {
     private static native String primeApproximationNativo(String limit);
     private static native String mersenneReportNativo(int exponent, boolean list);
     private static native String factorReportNativo(String number);
+    private static native long primeProofCreateNativo();
+    private static native int primeProofRunNativo(long handle, String input);
+    private static native int primeProofPhaseNativo(long handle);
+    private static native int primeProofMethodNativo(long handle);
+    private static native void primeProofContinueNativo(long handle);
+    private static native void primeProofCancelNativo(long handle);
+    private static native void primeProofDestroyNativo(long handle);
+    private static native long intervalCreateNativo();
+    private static native void intervalCancelNativo(long handle);
+    private static native void intervalDestroyNativo(long handle);
+    private static native long intervalCountNativo(long handle);
+    private static native int intervalWriteNativo(long handle, long first, long last, String path);
+    private static native int primeFactorRunNativo(long handle, String input);
+    private static native String primeFactorReportNativo(long handle);
     private static native String evaluateIntegerNativo(String expression);
     private static native String perfectReportNativo(int mode, long value);
     private static native String perfectVerifyNativo(String number);
@@ -2270,6 +2284,10 @@ public class MainActivity extends AppCompatActivity {
         viewerTip.setTextSize(13);
         viewerTip.setPadding(0, dpUi(8), 0, dpUi(8));
         contentContainer.addView(viewerTip);
+        Button btnIntervalCancel = new Button(this);
+        btnIntervalCancel.setText("Cancelar intervalo");
+        btnIntervalCancel.setVisibility(View.GONE);
+        contentContainer.addView(btnIntervalCancel);
 
         // Listener para cálculo até N (SISTEMA ORIGINAL RESTAURADO)
         btnTela.setOnClickListener(v -> {
@@ -2306,6 +2324,10 @@ public class MainActivity extends AppCompatActivity {
                     return;
                 }
 
+                if (n - inicio + 1 > 10000000L) {
+                    executarIntervaloArquivo(inicio, n, false, btnTela, btnTxt, btnIntervalCancel, viewerTip);
+                    return;
+                }
                 Log.d(TAG, "Iniciando cálculo de primos até " + n);
                 CronometroOperacaoHandle cronometroAtivo = iniciarCronometroOperacao(
                     resultadoView,
@@ -2381,6 +2403,10 @@ public class MainActivity extends AppCompatActivity {
                     return;
                 }
 
+                if (n - inicio + 1 > 10000000L) {
+                    executarIntervaloArquivo(inicio, n, true, btnTela, btnTxt, btnIntervalCancel, viewerTip);
+                    return;
+                }
                 Log.d(TAG, "Iniciando cálculo de primos até " + n + " para salvar em TXT");
                 CronometroOperacaoHandle cronometroAtivo = iniciarCronometroOperacao(
                     resultadoView,
@@ -2440,6 +2466,144 @@ public class MainActivity extends AppCompatActivity {
         contentContainer.addView(scrollView);
     }
 
+    private void executarIntervaloArquivo(long first, long last, boolean save, Button screen,
+                                          Button txt, Button cancel, TextView status) {
+        if (!screen.isEnabled()) return;
+        File dir = new File(getCacheDir(), "temp_primos");
+        if (!dir.isDirectory() && !dir.mkdirs()) {
+            status.setText("Não foi possível preparar o arquivo."); return;
+        }
+        final File file = new File(dir, "primos_" + first + "_a_" + last + "_" + java.util.UUID.randomUUID() + ".txt");
+        final long handle = intervalCreateNativo();
+        if (handle == 0) { status.setText("Não foi possível iniciar."); return; }
+        final AtomicBoolean active = new AtomicBoolean(true);
+        final AtomicBoolean cancelled = new AtomicBoolean(false);
+        final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
+        screen.setEnabled(false); txt.setEnabled(false);
+        cancel.setEnabled(true); cancel.setVisibility(View.VISIBLE);
+        status.setText("Calculando e gravando diretamente em TXT...");
+        cancel.setOnClickListener(v -> {
+            if (active.get()) { cancelled.set(true); intervalCancelNativo(handle); cancel.setEnabled(false); status.setText("Cancelando..."); }
+        });
+        View.OnAttachStateChangeListener detached = new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View v) {}
+            @Override public void onViewDetachedFromWindow(View v) {
+                if (active.get()) { cancelled.set(true); intervalCancelNativo(handle); }
+            }
+        };
+        status.addOnAttachStateChangeListener(detached);
+        Runnable poll = new Runnable() {
+            @Override public void run() {
+                if (!active.get()) return;
+                if (cancel.isEnabled()) status.setText("Primos gravados: " + String.format(Locale.getDefault(), "%,d", intervalCountNativo(handle)));
+                handler.postDelayed(this, 400);
+            }
+        };
+        handler.post(poll);
+        new Thread(() -> {
+            int code = intervalWriteNativo(handle, first, last, file.getAbsolutePath());
+            String saved = null;
+            if (code == 1 && save && !cancelled.get()) {
+                try { saved = copiarIntervaloDownloads(file, cancelled); } catch (IOException e) { Log.e(TAG,"Exportação TXT",e); }
+            }
+            final String destination = saved;
+            final int outcome = cancelled.get() && saved == null ? 0 : code;
+            runOnUiThread(() -> {
+                active.set(false); handler.removeCallbacks(poll);
+                status.removeOnAttachStateChangeListener(detached); intervalDestroyNativo(handle);
+                if (!status.isAttachedToWindow() || isFinishing() || isDestroyed()) { file.delete(); return; }
+                screen.setEnabled(true); txt.setEnabled(true); cancel.setVisibility(View.GONE);
+                if(outcome==1){
+                    registrarCalculo(); registrarCalculoCard();
+                    if(save && destination!=null){status.setText("Arquivo salvo em: " + destination);file.delete();}
+                    else {
+                        status.setText(save?"Não foi possível exportar; a lista está disponível para leitura.":"Lista concluída.");
+                        Runnable open = () -> mostrarIntervaloPaginado(file);
+                        oferecerReaberturaRelatorio(open);open.run();
+                    }
+                }else {
+                    status.setText(outcome==0?"Operação cancelada.":outcome==-3?"Espaço insuficiente para concluir a lista.":"Não foi possível gerar o arquivo.");
+                    file.delete();
+                }
+            });
+        }, "PPF-IntervalFile").start();
+    }
+
+    private String copiarIntervaloDownloads(File source, AtomicBoolean cancelled) throws IOException {
+        String name=source.getName();
+        if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.Q){
+            ContentValues values=new ContentValues();
+            values.put(MediaStore.MediaColumns.DISPLAY_NAME,name);
+            values.put(MediaStore.MediaColumns.MIME_TYPE,"text/plain");
+            values.put(MediaStore.MediaColumns.RELATIVE_PATH,Environment.DIRECTORY_DOWNLOADS+"/PrimeProFast");
+            values.put(MediaStore.MediaColumns.IS_PENDING,1);
+            Uri uri=getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,values);
+            if(uri==null)throw new IOException("Destino indisponível");
+            try {
+                try(java.io.InputStream in=new java.io.FileInputStream(source);
+                    OutputStream out=getContentResolver().openOutputStream(uri)){
+                    if(out==null)throw new IOException("Destino indisponível");
+                    byte[] b=new byte[65536];int read;
+                    while((read=in.read(b))!=-1){if(cancelled.get())throw new IOException("Cancelado");out.write(b,0,read);}
+                }
+                if(cancelled.get())throw new IOException("Cancelado");
+                values.clear();values.put(MediaStore.MediaColumns.IS_PENDING,0);
+                getContentResolver().update(uri,values,null,null);
+            }catch(IOException|RuntimeException e){getContentResolver().delete(uri,null,null);throw new IOException(e);}
+            return "Downloads/PrimeProFast/"+name;
+        }
+        File dest=new File(getPrimeProFastDirectory(),name);
+        try(java.io.InputStream in=new java.io.FileInputStream(source);OutputStream out=new java.io.FileOutputStream(dest)){
+            byte[] b=new byte[65536];int read;while((read=in.read(b))!=-1){if(cancelled.get())throw new IOException("Cancelado");out.write(b,0,read);}
+        }catch(IOException e){dest.delete();throw e;}
+        if(cancelled.get()){dest.delete();throw new IOException("Cancelado");}
+        return dest.getAbsolutePath();
+    }
+
+    private static long intervalPageBoundary(java.io.RandomAccessFile input,long offset)throws IOException{
+        long length=input.length();
+        if(offset<=0)return 0;
+        if(offset>=length)return length;
+        input.seek(offset-1);
+        int c=input.read();
+        while(c>=0 && c!=' ' && c!='\n' && c!='\r' && c!='\t')c=input.read();
+        return input.getFilePointer();
+    }
+    // About 24 KiB per page, ending at a complete number.
+    private void mostrarIntervaloPaginado(File file) {
+        if(!file.isFile()){Toast.makeText(this,"Arquivo não disponível.",Toast.LENGTH_SHORT).show();return;}
+        final int pageSize=24576;
+        long countPages=Math.max(1,(file.length()+pageSize-1)/pageSize);
+        try(java.io.RandomAccessFile input=new java.io.RandomAccessFile(file,"r")){
+            if(countPages>1 && intervalPageBoundary(input,(countPages-1)*pageSize)==input.length())countPages--;
+        }catch(IOException ignored){}
+        final long pages=countPages;
+        final long[] page={0};
+        ScrollView scroll=new ScrollView(this);
+        TextView body=new TextView(this);body.setTextIsSelectable(true);body.setPadding(16,16,16,16);
+        scroll.addView(body);
+        androidx.appcompat.app.AlertDialog dialog=new androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("Primos por Intervalo").setView(scroll)
+            .setNegativeButton("Anterior",null).setPositiveButton("Próxima",null).setNeutralButton("Fechar",null).create();
+        Runnable load=()->{
+            try(java.io.RandomAccessFile input=new java.io.RandomAccessFile(file,"r")){
+                long start=intervalPageBoundary(input,page[0]*pageSize);
+                long end=intervalPageBoundary(input,(page[0]+1)*pageSize);
+                input.seek(start);byte[] b=new byte[(int)(end-start)];input.readFully(b);int read=b.length;
+                body.setText(read<=0?"":new String(b,0,read,StandardCharsets.UTF_8));
+                dialog.setTitle("Página "+(page[0]+1)+" de "+pages);
+                dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE).setEnabled(page[0]>0);
+                dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setEnabled(page[0]+1<pages);
+                scroll.scrollTo(0,0);
+            }catch(IOException e){body.setText("Não foi possível ler a página.");}
+        };
+        dialog.setOnShowListener(d->{
+            dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE).setOnClickListener(v->{if(page[0]>0){page[0]--;load.run();}});
+            dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{if(page[0]+1<pages){page[0]++;load.run();}});
+            load.run();
+        });
+        dialog.show();
+    }
     private void criarInterfacePrimosEspeciais() {
         contentContainer.removeAllViews();
 
@@ -2948,15 +3112,10 @@ public class MainActivity extends AppCompatActivity {
         threadSelector.setEnabled(!geracaoAleatoriaAtiva.get());
         randomPrimeThreadSelector = threadSelector;
         contentContainer.addView(threadSelector);
-        final CheckBox certifiedSelector = new CheckBox(this);
-        certifiedSelector.setText("Maurer / Pocklington (experimental, prova matemática)");
-        certifiedSelector.setChecked(false);
-        contentContainer.addView(certifiedSelector);
         TextView certifiedInfo = new TextView(this);
-        certifiedInfo.setText("A partir de 13 bits: gera e verifica o certificado. A busca pode demorar mais; a amostragem é estruturada.");
+        certifiedInfo.setText("Primos prováveis: motor proprietário otimizado. Primos comprovados: Maurer/Pocklington, com prova matemática e amostragem estruturada.");
         certifiedInfo.setTextSize(12);
         contentContainer.addView(certifiedInfo);
-
         // Informações sobre bits vs dígitos
         TextView infoBits = new TextView(this);
         infoBits.setText("💡 Informações sobre tamanhos:\n" +
@@ -2972,8 +3131,11 @@ public class MainActivity extends AppCompatActivity {
 
 
         // Botão gerar com design moderno
-        Button btnGerar = criarBotaoModerno("Gerar primos aleatórios",
+        Button btnGerar = criarBotaoModerno("Gerar primos prováveis",
             Color.parseColor("#FF6B6B"), Color.parseColor("#FF8A80"));
+
+        Button btnCertified = criarBotaoModerno("Gerar primos comprovados",
+            Color.parseColor("#2E7D32"), Color.parseColor("#43A047"));
 
         // Botão genérico de cancelar operação longa deste card
         Button btnCancelar = criarBotaoModerno("Cancelar",
@@ -2985,7 +3147,8 @@ public class MainActivity extends AppCompatActivity {
         });
         this.btnCancelarOperacaoAtual = btnCancelar;
 
-        btnGerar.setOnClickListener(v -> {
+        View.OnClickListener iniciarGeracao = v -> {
+            final boolean certified = (v == btnCertified);
             try {
                 String quantidadeStr = inputQuantidade.getText().toString();
                 String bitsStr = inputBits.getText().toString();
@@ -3031,7 +3194,7 @@ public class MainActivity extends AppCompatActivity {
                 }
 
                 if (bits > LIMIAR_BITS_ROTA_NATIVA) {
-                    mostrarDialogoEscolhaPrimosUltra(bits, quantidade, threads, certifiedSelector.isChecked());
+                    mostrarDialogoEscolhaPrimosUltra(bits, quantidade, threads, certified);
                     return;
                 }
 
@@ -3050,14 +3213,16 @@ public class MainActivity extends AppCompatActivity {
                     "Bits: " + bits
                 );
 
-                final boolean certified = certifiedSelector.isChecked();
                 new Thread(() -> executarThreadPrimosAleatorios(bits, quantidade, threads, cronometroAtivo, certified)).start();
 
             } catch (NumberFormatException e) {
                 Toast.makeText(this, "Digite números válidos", Toast.LENGTH_SHORT).show();
             }
-        });
+        };
+        btnGerar.setOnClickListener(iniciarGeracao);
+        btnCertified.setOnClickListener(iniciarGeracao);
         contentContainer.addView(btnGerar);
+        contentContainer.addView(btnCertified);
         contentContainer.addView(btnCancelar);
 
         // Área de resultado
@@ -8581,222 +8746,170 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void criarInterfaceTestePrimalidade() {
-        try {
-            // Limpar interface anterior
-            contentContainer.removeAllViews();
-
-
-            // Título principal
-            TextView titulo = new TextView(this);
-            titulo.setText("🔍 Teste de Primalidade - Análise Completa");
-            titulo.setTextSize(20);
-            titulo.setTextColor(0xFF2E7D32);
-            titulo.setPadding(0, 20, 0, 20);
-            titulo.setGravity(android.view.Gravity.CENTER);
-            titulo.setTypeface(null, android.graphics.Typeface.BOLD);
-            contentContainer.addView(titulo);
-
-            // Descrição
-            TextView descricao = new TextView(this);
-            descricao.setText("Análise completa de números: primalidade, fatoração e estatísticas.\n" +
-                             "Pode digitar um inteiro ou uma expressão (ex.: 2^31-1, (10+5)*2, 10^100+3).\n" +
-                             "Números muito grandes: até 10.000 dígitos no resultado.");
-            descricao.setTextSize(14);
-            descricao.setTextColor(0xFF666666);
-            descricao.setPadding(0, 0, 0, 30);
-            descricao.setGravity(android.view.Gravity.CENTER);
-            contentContainer.addView(descricao);
-
-            // ===== SEÇÃO 1: ANÁLISE INDIVIDUAL =====
-            TextView secao1 = new TextView(this);
-            secao1.setText("📊 ANÁLISE INDIVIDUAL");
-            secao1.setTextSize(16);
-            secao1.setTextColor(0xFF1976D2);
-            secao1.setTypeface(null, android.graphics.Typeface.BOLD);
-            secao1.setPadding(0, 0, 0, 10);
-            contentContainer.addView(secao1);
-
-            TextView labNum = new TextView(this);
-            labNum.setText("Número ou expressão a analisar");
-            labNum.setTypeface(null, Typeface.BOLD);
-            labNum.setPadding(dpUi(4), dpUi(8), dpUi(4), dpUi(4));
-            contentContainer.addView(labNum);
-            EditText inputNumero = new EditText(this);
-            inputNumero.setHint("Inteiro ou expressão: 97 | 2^31-1 | 10^50+1 | (2+3)*11");
-            inputNumero.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-            inputNumero.setMaxLines(3);
-            estilizarCampoEntrada(inputNumero);
-            contentContainer.addView(inputNumero);
-
-            TextView statusPrimalidadeView = new TextView(this);
-            statusPrimalidadeView.setText("Pronto para iniciar o teste.");
-            statusPrimalidadeView.setTextSize(14);
-            statusPrimalidadeView.setPadding(16, 16, 16, 16);
-            statusPrimalidadeView.setBackgroundColor(0xFFF5F5F5);
-            statusPrimalidadeView.setTextColor(0xFF333333);
-            statusPrimalidadeView.setVisibility(View.GONE);
-
-            // Botão para análise individual
-            Button btnAnalisarNumero = new Button(this);
-            btnAnalisarNumero.setText("🔍 Analisar Número Individual");
-            btnAnalisarNumero.setBackgroundColor(0xFF2196F3);
-            btnAnalisarNumero.setTextColor(0xFFFFFFFF);
-            btnAnalisarNumero.setPadding(16, 12, 16, 12);
-            btnAnalisarNumero.setOnClickListener(v -> {
-                try {
-                    String inputText = inputNumero.getText().toString();
-                    if (inputText.isEmpty()) {
-                        Toast.makeText(this, "Digite um número para analisar", Toast.LENGTH_SHORT).show();
-                        return;
-                    }
-
-                    final String entradaOriginal = inputText.trim();
-                    // Mesmo fluxo numérico: literal ou expressão (+, -, *, /, %, ^, parênteses)
-                    BigInteger n = parseBigIntegerOuExpressao(entradaOriginal);
-                    if (n.signum() < 0) {
-                        Toast.makeText(this, "Digite um inteiro não negativo.", Toast.LENGTH_SHORT).show();
-                        return;
-                    }
-
-                    // Verificar limite de dígitos
-                    if (n.toString().length() > 10000) {
-                        Toast.makeText(this, "Número muito grande! Máximo: 10.000 dígitos", Toast.LENGTH_LONG).show();
-                        return;
-                    }
-
-                    final int digitosNumero = n.toString().length();
-                    final int bitsNumero = n.bitLength();
-                    final AtomicBoolean analiseAtiva = new AtomicBoolean(true);
-                    final long inicioAnalise = System.currentTimeMillis();
-                    final String[] detalhesAnalise = new String[] {
-                        "Dígitos: " + digitosNumero,
-                        "Bits: " + bitsNumero
-                    };
-
-                    statusPrimalidadeView.setVisibility(View.VISIBLE);
-                    mostrarStatusOperacaoEmAndamento(statusPrimalidadeView, "Teste de Primalidade", 0L, detalhesAnalise);
-
-                    Thread cronometroThread = new Thread(() -> {
-                        while (analiseAtiva.get()) {
-                            long decorridoMs = System.currentTimeMillis() - inicioAnalise;
-                            runOnUiThread(() -> mostrarStatusOperacaoEmAndamento(
-                                statusPrimalidadeView,
-                                "Teste de Primalidade",
-                                decorridoMs,
-                                detalhesAnalise
-                            ));
-
-                            try {
-                                Thread.sleep(200);
-                            } catch (InterruptedException e) {
-                                Thread.currentThread().interrupt();
-                                break;
-                            }
-                        }
-                    });
-                    cronometroThread.start();
-
-                    // Executar análise em thread separada
-                    new Thread(() -> {
-                        try {
-                            long startTime = System.currentTimeMillis();
-                            StringBuilder resultado = new StringBuilder();
-
-                            resultado.append("🔍 TESTE DE PRIMALIDADE\n");
-                            resultado.append("=======================\n\n");
-                            resultado.append("📝 ENTRADA: ").append(entradaOriginal).append("\n");
-                            resultado.append("📌 NÚMERO ANALISADO: ").append(n).append("\n");
-                            resultado.append("📏 DÍGITOS: ").append(digitosNumero).append("\n");
-                            resultado.append("🔢 BITS: ").append(bitsNumero).append("\n\n");
-
-                            // Resultado principal: apenas primalidade
-                            resultado.append("✅ RESULTADO DO TESTE\n");
-
-                            if (n.compareTo(BigInteger.TWO) < 0) {
-                                resultado.append("   • Status: ").append(n)
-                                    .append(" não é considerado primo nem composto\n\n");
-                            } else if (bitsNumero <= 64 ? ehPrimo64Nativo(n.longValue())
-                                    : testarPrimalidadeGiganteNativo(n.toString(), 25)) {
-                                resultado.append(bitsNumero <= 64
-                                    ? "   • Status: ✅ É PRIMO (teste determinístico)\n\n"
-                                    : "   • Status: PROVAVELMENTE PRIMO\n\n");
-                            } else {
-                                resultado.append("   • Status: ❌ É COMPOSTO\n\n");
-                                resultado.append("🔍 FATORAÇÃO\n");
-                                String fatores = factorReportNativo(n.toString());
-                                resultado.append(fatores == null || fatores.isEmpty()
-                                    ? "Não foi possível preparar a fatoração."
-                                    : fatores).append("\n\n");
-                            }
-
-                            // Calcular tempo de execução
-                            long endTime = System.currentTimeMillis();
-                            long tempoExecucao = endTime - startTime;
-                            resultado.append("⏱️ TEMPO DE EXECUÇÃO: ").append(String.format("%.3f", tempoExecucao / 1000.0)).append(" s\n");
-                            resultado.append("⏰ TIMESTAMP: ").append(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(new Date())).append("\n");
-                            resultado.append("💡 Se quiser informações estatísticas mais detalhadas, use a função `Estatísticas`.\n");
-
-                            analiseAtiva.set(false);
-                            runOnUiThread(() -> mostrarStatusOperacaoConcluida(
-                                statusPrimalidadeView,
-                                "Teste de Primalidade",
-                                "Dígitos: " + digitosNumero,
-                                "Bits: " + bitsNumero,
-                                "Tempo total: " + String.format(Locale.getDefault(), "%.3f", tempoExecucao / 1000.0) + " s"
-                            ));
-
-                            // Salvar resultado e abrir visualizador
-                            salvarResultadoTemporario(resultado.toString(), "teste_primalidade");
-
-                        } catch (Exception e) {
-                            analiseAtiva.set(false);
-                            Log.e(TAG, "Erro na análise de primalidade", e);
-                            runOnUiThread(() -> {
-                                mostrarStatusOperacaoErro(
-                                    statusPrimalidadeView,
-                                    "Teste de Primalidade",
-                                    "Dígitos: " + digitosNumero,
-                                    "Bits: " + bitsNumero,
-                                    "Mensagem: " + e.getMessage()
-                                );
-                                Toast.makeText(this, "Erro na análise: " + e.getMessage(), Toast.LENGTH_LONG).show();
-                            });
-                        }
-                    }).start();
-
-                } catch (NumberFormatException e) {
-                    Toast.makeText(this, "Digite um número válido", Toast.LENGTH_SHORT).show();
-                } catch (Exception e) {
-                    Log.e(TAG, "Erro ao processar análise", e);
-                    Toast.makeText(this, "Erro: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        contentContainer.removeAllViews();
+        TextView titulo = new TextView(this);
+        titulo.setText("Teste de Primalidade");
+        titulo.setTextSize(20);
+        titulo.setTypeface(null, Typeface.BOLD);
+        titulo.setPadding(0, dpUi(16), 0, dpUi(12));
+        contentContainer.addView(titulo);
+        TextView descricao = new TextView(this);
+        descricao.setText("Informe um inteiro ou expressão (ex.: 2^31-1). O teste procura uma comprovação matemática. Se necessário, você poderá decidir se deseja continuar após 15 segundos de comprovação. Até 10.000 dígitos.");
+        descricao.setPadding(0, 0, 0, dpUi(12));
+        contentContainer.addView(descricao);
+        adicionarRotuloCampo("Número ou expressão a analisar");
+        EditText input = new EditText(this);
+        input.setHint("97 | 2^31-1 | 10^50+1");
+        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        input.setMaxLines(3);
+        estilizarCampoEntrada(input);
+        contentContainer.addView(input);
+        Button analyze = criarBotaoModerno("Analisar primalidade", Color.parseColor("#1976D2"), Color.parseColor("#42A5F5"));
+        Button proceed = new Button(this);
+        proceed.setText("Continuar comprovação");
+        proceed.setVisibility(View.GONE);
+        Button stop = new Button(this);
+        stop.setText("Encerrar como primo provável");
+        stop.setVisibility(View.GONE);
+        TextView status = new TextView(this);
+        status.setPadding(0, dpUi(12), 0, dpUi(12));
+        contentContainer.addView(analyze);
+        contentContainer.addView(status);
+        contentContainer.addView(proceed);
+        contentContainer.addView(stop);
+        analyze.setOnClickListener(v -> {
+            final String expression = input.getText().toString().trim();
+            final BigInteger n;
+            try {
+                n = parseBigIntegerOuExpressao(expression);
+                if (n == null || n.signum() < 0 || n.toString().length() > 10000)
+                    throw new IllegalArgumentException();
+            } catch (Exception e) {
+                Toast.makeText(this, "Informe um inteiro não negativo ou expressão válida de até 10.000 dígitos.", Toast.LENGTH_LONG).show();
+                return;
+            }
+            final long handle = primeProofCreateNativo();
+            if (handle == 0) {
+                status.setText("Não foi possível iniciar a comprovação.");
+                return;
+            }
+            final AtomicBoolean active = new AtomicBoolean(true);
+            final long start = android.os.SystemClock.elapsedRealtime();
+            final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
+            analyze.setEnabled(false);
+            input.setEnabled(false);
+            stop.setEnabled(true);
+            proceed.setEnabled(true);
+            status.setText("Testando primalidade...");
+            proceed.setOnClickListener(w -> {
+                if (active.get()) {
+                    primeProofContinueNativo(handle);
+                    proceed.setVisibility(View.GONE);
+                    status.setText("Continuando cálculo...");
                 }
             });
-            contentContainer.addView(btnAnalisarNumero);
-            contentContainer.addView(statusPrimalidadeView);
-
-            // Espaçador
-            TextView espacador1 = new TextView(this);
-            espacador1.setText("");
-            espacador1.setPadding(0, 30, 0, 30);
-            contentContainer.addView(espacador1);
-
-
-            // Mostrar interface
-            mostrarTelaConteudo();
-            if (menuScrollView != null) {
-                menuScrollView.setVisibility(View.GONE);
-            } else {
-                menuContainer.setVisibility(View.GONE);
-            }
-
-        } catch (Exception e) {
-            Log.e(TAG, "Erro ao criar interface de teste de primalidade", e);
-            Toast.makeText(this, "Erro ao criar interface: " + e.getMessage(), Toast.LENGTH_LONG).show();
-        }
+            stop.setOnClickListener(w -> {
+                if (active.get()) {
+                    primeProofCancelNativo(handle);
+                    stop.setEnabled(false);
+                    proceed.setEnabled(false);
+                    status.setText("Encerrando cálculo...");
+                }
+            });
+            final View.OnAttachStateChangeListener detach = new View.OnAttachStateChangeListener() {
+                @Override public void onViewAttachedToWindow(View view) {}
+                @Override public void onViewDetachedFromWindow(View view) {
+                    if (active.get()) primeProofCancelNativo(handle);
+                }
+            };
+            status.addOnAttachStateChangeListener(detach);
+            Runnable poll = new Runnable() {
+                @Override public void run() {
+                    if (!active.get()) return;
+                    int phase = primeProofPhaseNativo(handle);
+                    long seconds = (android.os.SystemClock.elapsedRealtime() - start) / 1000;
+                    if (!stop.isEnabled()) { handler.postDelayed(this, 200); return; }
+                    if (phase == 2) {
+                        proceed.setText("Continuar comprovação"); stop.setText("Encerrar como primo provável");
+                        status.setText("A comprovação está demorando. O número passou no teste de primalidade, mas ainda não foi comprovado. Tempo: " + seconds + " s.");
+                        proceed.setVisibility(View.VISIBLE);
+                        stop.setVisibility(View.VISIBLE);
+                    } else if (phase == 1 || phase == 3) {
+                        stop.setText("Encerrar como primo provável");
+                        status.setText("Primo provável — buscando comprovação matemática. Tempo: " + seconds + " s.");
+                        proceed.setVisibility(View.GONE);
+                        stop.setVisibility(View.VISIBLE);
+                    }
+                    if (phase == 6) {
+                        String preview = primeFactorReportNativo(handle);
+                        if (preview == null) preview = "";
+                        if (preview.length() > 1200) preview = preview.substring(0, 1200) + "… (relatório completo ao encerrar)";
+                        status.setText("NÚMERO COMPOSTO — fatoração parcial\n" + preview +
+                            "\nA fatoração completa pode demorar. Deseja continuar?");
+                        proceed.setText("Buscar fatoração completa");
+                        stop.setText("Encerrar com resultado parcial");
+                        proceed.setVisibility(View.VISIBLE);
+                        stop.setVisibility(View.VISIBLE);
+                    } else if (phase == 5 || phase == 7) {
+                        status.setText("NÚMERO COMPOSTO — procurando fatores. Tempo: " + seconds + " s.");
+                        stop.setText("Encerrar com resultado parcial");
+                        proceed.setVisibility(View.GONE);
+                        stop.setVisibility(View.VISIBLE);
+                    }
+                    handler.postDelayed(this, 200);
+                }
+            };
+            handler.postDelayed(poll, 100);
+            new Thread(() -> {
+                int verdict = -1;
+                String factors = "";
+                try {
+                    verdict = primeProofRunNativo(handle, n.toString());
+                    if (verdict == 0) {
+                        primeFactorRunNativo(handle, n.toString());
+                        factors = primeFactorReportNativo(handle);
+                    }
+                } catch (Exception e) { Log.e(TAG, "Teste de primalidade", e); }
+                final int state = verdict;
+                final int proofMethod = primeProofMethodNativo(handle);
+                final String factorText = factors;
+                final long elapsed = android.os.SystemClock.elapsedRealtime() - start;
+                runOnUiThread(() -> {
+                    active.set(false);
+                    handler.removeCallbacks(poll);
+                    status.removeOnAttachStateChangeListener(detach);
+                    primeProofDestroyNativo(handle);
+                    if (!status.isAttachedToWindow() || isFinishing() || isDestroyed()) return;
+                    analyze.setEnabled(true);
+                    input.setEnabled(true);
+                    proceed.setVisibility(View.GONE);
+                    stop.setVisibility(View.GONE);
+                    if (state < 0 || state == 4) {
+                        status.setText("Não foi possível concluir a análise.");
+                        return;
+                    }
+                    String classification = state == 2 ? "PRIMO COMPROVADO"
+                        : state == 1 ? "PRIMO PROVÁVEL — comprovação não concluída"
+                        : state == 0 ? "NÚMERO COMPOSTO" : "Nem primo nem composto";
+                    String[] proofNames = {"", "Teste determinístico de 64 bits", "GMP: resultado definitivo",
+                        "Lucas-Lehmer", "Pocklington", "Prova elíptica local (ECPP)"};
+                    String report = "TESTE DE PRIMALIDADE\n=======================\n\n"
+                        + "Expressão: " + expression + "\nNúmero: " + n + "\n"
+                        + "Dígitos: " + n.toString().length() + "\nBits: " + n.bitLength() + "\n\n"
+                        + "Status: " + classification + "\n"
+                        + (state == 2 && proofMethod > 0 && proofMethod < proofNames.length ? "Método de prova: " + proofNames[proofMethod] + "\n" : "")
+                        + (state == 0 && factorText != null ? factorText + "\n" : "")
+                        + "\nTempo total: " + String.format(Locale.getDefault(), "%.3f", elapsed / 1000.0) + " s\n"
+                        + "TIMESTAMP: " + new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(new Date());
+                    status.setText(classification);
+                    salvarResultadoTemporario(report, "teste_primalidade");
+                });
+            }).start();
+        });
+        mostrarTelaConteudo();
+        if (menuScrollView != null) menuScrollView.setVisibility(View.GONE);
+        else menuContainer.setVisibility(View.GONE);
     }
-
-
-
     // Métodos auxiliares
     /**
      * Verifica se um número é primo usando algoritmo otimizado

@@ -1,6 +1,45 @@
 import Foundation
 
 enum PPFNative {
+    final class IntervalJob {
+        private let handle: OpaquePointer
+        init?() {
+            guard let handle = ppf_interval_job_create() else { return nil }
+            self.handle = handle
+        }
+        deinit { ppf_interval_job_destroy(handle) }
+        var count: Int64 { ppf_interval_job_count(handle) }
+        func cancel() { ppf_interval_job_cancel(handle) }
+        func write(first: Int64, last: Int64, url: URL) -> Int32 {
+            url.path.withCString { ppf_interval_job_write(handle, first, last, $0) }
+        }
+    }
+    final class PrimeProofJob {
+        private let handle: OpaquePointer
+        init?() {
+            guard let handle = ppf_prime_proof_create(15000) else { return nil }
+            self.handle = handle
+        }
+        deinit { ppf_prime_proof_destroy(handle) }
+        var phase: Int32 { ppf_prime_proof_phase(handle) }
+        var methodName: String {
+            let names = ["", "Teste determinístico de 64 bits", "GMP: resultado definitivo", "Lucas-Lehmer", "Pocklington", "Prova elíptica local (ECPP)"]
+            let index = Int(ppf_prime_proof_method(handle))
+            return names.indices.contains(index) ? names[index] : ""
+        }
+        func resume() { ppf_prime_proof_continue(handle) }
+        func cancel() { ppf_prime_proof_cancel(handle) }
+        func factor(_ number: String) -> String? {
+            _ = number.withCString { ppf_factor_job_run(handle, $0, 3000) }
+            return factorReport()
+        }
+        func factorReport() -> String? {
+            PPFNative.takeOwnedString(ppf_factor_job_copy_report(handle))
+        }
+        func run(_ number: String) -> Int32 {
+            number.withCString { ppf_prime_proof_run(handle, $0) }
+        }
+    }
     final class Cancellation {
         private let lock = NSLock()
         private var requested = false

@@ -10,7 +10,7 @@
     ],
     [
       "Use o card",
-      "<ol><li>Informe o limite final, N.</li><li>Deixe o limite inicial vazio para listar os primos de 1 até N, ou informe um início para buscar apenas nessa faixa.</li><li>Escolha mostrar na tela ou salvar em TXT. Os limites são inclusivos.</li></ol><div class='exemplo'>Limite inicial 10 e final 30: 11, 13, 17, 19, 23, 29.</div><p>Listas enormes exigem tempo, memória e espaço em disco. Se quiser apenas contar os primos, use Estatísticas.</p>"
+      "<ol><li>Informe o limite final, N.</li><li>Deixe o limite inicial vazio para listar os primos de 1 até N, ou informe um início para buscar apenas nessa faixa.</li><li>Escolha mostrar na tela ou salvar em TXT. Os limites são inclusivos.</li></ol><div class='exemplo'>Limite inicial 10 e final 30: 11, 13, 17, 19, 23, 29.</div><p>Faixas com mais de 10 milhões de inteiros são gravadas diretamente em TXT, com leitura em páginas e cancelamento da geração. Listas enormes exigem tempo e espaço em disco. Se quiser apenas contar os primos, use Estatísticas.</p>"
     ],
     [
       "Desafio",
@@ -41,12 +41,12 @@
       "<p>Um inteiro de b bits está entre 2<sup>b−1</sup> e 2<sup>b</sup>−1. Por exemplo, os inteiros de 5 bits vão de 16 a 31. O tamanho em bits não é o mesmo que a quantidade de dígitos decimais.</p><div class='exemplo'>Os primos de 5 bits são 17, 19, 23, 29 e 31. Não existem seis primos distintos desse tamanho.</div>"
     ],
     [
-      "Como o motor procura",
-      "<p>O app sorteia candidatos de tamanho exato, elimina compostos óbvios com filtros e aplica testes de primalidade. Para entradas muito grandes, um resultado positivo indica um <strong>primo provável</strong>, não uma demonstração formal. Primos pequenos podem ser verificados exatamente.</p><p>Em uma mesma geração, os números encontrados são distintos. O tempo varia porque cada sorteio pode encontrar um candidato adequado cedo ou tarde.</p>"
+      "Dois motores, duas formas de gerar",
+      "<p><strong>Gerar primos prováveis:</strong> o motor proprietário sorteia candidatos de tamanho exato, elimina compostos com filtros e usa testes probabilísticos para números grandes.</p><p><strong>Gerar primos comprovados:</strong> o motor Maurer/Pocklington constrói o número com uma estrutura que permite demonstrar matematicamente sua primalidade. A amostragem é estruturada. Em tamanhos pequenos, ambos os botões usam o sorteio exato de primos.</p><p>Os resultados são distintos dentro de uma geração. O tempo varia conforme o sorteio.</p>"
     ],
     [
-      "Escolha as threads",
-      "<ol><li>Escolha a quantidade de primos e o tamanho em bits.</li><li>Escolha de 1 a 8 threads. O valor inicial é 6; o app guarda sua última escolha.</li><li>Se a busca demorar, você pode cancelar. Após 120 segundos, o app sugere experimentar outra quantidade de threads.</li></ol><p>Mais threads não garantem uma aceleração proporcional: as capacidades dos núcleos, a memória e o trabalho de cada candidato influenciam o resultado.</p>"
+      "Escolha as threads e o motor",
+      "<ol><li>Escolha a quantidade de primos e o tamanho em bits.</li><li>Escolha de 1 a 8 threads. O valor inicial é 6; o app guarda sua última escolha.</li><li>Toque em Gerar primos prováveis ou Gerar primos comprovados.</li><li>Se a busca demorar, você pode cancelar. Após 120 segundos, o app sugere experimentar outra quantidade de threads.</li></ol><p>Mais threads não garantem aceleração proporcional: os núcleos, a memória e o trabalho de cada candidato influenciam o resultado.</p>"
     ],
     [
       "Faça um experimento",
@@ -131,16 +131,16 @@
       "<p>Um inteiro maior que 1 é primo se seus únicos divisores positivos são 1 e ele mesmo. É composto se possui outros divisores. 0 e 1 não são primos nem compostos.</p><div class='exemplo'>97 é primo. 221 = 13 × 17 é composto.</div>"
     ],
     [
-      "O poder das expressões",
-      "<p>Digite diretamente um número ou use expressões inteiras com potências, multiplicações e parênteses. Exemplos: 2^31-1, 13*17 e 2^127-1. Use o sinal de menos do teclado se for necessário.</p><p>O relatório mostra o inteiro avaliado, os dígitos e os bits. O motor usa teste determinístico até 64 bits; acima disso, o teste de 25 repetições indica um provável primo quando não detecta composição.</p>"
+      "Do teste rápido à comprovação",
+      "<p>Digite um inteiro ou uma expressão, como 2^31-1, 13*17 ou 2^127-1. O card usa teste determinístico até 64 bits e, para números maiores, inicia uma verificação de primalidade seguida de uma tentativa de prova matemática.</p><p>O motor pode utilizar Pocklington, Lucas-Lehmer ou uma busca elíptica local por certificados. A busca elíptica tem cobertura limitada. Uma prova concluída gera o estado <strong>Primo comprovado</strong>. Após cerca de 15 segundos de busca, o cálculo pausa e você pode continuar de onde parou ou encerrar como primo provável. Não concluir a prova não demonstra que o número seja composto.</p>"
     ],
     [
       "Primalidade não é fatoração",
-      "<p>Determinar que um número é composto não exige necessariamente encontrar todos os seus fatores. A fatoração é um problema diferente e pode ser muito mais demorado.</p><p>Quando o relatório exibe somente fatores encontrados ou um cofator restante, a fatoração é parcial. A ausência de um fator pequeno não torna um inteiro primo.</p>"
+      "<p>Determinar que um número é composto não exige necessariamente encontrar todos os seus fatores. O aplicativo tenta obter fatores comprovados nos primeiros três segundos de fatoração. Se precisar de mais tempo, você pode continuar a busca completa ou encerrar com o resultado parcial.</p><p>O cofator restante é o número que ainda não foi totalmente decomposto. A ausência de um fator pequeno não torna um inteiro primo. A fatoração de números com fatores muito grandes pode demorar bastante.</p>"
     ],
     [
       "Desafio",
-      "<p>Teste 360, 2^31-1 e 2^127-1. Observe a diferença entre fatoração, primalidade determinística e provável primo.</p><details><summary>Ver resposta</summary><p>360 = 2³ × 3² × 5. Os dois números da forma 2^p−1 citados são primos conhecidos de Mersenne; o card pode classificá-los de maneira diferente conforme o tamanho do teste.</p></details>"
+      "<p>Teste 360, 2^31-1 e 2^127-1. Observe a diferença entre número composto e primo comprovado. Depois analise um número muito grande e observe o que acontece se a prova demorar.</p><details><summary>Ver resposta</summary><p>360 = 2³ × 3² × 5. Os dois números da forma 2^p-1 citados são primos conhecidos de Mersenne. O menor cabe no teste determinístico de 64 bits; para o maior, o app pode usar Lucas-Lehmer.</p></details>"
     ]
   ],
   "Estatísticas": [
