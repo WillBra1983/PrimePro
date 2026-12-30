@@ -10472,7 +10472,7 @@ public class MainActivity extends AppCompatActivity {
                     String name=prefixo+"_"+new SimpleDateFormat("yyyyMMdd_HHmmss",Locale.getDefault()).format(new Date())+"_"+java.util.UUID.randomUUID();
                     File pending=new File(directory,name+".part"), file=new File(directory,name+".txt");
                     try {
-                        try(java.io.Writer writer=new java.io.OutputStreamWriter(new FileOutputStream(pending),StandardCharsets.UTF_8)){writer.write(resultado);}
+                        try(java.io.Writer writer=new java.io.OutputStreamWriter(new java.io.FileOutputStream(pending),StandardCharsets.UTF_8)){writer.write(resultado);}
                         if(!pending.renameTo(file))throw new IOException("Falha ao concluir relatório");
                     } finally { if(pending.exists())pending.delete(); }
                     limparVisualizacoesPrimos(prefixo,file);
