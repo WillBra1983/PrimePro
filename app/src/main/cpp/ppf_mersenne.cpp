@@ -3,10 +3,14 @@
 #include "ppf_prime_cards.h"
 
 #include <cmath>
+#include <cstdio>
 #include <algorithm>
+#include <future>
 #include <gmpxx.h>
 #include <iterator>
+#include <memory>
 #include <sstream>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -273,4 +277,59 @@ std::string ppf::mersenne_report(int exponent, bool list) {
         report << '\n';
     }
     return report.str();
+}
+
+extern "C" bool ppf_write_mersenne_decimal(int exponent, const char* path) {
+    if (!path || !*path || exponent < 2 || exponent > PPF_MERSENNE_DECIMAL_MAX) return false;
+    try {
+        mpz_class value = 0;
+        mpz_setbit(value.get_mpz_t(), static_cast<mp_bitcnt_t>(exponent));
+        value -= 1;
+        std::unique_ptr<FILE, decltype(&std::fclose)> out(std::fopen(path, "wb"), &std::fclose);
+        if (!out) return false;
+        const size_t digits = mpz_sizeinbase(value.get_mpz_t(), 10);
+        bool ok = false;
+        bool parallel_ready = false;
+        std::string upper_text, lower_text;
+        size_t lower_width = 0;
+        // Large radix conversions dominate the cost. Split by an exact decimal
+        // power, not by bits; only the two independent halves are converted in parallel.
+        // Four and eight workers were slower on the host benchmark.
+        if (digits >= 2000000 && std::thread::hardware_concurrency() != 1) {
+            try {
+                lower_width = digits / 2; // mpz_sizeinbase may be one high; either split is exact.
+                mpz_class upper, lower;
+                {
+                    mpz_class divisor;
+                    mpz_ui_pow_ui(divisor.get_mpz_t(), 10, static_cast<unsigned long>(lower_width));
+                    mpz_tdiv_qr(upper.get_mpz_t(), lower.get_mpz_t(), value.get_mpz_t(), divisor.get_mpz_t());
+                }
+                auto worker = std::async(std::launch::async, [&upper] { return upper.get_str(); });
+                lower_text = lower.get_str();
+                upper_text = worker.get();
+                parallel_ready = !upper_text.empty() && lower_text.size() <= lower_width;
+            } catch (...) {
+                // No data has been written yet. Fall back to the proven serial path.
+                parallel_ready = false;
+                upper_text.clear();
+                lower_text.clear();
+            }
+        }
+        if (parallel_ready) {
+            ok = std::fwrite(upper_text.data(), 1, upper_text.size(), out.get()) == upper_text.size();
+            const std::string zeros(4096, '0');
+            size_t padding = lower_width - lower_text.size();
+            while (ok && padding) {
+                const size_t count = std::min(padding, zeros.size());
+                ok = std::fwrite(zeros.data(), 1, count, out.get()) == count;
+                padding -= count;
+            }
+            if (ok) ok = std::fwrite(lower_text.data(), 1, lower_text.size(), out.get()) == lower_text.size();
+        } else {
+            ok = mpz_out_str(out.get(), 10, value.get_mpz_t()) > 0;
+        }
+        ok = ok && !std::ferror(out.get());
+        const bool closed = std::fclose(out.release()) == 0;
+        return ok && closed;
+    } catch (...) { return false; }
 }

@@ -35,7 +35,7 @@ Java_com_primeprofast_app_RandomPrimeNative_status(JNIEnv* env, jclass) {
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_primeprofast_app_RandomPrimeNative_result(JNIEnv* env, jclass) {
-    return env->NewStringUTF(ppf::obter_resultado_geracao_primos_gigantes_job().c_str());
+    return env->NewStringUTF(ppf::obter_resultado_com_certificado_job().c_str());
 }
 
 extern "C" JNIEXPORT void JNICALL

@@ -9,13 +9,17 @@ struct PPFReportScreen: View {
     @State private var export: PPFReportExport?
     @State private var preparing = false
     @State private var errorMessage: String?
-    @State private var plainText = false
+    @State private var savedURL: URL?
+    @State private var showingCertificate = false
 
     var body: some View {
         NavigationStack {
-            Group {
-                if plainText { PPFPlainReportText(text: report.text) }
-                else { PPFDocumentPreview(url: report.url, onFailure: { plainText = true }) }
+            VStack(spacing: 0) {
+                if !report.certificate.isEmpty {
+                    Button("Ver certificado matemático") { showingCertificate = true }
+                        .buttonStyle(.bordered).padding(8)
+                }
+                PPFPlainReportText(text: report.text)
             }
                 .navigationTitle(report.title)
                 .navigationBarTitleDisplayMode(.inline)
@@ -25,6 +29,24 @@ struct PPFReportScreen: View {
                             ProgressView().accessibilityLabel("Preparando PDF")
                         } else {
                             Menu {
+                                if PPFResultFiles.isPreview(report.url) && savedURL == nil {
+                                    Button {
+                                        do { savedURL = try PPFResultFiles.persistPreview(report.url) }
+                                        catch { errorMessage = error.localizedDescription }
+                                    } label: {
+                                        Label("Salvar no histórico", systemImage: "tray.and.arrow.down")
+                                    }
+                                }
+                                Button {
+                                    prepareTXT(save: true)
+                                } label: {
+                                    Label("Salvar TXT", systemImage: "doc.text")
+                                }
+                                Button {
+                                    prepareTXT(save: false)
+                                } label: {
+                                    Label("Compartilhar TXT", systemImage: "square.and.arrow.up")
+                                }
                                 Button {
                                     preparePDF(save: true)
                                 } label: {
@@ -36,13 +58,15 @@ struct PPFReportScreen: View {
                                     Label("Compartilhar PDF", systemImage: "square.and.arrow.up")
                                 }
                             } label: {
-                                Label("PDF", systemImage: "doc")
+                                Label("Exportar", systemImage: "square.and.arrow.up")
                             }
                         }
                     }
                     ToolbarItem(placement: .topBarTrailing) {
                         HStack {
-                            Button(plainText ? "HTML" : "Ler em texto") { plainText.toggle() }
+                            Button { UIPasteboard.general.string = report.text } label: {
+                                Image(systemName: "doc.on.doc").accessibilityLabel("Copiar relatório")
+                            }
                             Button("Fechar") { dismiss() }.disabled(preparing)
                         }
                     }
@@ -51,12 +75,32 @@ struct PPFReportScreen: View {
         .sheet(item: $export) { item in
             PPFReportExportSheet(export: item) { _ in export = nil }
         }
-        .alert("Falha ao preparar PDF", isPresented: Binding(
+        .sheet(isPresented: $showingCertificate) {
+            PPFCertificateScreen(certificate: report.certificate)
+        }
+        .alert("Falha ao preparar arquivo", isPresented: Binding(
             get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }
         )) {
             Button("OK", role: .cancel) { errorMessage = nil }
         } message: {
             Text(errorMessage ?? "")
+        }
+    }
+
+    private func prepareTXT(save: Bool) {
+        preparing = true
+        let source = report
+        Task { @MainActor in
+            defer { preparing = false }
+            do {
+                let url = try await Task.detached(priority: .userInitiated) {
+                    let directory = try PPFResultFiles.tempDirectory().appendingPathComponent(UUID().uuidString, isDirectory: true)
+                    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                    let target = directory.appendingPathComponent(source.url.deletingPathExtension().lastPathComponent + ".txt")
+                    return try PPFResultFiles.writeText(source.text, to: target)
+                }.value
+                export = PPFReportExport(url: url, save: save)
+            } catch { errorMessage = error.localizedDescription }
         }
     }
 
@@ -79,6 +123,49 @@ struct PPFReportScreen: View {
                 errorMessage = error.localizedDescription
             }
         }
+    }
+}
+
+private struct PPFCertificateScreen: View {
+    let certificate: String
+    @Environment(\.dismiss) private var dismiss
+    @State private var export: PPFReportExport?
+    @State private var error: String?
+
+    var body: some View {
+        NavigationStack {
+            PPFPlainReportText(text: certificate)
+                .navigationTitle("Certificado de primalidade")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Menu("Exportar") {
+                            Button("Salvar TXT") { exportCertificate(save: true) }
+                            Button("Compartilhar TXT") { exportCertificate(save: false) }
+                        }
+                    }
+                    ToolbarItem(placement: .topBarTrailing) { Button("Fechar") { dismiss() } }
+                }
+        }
+        .sheet(item: $export) { item in
+            PPFReportExportSheet(export: item) { _ in
+                try? FileManager.default.removeItem(at: item.url.deletingLastPathComponent())
+                export = nil
+            }
+        }
+        .alert("Não foi possível exportar", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+            Button("OK", role: .cancel) { error = nil }
+        } message: { Text(error ?? "") }
+    }
+
+    private func exportCertificate(save: Bool) {
+        do {
+            let directory = try PPFResultFiles.tempDirectory().appendingPathComponent(UUID().uuidString, isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let url = directory.appendingPathComponent("certificado_primalidade.txt")
+            try PPFResultFiles.writeText(certificate, to: url)
+            export = PPFReportExport(url: url, save: save)
+        } catch { self.error = error.localizedDescription }
     }
 }
 
@@ -176,8 +263,8 @@ struct PPFDocumentPreview: UIViewControllerRepresentable {
 }
 
 
-/// Created only after a failure or an explicit user request, never in parallel
-/// with the normal HTML presentation. Pagination preserves the full report.
+/// Native presentation for generated results; no WebView required.
+/// Pagination preserves the full report.
 private struct PPFPlainReportText: View {
     private let text: NSString
     private let boundaries: [Int]

@@ -1,0 +1,332 @@
+{
+  "version": 1,
+  "locale": "fr",
+  "modules": [
+    {
+      "title": "Fondements",
+      "lessons": [
+        {
+          "title": "Qu’est-ce qu’un nombre premier ?",
+          "body": "Un nombre premier est un entier supérieur à 1 qui possède exactement deux diviseurs positifs : 1 et lui-même. Un composé en possède davantage. 1 n’est ni premier ni composé ; 2 est le seul premier pair. La primalité ne dépend pas de la base : 13 s’écrit 1101 en binaire.",
+          "question": "Classez 1, 2, 9 et 13.",
+          "answer": "1 n’est ni premier ni composé ; 2 et 13 sont premiers ; 9 est composé.",
+          "experiment": "interval"
+        },
+        {
+          "title": "Divisibilité et facteurs",
+          "body": "d divise n si n=dk pour un entier k. Tout composé admet un diviseur au plus égal à √n. Les règles de divisibilité évitent des essais : la somme des chiffres d’un multiple de 3 est divisible par 3. Ainsi 360=2³×3²×5.",
+          "question": "Pourquoi 49 est-il composé ?",
+          "answer": "7×7=49.",
+          "experiment": "factor"
+        },
+        {
+          "title": "Nombres premiers entre eux et PGCD",
+          "body": "Deux entiers sont premiers entre eux si leur PGCD vaut 1, même s’ils sont composés, comme 8 et 15. L’algorithme d’Euclide remplace (a,b) par (b,a mod b) jusqu’à b=0. Il intervient dans les fractions et le calcul modulaire.",
+          "question": "Calculez PGCD(84,30).",
+          "answer": "84 mod 30=24 ; 30 mod 24=6 ; 24 mod 6=0. Résultat : 6.",
+          "experiment": "gcd"
+        },
+        {
+          "title": "Factorisation unique",
+          "body": "Tout entier supérieur à 1 se décompose en facteurs premiers de façon unique, à l’ordre près. 60=2²×3×5. L’existence se prouve par récurrence ; l’unicité découle du lemme d’Euclide. Une factorisation partielle n’est pas nécessairement complète.",
+          "question": "Factorisez 360.",
+          "answer": "360=2³×3²×5.",
+          "experiment": "factor"
+        },
+        {
+          "title": "Une infinité de nombres premiers",
+          "body": "Supposons une liste finie de tous les premiers. Leur produit augmenté de 1 n’est divisible par aucun membre de la liste. Il est premier ou possède un facteur premier absent de la liste. Cela prouve l’infinité, pas que tous ces produits plus 1 sont premiers.",
+          "question": "2×3×5+1 et 2×3×5×7×11×13+1 sont-ils premiers ?",
+          "answer": "31 est premier ; 30031=59×509.",
+          "experiment": "factor"
+        }
+      ]
+    },
+    {
+      "title": "Histoire et découvertes",
+      "lessons": [
+        {
+          "title": "Euclide et l’arithmétique antique",
+          "body": "Les Éléments d’Euclide ont systématisé des résultats anciens sur les entiers. Les livres VII et IX traitent notamment de la divisibilité et de l’infinité des nombres premiers. Aucun inventeur unique du concept n’est connu.",
+          "question": "Pourquoi une liste finie ne suffit-elle jamais ?",
+          "answer": "Le produit plus 1 possède un facteur premier absent de la liste.",
+          "experiment": "interval"
+        },
+        {
+          "title": "Ératosthène et le crible",
+          "body": "Écrivez les entiers de 2 à N. Conservez 2 et rayez ses multiples suivants ; répétez pour le prochain nombre non rayé. Lorsque p²>N, les composés ont tous été éliminés par un facteur plus petit. Les survivants sont précisément les premiers.",
+          "question": "Listez les premiers jusqu’à 30.",
+          "answer": "2, 3, 5, 7, 11, 13, 17, 19, 23, 29.",
+          "experiment": "sieve"
+        },
+        {
+          "title": "Fermat et Mersenne",
+          "body": "F(n)=2^(2^n)+1 et M(p)=2^p−1 sont des familles distinctes. Les cinq premiers Fermat sont premiers, mais F(5) est divisible par 641. Un exposant premier est nécessaire mais non suffisant pour un premier de Mersenne.",
+          "question": "M(11) est-il premier ?",
+          "answer": "Non : 2047=23×89.",
+          "experiment": "mersenne"
+        },
+        {
+          "title": "Euler et l’arithmétique",
+          "body": "Euler a relié séries, produits et divisibilité. Si M(p) est premier, 2^(p−1)M(p) est parfait pair ; tous les parfaits pairs sont de cette forme. Pour p=3, 28=1+2+4+7+14. L’existence d’un parfait impair reste inconnue.",
+          "question": "Quel parfait correspond à M(5)=31 ?",
+          "answer": "2⁴×31=496.",
+          "experiment": "perfect"
+        },
+        {
+          "title": "Gauss, Riemann et l’informatique",
+          "body": "La distribution des premiers a motivé la théorie analytique des nombres. x/ln x approche leur comptage. La fonction zêta est liée aux premiers par un produit infini dans sa région de convergence. L’hypothèse de Riemann reste ouverte, contrairement au théorème des nombres premiers.",
+          "question": "Un milliard de cas vérifiés prouve-t-il une conjecture universelle ?",
+          "answer": "Non, uniquement les cas vérifiés.",
+          "experiment": "density"
+        }
+      ]
+    },
+    {
+      "title": "Distribution et densité",
+      "lessons": [
+        {
+          "title": "Suite croissante",
+          "body": "Un crible ou des tests successifs produisent une liste ordonnée. Rang et valeur diffèrent : le dixième premier est 29 et π(29)=10. Les écarts entre premiers consécutifs ne sont pas constants.",
+          "question": "Quel premier suit 23 ?",
+          "answer": "29.",
+          "experiment": "interval"
+        },
+        {
+          "title": "Fonction de comptage π(x)",
+          "body": "π(x) compte les premiers inférieurs ou égaux à x, sans rapport avec la constante géométrique π. π(10)=4 ; π(100)=25. L’intervalle inclusif [a,b] contient π(b)−π(a−1) premiers.",
+          "question": "Combien vaut π(30) ?",
+          "answer": "10.",
+          "experiment": "density"
+        },
+        {
+          "title": "Théorème des nombres premiers",
+          "body": "Le rapport π(x)/(x/ln x) tend vers 1 quand x tend vers l’infini. Cela n’implique ni égalité exacte ni erreur absolue nulle. Comparez les comptages exacts à 100, 1000, 10000 et calculez l’erreur relative.",
+          "question": "Pourquoi x/ln x n’est-il pas exact ?",
+          "answer": "C’est une approximation asymptotique.",
+          "experiment": "density"
+        },
+        {
+          "title": "Écarts entre nombres premiers",
+          "body": "L’écart entre premiers consécutifs p et q est q−p. Il existe des suites composées arbitrairement longues : m!+2 jusqu’à m!+m. L’infinité des premiers jumeaux, séparés de 2, reste une conjecture.",
+          "question": "Quel est l’écart de 23 à 29 ?",
+          "answer": "6.",
+          "experiment": "interval"
+        },
+        {
+          "title": "Densité et recherche aléatoire",
+          "body": "Près de x, la proportion moyenne de premiers est environ 1/ln x. Pour b bits, ln x≈b ln 2. Choisir des impairs et filtrer les petits facteurs évite du travail, mais le temps varie. Comparez plusieurs essais et le débit de candidats.",
+          "question": "Doubler les bits double-t-il forcément le temps ?",
+          "answer": "Non ; le coût de l’arithmétique augmente aussi.",
+          "experiment": "density"
+        }
+      ]
+    },
+    {
+      "title": "Cribles et algorithmes",
+      "lessons": [
+        {
+          "title": "Crible d’Ératosthène pas à pas",
+          "body": "Commencez à p² : les multiples inférieurs ont déjà un facteur moindre. Jusqu’à 30, 2 élimine les pairs suivants, 3 élimine 9,15,21,27 et 5 élimine 25. Les survivants sont premiers. Ce procédé énumère, sans tirage aléatoire.",
+          "question": "Pourquoi s’arrêter si p²>N ?",
+          "answer": "Un composé aurait un facteur ≤√N déjà traité.",
+          "experiment": "sieve"
+        },
+        {
+          "title": "Crible segmenté",
+          "body": "Conservez un bloc en mémoire. Calculez les premiers de base jusqu’à √b, puis marquez [L,R] à partir de max(p²,plafond(L/p)×p). On évite de réserver un tableau pour tous les entiers précédant un intervalle éloigné.",
+          "question": "Faut-il lister tous les premiers sous un million pour chercher jusqu’à deux millions ?",
+          "answer": "Non ; seuls les premiers de base et les blocs demandés sont nécessaires.",
+          "experiment": "interval"
+        },
+        {
+          "title": "Factorisation par roue",
+          "body": "Une roue modulo 30 conserve les résidus 1,7,11,13,17,19,23,29. Tous les premiers supérieurs à 5 y appartiennent, mais aussi des composés. Une plus grande roue filtre davantage au prix de mémoire et d’accès ; mesurez le compromis.",
+          "question": "Qu’est-ce qui prouve qu’un candidat est premier ?",
+          "answer": "Un test déterministe ou un certificat valide.",
+          "experiment": "interval"
+        },
+        {
+          "title": "Crible de Sundaram",
+          "body": "Éliminez les indices i+j+2ij pour 1≤i≤j. Les indices k restants donnent les premiers impairs 2k+1 ; ajoutez 2 si nécessaire. L’identité (2i+1)(2j+1)=2(i+j+2ij)+1 explique les composés impairs.",
+          "question": "Quel indice correspond à 9 ?",
+          "answer": "4, pour i=j=1.",
+          "experiment": "sundaram"
+        },
+        {
+          "title": "Crible d’Atkin",
+          "body": "Atkin alterne les marques à partir de 4x²+y², 3x²+y² et 3x²−y² selon les résidus modulo 12, puis supprime les multiples de carrés premiers. Sa logique diffère d’Ératosthène. La vitesse dépend du matériel et de l’implémentation.",
+          "question": "Atkin est-il toujours plus rapide ?",
+          "answer": "Non ; il faut des mesures comparables.",
+          "experiment": "atkin"
+        }
+      ]
+    },
+    {
+      "title": "Primalité et preuves",
+      "lessons": [
+        {
+          "title": "Division d’essai",
+          "body": "Si N=ab et a≤b, alors a≤√N. Il suffit de tester les premiers jusqu’à cette racine. Pour 221, on trouve 13 et 221=13×17. Avec des milliers de bits, la racine devient énorme et d’autres méthodes sont nécessaires.",
+          "question": "Quels premiers suffisent pour tester 97 ?",
+          "answer": "2, 3, 5 et 7.",
+          "experiment": "factor"
+        },
+        {
+          "title": "Fermat et pseudo-premiers",
+          "body": "Pour p premier et a non divisible par p, a^(p−1)≡1 mod p. Un échec démontre que p est composé, mais une réussite ne démontre pas la primalité. 561=3×11×17, nombre de Carmichael, réussit pour toutes les bases premières avec lui.",
+          "question": "Réussir Fermat prouve-t-il la primalité ?",
+          "answer": "Non ; la réciproque est fausse.",
+          "experiment": "factor"
+        },
+        {
+          "title": "Miller–Rabin et Lucas",
+          "body": "Miller–Rabin décompose n−1=2^s d avec d impair et examine des puissances modulaires. Un témoin démontre la composition. Pour un composé impair, avec des bases uniformes indépendantes, l’erreur par tour est au plus 1/4. Lucas utilise des propriétés de suites.",
+          "question": "Premier probable ou démontré ?",
+          "answer": "Le premier passe des tests ; le second possède une preuve valide.",
+          "experiment": "factor"
+        },
+        {
+          "title": "Pocklington et Maurer",
+          "body": "Pocklington prouve la primalité à l’aide de facteurs premiers connus suffisants de N−1 et de conditions modulaires. Maurer construit des candidats récursivement avec des premiers auxiliaires prouvés. Le certificat se vérifie indépendamment ; factoriser N−1 pour un nombre arbitraire peut être difficile.",
+          "question": "Pourquoi un facteur probable ne suffit-il pas ?",
+          "answer": "Le théorème exige des facteurs réellement premiers.",
+          "experiment": "mersenne"
+        },
+        {
+          "title": "AKS, APR-CL et ECPP",
+          "body": "AKS est déterministe en temps polynomial. APR-CL exploite des propriétés de racines de l’unité ; ECPP utilise des courbes elliptiques pour produire des certificats. Les preuves correctes sont mathématiques, mais leurs coûts diffèrent. Les étudier n’implique pas leur implémentation dans l’application.",
+          "question": "Prouver un premier équivaut-il à factoriser un composé ?",
+          "answer": "Non ; problèmes et coûts diffèrent.",
+          "experiment": "factor"
+        }
+      ]
+    },
+    {
+      "title": "Familles particulières et défis",
+      "lessons": [
+        {
+          "title": "Jumeaux, Sophie Germain et Cunningham",
+          "body": "Les jumeaux sont (p,p+2), comme 11 et 13. Un premier de Sophie Germain p exige 2p+1 premier (11 donne 23). Une chaîne de Cunningham répète 2p+1 ou 2p−1. Les familles peuvent se recouper.",
+          "question": "11 et 13 sont-ils jumeaux ? 11 est-il de Sophie Germain ?",
+          "answer": "Oui ; 23 est premier.",
+          "experiment": "special"
+        },
+        {
+          "title": "Palindromes, circulaires et tronquables",
+          "body": "101 se lit dans les deux sens. 197 est circulaire car 197,971,719 sont premiers. En tronquant 3797 successivement de chaque côté, on conserve des premiers. Ces propriétés dépendent de la base décimale.",
+          "question": "197 est-il circulaire en base 10 ?",
+          "answer": "Oui : 197, 971 et 719 sont premiers.",
+          "experiment": "special"
+        },
+        {
+          "title": "Fermat et Wieferich",
+          "body": "Les premiers de Fermat ont la forme 2^(2^n)+1. En base 2, un premier de Wieferich satisfait 2^(p−1)≡1 mod p² ; 1093 et 3511 sont des exemples. Ces conditions diffèrent et une recherche finie ne prouve pas qu’il n’en existe pas d’autres.",
+          "question": "F(5)=2^32+1 est-il premier ?",
+          "answer": "Non, il est divisible par 641.",
+          "experiment": "special"
+        },
+        {
+          "title": "Mersenne et nombres parfaits",
+          "body": "M(p)=2^p−1 a plancher(p log₁₀2)+1 chiffres pour p≥2. Si M(p) est premier, 2^(p−1)M(p) est parfait. Convertir en décimal est une opération exacte, distincte du test de Lucas–Lehmer.",
+          "question": "Quel parfait correspond à M(7) ?",
+          "answer": "2⁶×127=8128.",
+          "experiment": "perfect"
+        },
+        {
+          "title": "Legendre, Goldbach et Riemann",
+          "body": "Legendre prévoit un premier entre n² et (n+1)². Goldbach fort prévoit que tout pair >2 est une somme de deux premiers. Riemann concerne les zéros non triviaux de zêta. Les trois problèmes restent ouverts ; des cas finis ne prouvent pas un énoncé universel.",
+          "question": "Listez les premiers strictement entre 25 et 36.",
+          "answer": "29 et 31.",
+          "experiment": "legendre"
+        }
+      ]
+    },
+    {
+      "title": "Sécurité numérique",
+      "lessons": [
+        {
+          "title": "Arithmétique modulaire",
+          "body": "a≡b mod m signifie que m divise a−b. 17≡2 mod 5. Réduire les sommes et produits à leurs restes évite des entiers énormes. Seuls les entiers premiers avec m ont un inverse multiplicatif modulo m.",
+          "question": "Combien vaut 7² mod 10 ?",
+          "answer": "9.",
+          "experiment": "mod"
+        },
+        {
+          "title": "Un petit exemple RSA",
+          "body": "Prenons p=11,q=17, n=187 et φ(n)=160. Choisissons e=7 et d=23 car 7×23≡1 mod 160. Le chiffrement utilise des puissances modulaires. Cet exemple est pédagogique ; la sécurité réelle exige des bibliothèques auditées, des clés et un remplissage sûrs.",
+          "question": "Pourquoi n=187 est-il non sécurisé ?",
+          "answer": "Il se factorise facilement en 11×17.",
+          "experiment": "factor"
+        },
+        {
+          "title": "Factorisation et sécurité",
+          "body": "RSA repose notamment sur la difficulté de factoriser certains grands semi-premiers. Connaître p et q permet de calculer des paramètres privés. Tester la primalité est différent de factoriser ou de récupérer une clé. N’utilisez pas des premiers publics comme secrets.",
+          "question": "Un premier de Mersenne public convient-il comme secret RSA ?",
+          "answer": "Non ; les facteurs doivent être privés et imprévisibles.",
+          "experiment": "factor"
+        },
+        {
+          "title": "Hachage et signatures",
+          "body": "Un hachage produit un condensat de longueur fixe. Une petite modification tend à changer beaucoup le résultat ; les hachages cryptographiques résistent aux préimages et collisions. Une signature utilise une clé privée, vérifiée par la clé publique. L’arithmétique modulaire seule n’est pas un hachage sûr.",
+          "question": "Hachage et chiffrement sont-ils identiques ?",
+          "answer": "Non. Le chiffrement permet une récupération autorisée ; le hachage résume.",
+          "experiment": "mod"
+        },
+        {
+          "title": "Calcul quantique et prudence",
+          "body": "L’algorithme de Shor factorise efficacement sur un ordinateur quantique suffisamment puissant. Cela motive la cryptographie post-quantique, sans signifier que tout RSA puisse être cassé aujourd’hui. La sécurité dépend des paramètres, de l’implémentation et de l’adversaire.",
+          "question": "Utiliser les premiers du cours comme clés réelles ?",
+          "answer": "Non ; utilisez des outils audités et une génération sûre.",
+          "experiment": "factor"
+        }
+      ]
+    },
+    {
+      "title": "Laboratoire mathématique",
+      "lessons": [
+        {
+          "title": "Expérience sur les intervalles",
+          "body": "Vérifiez manuellement une petite liste. Comparez deux intervalles de même largeur, l’un près de l’origine et l’autre éloigné. Les nombres de premiers ne sont pas proportionnels à la borne supérieure. Les bornes de l’outil sont inclusives.",
+          "question": "La densité diminue-t-elle à chaque bloc ?",
+          "answer": "Non ; il existe des fluctuations locales.",
+          "experiment": "interval"
+        },
+        {
+          "title": "Expérience de densité",
+          "body": "Divisez π(N) par N et multipliez par 100. Comparez 10,100,1000,10000. La tendance moyenne décroît, mais les intervalles particuliers fluctuent. Le théorème des nombres premiers décrit une tendance asymptotique.",
+          "question": "Combien y a-t-il de premiers jusqu’à 100 ?",
+          "answer": "25.",
+          "experiment": "density"
+        },
+        {
+          "title": "De Mersenne à parfait",
+          "body": "Pour p=2,3,5,7, on obtient 6,28,496,8128. M(11)=2047 est composé malgré l’exposant premier ; la formule ne donne pas un nombre parfait. Il faut vérifier M(p).",
+          "question": "Pourquoi un exposant premier ne suffit-il pas ?",
+          "answer": "M(p) peut être composé, comme M(11).",
+          "experiment": "perfect"
+        },
+        {
+          "title": "Explorer Legendre",
+          "body": "Pour n=10, entre 100 et 121 se trouvent 101,103,107,109,113. Répétez avec n=20. Un témoin premier confirme un cas, pas tous les n. Notez les bornes et résultats pour reproduire l’expérience.",
+          "question": "Quel intervalle entier inclusif correspond à n=10 ?",
+          "answer": "101 à 120.",
+          "experiment": "legendre"
+        },
+        {
+          "title": "Méthode scientifique et performance",
+          "body": "Répétez les essais dans les mêmes conditions. Notez tentatives, réussites, annulations et médiane, pas seulement le meilleur temps. Pour une recherche aléatoire, mesurez le débit des candidats et alternez l’ordre des fils. Décrivez le matériel et les essais lents.",
+          "question": "Gagner une seule course prouve-t-il la supériorité ?",
+          "answer": "Non ; comparez les distributions à conditions égales.",
+          "experiment": "density"
+        }
+      ]
+    }
+  ],
+  "sources": [
+    "https://www.mersenne.org/primes/",
+    "https://mathworld.wolfram.com/LegendresConjecture.html",
+    "https://mathworld.wolfram.com/OddPerfectNumber.html",
+    "https://cacr.uwaterloo.ca/hac/"
+  ]
+}

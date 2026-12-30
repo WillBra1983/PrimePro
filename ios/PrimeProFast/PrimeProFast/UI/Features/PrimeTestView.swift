@@ -120,7 +120,7 @@ struct PrimeTestView: View {
             result.wrappedValue = "Não foi possível concluir a análise."
             return
         }
-        let methodLine = state == 2 && !proof.methodName.isEmpty ? "Método de prova: \(proof.methodName)\n" : ""
+        let methodLine = state == 2 ? "Comprovação matemática concluída.\n" : ""
         let tempo = Date().timeIntervalSince(inicio)
         let f = DateFormatter()
         f.locale = Locale(identifier: "pt_BR")

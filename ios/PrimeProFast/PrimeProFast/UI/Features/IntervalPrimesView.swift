@@ -1,54 +1,57 @@
 import SwiftUI
+import UIKit
 
 struct IntervalPrimesView: View {
     @State private var maxN = "1000000"
     @State private var minN = ""
-    @State private var textExport: PPFReportExport?
+    @State private var between = false
     @State private var streamJob: PPFNative.IntervalJob?
     @State private var streamReport: PPFIntervalFileReport?
-    @State private var streamReportDirectory: URL?
     @State private var visible = false
-    @EnvironmentObject private var appState: AppState
 
     private let maxAllowed: Int64 = 50_000_000_000
 
     var body: some View {
         FeatureScaffold(
             title: "Primos por Intervalo",
-            subtitle: "Engine nativa C++/GMP — cálculos no próprio iPhone."
+            subtitle: "Liste os primos até um número ou entre dois limites."
         ) { result, loading in
-            TextField("Valor máximo N", text: $maxN)
-                .keyboardType(.numberPad)
-                .textFieldStyle(.roundedBorder)
-                .disabled(loading.wrappedValue)
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Escolha a busca").font(.headline)
+                Picker("Modo de busca", selection: $between) {
+                    Text("Até um número").tag(false)
+                    Text("Entre dois números").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .accessibilityLabel("Modo de busca")
+                if between {
+                    Text("De (início)").font(.subheadline.weight(.semibold))
+                    TextField("Ex.: 1000000", text: $minN)
+                        .keyboardType(.numberPad)
+                        .textFieldStyle(.roundedBorder)
+                }
+                Text(between ? "Até (fim)" : "Até (limite final)")
+                    .font(.subheadline.weight(.semibold))
+                TextField("Ex.: 2000000", text: $maxN)
+                    .keyboardType(.numberPad)
+                    .textFieldStyle(.roundedBorder)
+            }
+            .disabled(loading.wrappedValue)
 
-            TextField("Limite inicial (opcional)", text: $minN)
-                .keyboardType(.numberPad)
-                .textFieldStyle(.roundedBorder)
-                .disabled(loading.wrappedValue)
-            Text("Em branco: começa em 1.")
-                .font(.footnote).foregroundStyle(.secondary)
-
-            Button("📱 Calcular e Mostrar na Tela") {
-                Task { await calcular(modo: .mostrarNaTela, result: result, loading: loading) }
+            Button("Calcular primos") {
+                Task { await calcular(result: result, loading: loading) }
             }
             .buttonStyle(.borderedProminent)
             .tint(PPFTheme.primary)
             .disabled(loading.wrappedValue)
 
-            Button("💾 Calcular e Salvar em TXT") {
-                Task { await calcular(modo: .salvarTxt, result: result, loading: loading) }
+            NavigationLink {
+                PPFIntervalHistoryView()
+            } label: {
+                Label("Relatórios salvos", systemImage: "clock.arrow.circlepath")
             }
-            .buttonStyle(.bordered)
             .disabled(loading.wrappedValue)
-            .sheet(item: $textExport) { item in
-                PPFReportExportSheet(export: item) { saved in
-                    textExport = nil
-                    result.wrappedValue = saved ? "Arquivo TXT salvo." : "Salvamento em TXT cancelado."
-                    try? FileManager.default.removeItem(at: item.url.deletingLastPathComponent())
-                }
-                .interactiveDismissDisabled()
-            }
+
             if let streamJob {
                 TimelineView(.periodic(from: Date(), by: 0.4)) { _ in
                     Text("Primos gravados: \(streamJob.count.formatted())").monospacedDigit()
@@ -56,26 +59,17 @@ struct IntervalPrimesView: View {
                 Button("Cancelar intervalo") { streamJob.cancel() }
                     .buttonStyle(.bordered)
             }
-            Text("Para melhor tempo de apresentação, use HTML ou TXT. Listas grandes usam TXT, com menos formatação. A leitura alternativa no aplicativo é usada somente se houver falha ou se você solicitar.")
+            Text("O relatório abre automaticamente.")
                 .font(.footnote).foregroundStyle(.secondary)
         }
-        .sheet(item: $streamReport, onDismiss: {
-            if let directory = streamReportDirectory { try? FileManager.default.removeItem(at: directory) }
-            streamReportDirectory = nil
-        }) { report in
-            PPFIntervalPagedScreen(report: report)
+        .sheet(item: $streamReport) { report in
+            PPFIntervalReportScreen(report: report)
         }
         .onAppear { visible = true }
         .onDisappear { visible = false; streamJob?.cancel() }
     }
 
-    private enum ModoCalculo {
-        case mostrarNaTela
-        case salvarTxt
-    }
-
     @MainActor private func calcular(
-        modo: ModoCalculo,
         result: Binding<String>,
         loading: Binding<Bool>
     ) async {
@@ -90,7 +84,11 @@ struct IntervalPrimesView: View {
         }
 
         let initialText = minN.trimmingCharacters(in: .whitespacesAndNewlines)
-        let initialValue: Int64? = initialText.isEmpty ? Int64(1) : Int64(initialText)
+        if between && initialText.isEmpty {
+            result.wrappedValue = "Informe o início do intervalo."
+            return
+        }
+        let initialValue: Int64? = between ? Int64(initialText) : Int64(1)
         guard let inicio = initialValue, inicio >= 1, inicio <= n else {
             result.wrappedValue = "O limite inicial deve estar entre 1 e o limite final."
             return
@@ -101,7 +99,7 @@ struct IntervalPrimesView: View {
             : "Calculando primos de \(inicio.formatted()) a \(n.formatted())."
 
         if n - inicio + 1 > 10_000_000 {
-            await calcularArquivo(inicio: inicio, n: n, modo: modo, result: result, loading: loading)
+            await calcularArquivo(inicio: inicio, n: n, result: result, loading: loading)
             return
         }
         let texto: String = await PPFNative.run {
@@ -114,78 +112,123 @@ struct IntervalPrimesView: View {
             return
         }
 
-        switch modo {
-        case .mostrarNaTela:
-            do {
-                let url = try await Task.detached(priority: .userInitiated) {
-                    try PPFResultFiles.writeIntervalTempViewFile(texto)
-                }.value
-                await MainActor.run {
-                    loading.wrappedValue = false
-                    appState.openExistingResultViewer(url: url, title: "Primos por Intervalo",
-                                                      text: texto, statusMessage: result)
-                }
-            } catch {
-                await MainActor.run {
-                    loading.wrappedValue = false
-                    result.wrappedValue = "Erro ao salvar arquivo temporário: \(error.localizedDescription)"
-                }
-            }
-
-        case .salvarTxt:
-            do {
-                let url = try await Task.detached {
-                    try PPFResultFiles.writeIntervalTextExport(texto, n: n, inicio: inicio)
-                }.value
-                await MainActor.run {
-                    loading.wrappedValue = false
-                    result.wrappedValue = "Escolha onde salvar o arquivo TXT."
-                    textExport = PPFReportExport(url: url, save: true)
-                }
-            } catch {
-                await MainActor.run {
-                    loading.wrappedValue = false
-                    result.wrappedValue = "Erro ao salvar arquivo TXT: \(error.localizedDescription)"
-                }
-            }
+        do {
+            let url = try await Task.detached(priority: .userInitiated) {
+                let url = try PPFResultFiles.newIntervalPreviewURL(inicio: inicio, n: n)
+                return try PPFResultFiles.writeText(texto, to: url)
+            }.value
+            result.wrappedValue = "Lista concluída. Salve se desejar conservar."
+            streamReport = PPFIntervalFileReport(url: url)
+        } catch {
+            result.wrappedValue = "Não foi possível salvar o relatório: \(error.localizedDescription)"
+            // Preserve the already computed result in the view if storage failed.
+            result.wrappedValue += "\n\n" + texto
         }
+        loading.wrappedValue = false
     }
-    @MainActor private func calcularArquivo(inicio: Int64, n: Int64, modo: ModoCalculo,
+
+    @MainActor private func calcularArquivo(inicio: Int64, n: Int64,
                                            result: Binding<String>, loading: Binding<Bool>) async {
         guard let job = PPFNative.IntervalJob() else {
             loading.wrappedValue = false
             result.wrappedValue = "Não foi possível iniciar."
             return
         }
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        let url = dir.appendingPathComponent("primos_\(inicio)_a_\(n).txt")
-        do { try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true) }
+        let finalURL: URL
+        do { finalURL = try PPFResultFiles.newIntervalPreviewURL(inicio: inicio, n: n) }
         catch { loading.wrappedValue = false; result.wrappedValue = "Não foi possível preparar o arquivo."; return }
+        let url = finalURL.deletingPathExtension().appendingPathExtension("part")
         streamJob = job
         let code = await PPFNative.run { job.write(first: inicio, last: n, url: url) }
         streamJob = nil
         loading.wrappedValue = false
         guard visible, code == 1 else {
-            try? FileManager.default.removeItem(at: dir)
+            try? FileManager.default.removeItem(at: url)
             if visible {
                 result.wrappedValue = code == 0 ? "Operação cancelada." : (code == -3 ? "Espaço insuficiente." : "Não foi possível gerar a lista.")
             }
             return
         }
         result.wrappedValue = "Lista completa: \(job.count.formatted()) primos."
-        switch modo {
-        case .salvarTxt:
-            textExport = PPFReportExport(url: url, save: true)
-        case .mostrarNaTela:
-            streamReportDirectory = dir
-            streamReport = PPFIntervalFileReport(url: url)
+        do {
+            try FileManager.default.moveItem(at: url, to: finalURL)
+            streamReport = PPFIntervalFileReport(url: finalURL)
+        } catch {
+            try? FileManager.default.removeItem(at: url)
+            result.wrappedValue = "Não foi possível concluir o relatório."
         }
+    }
+}
+
+private struct PPFIntervalHistoryView: View {
+    @State private var files: [URL] = []
+    @State private var report: PPFIntervalFileReport?
+    @State private var deleting: URL?
+    @State private var error: String?
+    @State private var clearTemporary = false
+
+    var body: some View {
+        List {
+            if files.isEmpty { Text("Nenhum relatório salvo.").foregroundStyle(.secondary) }
+            if let error { Text(error).foregroundStyle(.orange) }
+            Button("Limpar temporários") { clearTemporary = true }
+            ForEach(files, id: \.self) { file in
+                Button {
+                    report = PPFIntervalFileReport(url: file)
+                } label: {
+                    let date = (try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? Date.distantPast
+                    Label(date.formatted(date: .numeric, time: .standard), systemImage: "doc.text")
+                }
+                .swipeActions {
+                    Button("Excluir", role: .destructive) { deleting = file }
+                }
+            }
+        }
+        .navigationTitle("Relatórios salvos")
+        .confirmationDialog("Limpar visualizações temporárias?", isPresented: $clearTemporary, titleVisibility: .visible) {
+            Button("Limpar", role: .destructive) {
+                do { try PPFResultFiles.clearPreviews(prefix: "primos_intervalo") }
+                catch { self.error = "Não foi possível limpar os temporários." }
+            }
+            Button("Cancelar", role: .cancel) {}
+        } message: { Text("Os relatórios salvos e exportados serão mantidos.") }
+        .task { refresh() }
+        .refreshable { refresh() }
+        .sheet(item: $report) { PPFIntervalReportScreen(report: $0) }
+        .alert("Excluir relatório?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
+            Button("Cancelar", role: .cancel) { deleting = nil }
+            Button("Excluir", role: .destructive) {
+                if let deleting {
+                    do { try FileManager.default.removeItem(at: deleting) }
+                    catch { self.error = "Não foi possível excluir o relatório." }
+                }
+                deleting = nil
+                refresh()
+            }
+        } message: { Text("A cópia local será removida.") }
+    }
+
+    private func refresh() {
+        do { files = try PPFResultFiles.intervalHistoryURLs() }
+        catch { self.error = "Não foi possível consultar o histórico." }
     }
 }
 
 private struct PPFIntervalFileReport: Identifiable {
     let id = UUID()
     let url: URL
+}
+
+private struct PPFIntervalReportScreen: View {
+    let report: PPFIntervalFileReport
+    var body: some View {
+        if let size = try? report.url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+           size <= 500_000, let text = try? PPFResultFiles.readUTF8(at: report.url) {
+            PPFReportScreen(report: PPFReport(url: report.url, title: "Primos por Intervalo", text: text))
+        } else {
+            PPFIntervalPagedScreen(report: report)
+        }
+    }
 }
 
 private struct PPFIntervalPagedScreen: View {
@@ -195,6 +238,8 @@ private struct PPFIntervalPagedScreen: View {
     @State private var total: UInt64 = 1
     @State private var text = ""
     @State private var export: PPFReportExport?
+    @State private var savedURL: URL?
+    @State private var saveMessage: String?
     private let pageSize: UInt64 = 24_576
 
     var body: some View {
@@ -216,12 +261,27 @@ private struct PPFIntervalPagedScreen: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("Salvar TXT") { export = PPFReportExport(url: report.url, save: true) }
+                    Menu("Exportar") {
+                        if PPFResultFiles.isPreview(report.url) && savedURL == nil {
+                            Button("Salvar no histórico") {
+                                do {
+                                    savedURL = try PPFResultFiles.persistPreview(report.url)
+                                    saveMessage = "Relatório salvo."
+                                } catch { saveMessage = "Não foi possível salvar o relatório." }
+                            }
+                        }
+                        Button("Salvar TXT") { export = PPFReportExport(url: savedURL ?? report.url, save: true) }
+                        Button("Compartilhar TXT") { export = PPFReportExport(url: savedURL ?? report.url, save: false) }
+                        Button("Copiar página") { UIPasteboard.general.string = text }
+                    }
                 }
                 ToolbarItem(placement: .topBarTrailing) { Button("Fechar") { dismiss() } }
             }
             .sheet(item: $export) { item in
                 PPFReportExportSheet(export: item) { _ in export = nil }
+            }
+            .alert(saveMessage ?? "", isPresented: Binding(get: { saveMessage != nil }, set: { if !$0 { saveMessage = nil } })) {
+                Button("OK", role: .cancel) { saveMessage = nil }
             }
             .onAppear { load() }
 
@@ -246,7 +306,7 @@ private struct PPFIntervalPagedScreen: View {
 
     private func load() {
         do {
-            let handle = try FileHandle(forReadingFrom: report.url)
+            let handle = try FileHandle(forReadingFrom: savedURL ?? report.url)
             defer { try? handle.close() }
             let size = try handle.seekToEnd()
             total = max(1, (size + pageSize - 1) / pageSize)

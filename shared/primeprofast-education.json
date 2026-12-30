@@ -1,0 +1,332 @@
+{
+  "version": 1,
+  "locale": "pt-BR",
+  "modules": [
+    {
+      "title": "Fundamentos",
+      "lessons": [
+        {
+          "title": "O que é um número primo?",
+          "body": "Um número primo é um inteiro maior que 1 com exatamente dois divisores positivos. Os compostos têm mais de dois; 1 não pertence a nenhuma das duas classes. O 2 é excepcional: todo outro inteiro par maior que 2 é composto.\n\nA ideia de primo é independente da escrita decimal, binária ou de qualquer outra base. Por exemplo, 13 em decimal é 1101 em binário e continua primo. O critério é matemático: nenhum inteiro entre 2 e a raiz quadrada pode dividi-lo exatamente. Para 13 basta verificar 2 e 3. Já 1 não é primo: tem apenas um divisor positivo. Excluí-lo permite que a decomposição em fatores primos seja única.",
+          "question": "Classifique 1, 2, 9 e 13.",
+          "answer": "1 não é primo nem composto; 2 e 13 são primos; 9 é composto.",
+          "experiment": "interval"
+        },
+        {
+          "title": "Divisibilidade e fatores",
+          "body": "Dizemos que d divide n se n = d·k para algum inteiro k. Para verificar a existência de fatores de n, basta procurar até a raiz quadrada: se n = a·b e ambos fossem maiores que √n, o produto excederia n. Por isso, testar divisores além desse limite repete trabalho.\n\nPara verificar se a divide b, procure um inteiro k tal que b = ak. Os critérios escolares de divisibilidade ajudam: um número par é divisível por 2; um número cuja soma dos algarismos é múltipla de 3 é divisível por 3. A fatoração de 360, por exemplo, resulta em 2³ × 3² × 5. Cada divisão fornece uma informação, sem que seja preciso percorrer toda a lista de números menores. Um divisor encontrado já basta para provar que um número maior é composto.",
+          "question": "Por que 49 não é primo?",
+          "answer": "7·7 = 49; 7 é um divisor próprio.",
+          "experiment": "factor"
+        },
+        {
+          "title": "Coprimos e máximo divisor comum",
+          "body": "Dois inteiros são coprimos se o seu maior divisor comum é 1. Não precisam ser primos: 8 e 15 são coprimos. O algoritmo de Euclides substitui (a,b) por (b,a mod b) até b = 0. Esse cálculo é central na aritmética modular e em provas de primalidade.\n\nCoprimos podem ser dois números compostos: 8 e 15 têm fatores primos distintos e MDC igual a 1. O algoritmo de Euclides calcula o MDC substituindo (a,b) por (b, resto de a por b), até o resto ser zero. Por exemplo, 84 = 2×30 + 24; 30 = 1×24 + 6; 24 = 4×6. Portanto, MDC(84,30)=6. A coprimalidade é essencial em frações, aritmética modular e várias construções de criptografia.",
+          "question": "Calcule mdc(84,30).",
+          "answer": "84 mod 30 = 24; 30 mod 24 = 6; 24 mod 6 = 0. Portanto, 6.",
+          "experiment": "gcd"
+        },
+        {
+          "title": "Fatoração única",
+          "body": "Todo inteiro maior que 1 pode ser escrito como produto de primos de forma única, salvo a ordem dos fatores. Isso distingue a descoberta de um fator da demonstração de que uma lista é uma fatoração completa: todos os fatores finais precisam ser primos.\n\nO teorema fundamental da aritmética afirma que cada inteiro maior que 1 tem uma decomposição em produto de primos, única salvo a ordem dos fatores. Assim, 60 = 2²×3×5 independentemente de começarmos dividindo por 2, 3 ou 5. A existência pode ser demonstrada por indução; a unicidade usa o lema de Euclides: se um primo divide um produto, divide algum fator. O mesmo princípio fundamenta MDC e MMC.",
+          "question": "Fatore 360.",
+          "answer": "360 = 2³·3²·5.",
+          "experiment": "factor"
+        },
+        {
+          "title": "Existem infinitos primos",
+          "body": "Suponha que a lista p₁,…,pₖ contenha todos os primos. O número p₁·…·pₖ+1 deixa resto 1 quando dividido por qualquer um deles. Ele próprio é primo ou tem um fator primo ausente da lista. Isso contradiz a hipótese; não afirma que o produto mais 1 seja sempre primo.\n\nSuponha, por contradição, que exista uma lista finita de todos os primos p₁,...,pₖ. Forme N=p₁×...×pₖ+1. Ao dividir N por qualquer primo da lista, sobra 1. N talvez seja composto, mas ao menos um de seus fatores primos não pertence à lista. Logo, lista alguma pode conter todos. Essa prova não oferece uma fórmula que sempre produza um primo, e sim uma demonstração de infinitude.",
+          "question": "O número 2·3·5+1 é primo? E 2·3·5·7·11·13+1?",
+          "answer": "31 é primo; 30031 = 59·509.",
+          "experiment": "factor"
+        }
+      ]
+    },
+    {
+      "title": "História e descobertas",
+      "lessons": [
+        {
+          "title": "Euclides e a tradição antiga",
+          "body": "Os números primos já eram conhecidos na matemática antiga; não conhecemos um único descobridor. Nos Elementos, Euclides sistematizou a teoria da divisibilidade e demonstrou a infinitude dos primos. A prova por contradição transforma um argumento específico em um resultado universal.\n\nOs Elementos de Euclides sistematizaram resultados sobre divisibilidade e números primos na Antiguidade. O Livro VII trata de números e razões; o Livro IX inclui a demonstração de infinitude dos primos. Não se conhece um único descobridor dos primos: o conceito surge da investigação dos inteiros e das divisões exatas. Uma informação histórica importante é distinguir a formalização de um conceito de seu primeiro uso conhecido.",
+          "question": "Por que uma lista finita jamais pode conter todos os primos?",
+          "answer": "A construção produto mais 1 produz um fator primo fora da lista.",
+          "experiment": "interval"
+        },
+        {
+          "title": "Eratóstenes e a peneira",
+          "body": "O crivo organiza a busca coletiva de primos em uma lista. Atribuído a Eratóstenes, ele elimina os múltiplos de cada primo encontrado, começando em p², pois os múltiplos menores já foram tratados. É excelente para listar todos os primos até um limite moderado.\n\nA peneira organiza os inteiros em uma tabela. Comece no 2, marque seus múltiplos posteriores; passe ao 3, depois ao próximo número não eliminado. Quando p² supera N, os compostos restantes já têm algum divisor menor que p e foram marcados. Os números não marcados são exatamente os primos até N. O experimento permite observar as eliminações e comparar com a lista final.",
+          "question": "Quais são os primos até 30?",
+          "answer": "2, 3, 5, 7, 11, 13, 17, 19, 23, 29.",
+          "experiment": "sieve"
+        },
+        {
+          "title": "Fermat e Mersenne",
+          "body": "Fermat estudou números 2^(2^k)+1. Mersenne investigou 2^p−1. Apesar das fórmulas simples, nem todos os valores dessas famílias são primos. A estrutura ajuda a criar testes especiais e possibilita estudar números muito maiores.\n\nAs fórmulas de Fermat e Mersenne são diferentes: F(n)=2^(2^n)+1 e M(p)=2^p−1. Os cinco primeiros números de Fermat são primos, mas F(5)=4.294.967.297 é composto, com fator 641. Entre os números de Mersenne, M(11)=2047=23×89, embora 11 seja primo. Esses exemplos mostram por que uma família de aparência regular não garante primalidade.",
+          "question": "M(11) é primo?",
+          "answer": "Não: 2047 = 23·89.",
+          "experiment": "mersenne"
+        },
+        {
+          "title": "Euler e a aritmética",
+          "body": "Euler estabeleceu relações importantes entre divisibilidade, séries e primos. Demonstrou que todo número perfeito par surge de um primo de Mersenne. A função φ(n) conta os inteiros entre 1 e n coprimos com n; para primo p, φ(p)=p−1.\n\nEuler expandiu a teoria dos números, relacionando séries, produtos e divisibilidade. Uma conexão particularmente útil é a dos perfeitos pares: se M(p) é primo, 2^(p−1)M(p) é perfeito, e todo perfeito par tem essa forma. Para p=3, M(3)=7 e o perfeito é 28. Os divisores próprios 1,2,4,7,14 somam 28. O caso ímpar permanece em aberto.",
+          "question": "Qual o perfeito associado a M(5)=31?",
+          "answer": "2⁴·31 = 496.",
+          "experiment": "perfect"
+        },
+        {
+          "title": "Gauss, Riemann e a era computacional",
+          "body": "O estudo das frequências dos primos motivou aproximações usando logaritmos e a análise da função zeta. A hipótese de Riemann está ligada ao erro dessas estimativas. Hoje, computadores encontram e verificam primos gigantes, mas experimentos não substituem provas universais.\n\nA distribuição aparentemente irregular dos primos motivou o estudo analítico de sua contagem. A aproximação x/ln(x) descreve a ordem de grandeza para valores grandes; a função zeta relaciona-se aos primos por um produto infinito em seu domínio de convergência. A hipótese de Riemann é uma questão ainda aberta e não deve ser confundida com o teorema dos números primos, que já está demonstrado.",
+          "question": "Um bilhão de casos verificados demonstra uma conjectura universal?",
+          "answer": "Não. É evidência para casos específicos.",
+          "experiment": "density"
+        }
+      ]
+    },
+    {
+      "title": "Distribuição e densidade",
+      "lessons": [
+        {
+          "title": "Sequência crescente",
+          "body": "Os primos aparecem em ordem crescente, mas não existe uma diferença fixa entre eles. Ordenar primos permite investigar lacunas, pares e padrões sem confundir uma regularidade observada com uma lei demonstrada.\n\nUma sequência crescente pode ser construída por crivo ou por testes sucessivos. Não confunda a posição de um primo com seu valor: o 10º primo é 29, e π(29)=10. Uma lista ordenada ajuda a explorar lacunas e comparar intervalos. Não há uma alternância fixa de distâncias: 2 e 3 estão separados por 1, 3 e 5 por 2, 7 e 11 por 4.",
+          "question": "Qual o próximo primo depois de 23?",
+          "answer": "29.",
+          "experiment": "interval"
+        },
+        {
+          "title": "Função de contagem π(x)",
+          "body": "π(x) conta os primos menores ou iguais a x. É uma função em degraus: cresce uma unidade em cada primo e permanece constante nos compostos. Para contar sem listar todos os números, é possível usar algoritmos especializados.\n\nA notação π(x) (pi de x) representa uma contagem, não o número π da geometria. Por exemplo, π(10)=4 e π(100)=25. Para contar primos em [a,b], a diferença correta é π(b)−π(a−1), porque os extremos são inclusivos. Assim, a contagem de 90 a 100 é π(100)−π(89)=1. A função cresce em degraus e aumenta somente ao passar por um primo.",
+          "question": "Qual é π(30)?",
+          "answer": "10.",
+          "experiment": "density"
+        },
+        {
+          "title": "Teorema dos números primos",
+          "body": "Para x tendendo ao infinito, π(x)/(x/ln x) tende a 1. Isso é uma afirmação assintótica, não uma igualdade para valores finitos. A proporção de primos entre os inteiros decresce aproximadamente como 1/ln x; em torno de x essa aproximação é uma heurística local útil.\n\nO teorema afirma que a razão π(x)/(x/ln x) tende a 1 quando x tende ao infinito. Não diz que as funções são idênticas nem que o erro absoluto tende a zero. Para exercitar, calcule a contagem exata de 100, 1000 e 10000 e compare com x/ln x. Calcule também o erro relativo, dividindo a diferença absoluta pela contagem exata.",
+          "question": "Por que x/ln x não é uma contagem exata?",
+          "answer": "É uma aproximação assintótica; pode diferir da contagem inteira real.",
+          "experiment": "density"
+        },
+        {
+          "title": "Lacunas entre primos",
+          "body": "A diferença entre dois primos consecutivos é uma lacuna. A sequência (m+1)!+2 até (m+1)!+(m+1) contém m compostos consecutivos, pois cada termo é divisível pelo inteiro somado. Assim, há lacunas arbitrariamente grandes.\n\nPrimos consecutivos p e q definem uma lacuna q−p. A lacuna pode crescer: para um inteiro m, os números m!+2 até m!+m são todos compostos. Isso prova que existem sequências arbitrariamente longas sem primos. Ao mesmo tempo, alguns primos aparecem em pares muito próximos; a conjectura dos gêmeos prevê infinitos pares separados por 2, mas ainda não foi provada.",
+          "question": "Encontre a lacuna entre 23 e 29.",
+          "answer": "6.",
+          "experiment": "interval"
+        },
+        {
+          "title": "Densidade e sorteio",
+          "body": "Entre inteiros de b bits, o tamanho típico é da ordem de 2^b, de modo que a frequência aproximada de primos é 1/(b ln 2). Restringir aos ímpares dobra a frequência heurística. Filtros de pequenos divisores melhoram a eficiência; a espera por um primo permanece aleatória.\n\nPerto de x, a proporção média de primos é aproximadamente 1/ln x. Em números de b bits, ln x é aproximadamente b ln 2. Selecionar apenas números ímpares elimina muitos compostos sem eliminar primos maiores que 2. Filtros adicionais reduzem trabalho, mas não tornam uma busca aleatória um processo de duração fixa. Compare o total de candidatos e o tempo, não apenas a melhor execução.",
+          "question": "Duplicar o tamanho em bits garante apenas o dobro do tempo?",
+          "answer": "Não. O custo das operações com inteiros grandes também aumenta.",
+          "experiment": "density"
+        }
+      ]
+    },
+    {
+      "title": "Crivos e algoritmos",
+      "lessons": [
+        {
+          "title": "Crivo de Eratóstenes passo a passo",
+          "body": "Marque 1 como não primo. Preserve 2 e elimine os múltiplos maiores; preserve 3 e elimine seus múltiplos; prossiga até √N. Todos os sobreviventes são primos. No exemplo interativo, cada etapa mostra a exclusão de uma família de múltiplos.\n\nAo riscar múltiplos, comece cada primo em p²: os múltiplos menores já foram eliminados por fatores menores. Para N=30, a primeira etapa elimina 4,6,...,30; a segunda elimina 9,15,21,27 que ainda restavam; a terceira elimina 25. A lista final é 2,3,5,7,11,13,17,19,23,29. O crivo calcula todos os primos dentro de uma faixa, ao contrário da busca aleatória.",
+          "question": "Por que paramos quando p²>N?",
+          "answer": "Um composto restante teria um fator menor ou igual a √N, já tratado.",
+          "experiment": "sieve"
+        },
+        {
+          "title": "Crivo segmentado",
+          "body": "Ao procurar primos em [a,b], podemos calcular os primos-base até √b e marcar apenas múltiplos que caem no bloco solicitado. O primeiro múltiplo útil de p é max(p²,ceil(a/p)·p). Dividir em blocos limita memória e evita listar os anteriores.\n\nUm crivo segmentado mantém apenas um bloco de candidatos na memória. Primeiro obtenha os primos até √b; depois, em cada bloco [L,R], marque os múltiplos de cada primo p a partir de max(p², teto(L/p)×p). Isso permite lidar com intervalos distantes da origem sem criar um vetor do tamanho de b. A saída completa ainda exige armazenamento proporcional à quantidade de primos encontrados.",
+          "question": "Precisamos listar todos os primos abaixo de um milhão para buscar de um milhão a dois milhões?",
+          "answer": "Não; precisamos dos primos-base e dos blocos da faixa.",
+          "experiment": "interval"
+        },
+        {
+          "title": "Fatoração por roda",
+          "body": "Depois de excluir múltiplos de 2, 3 e 5, os resíduos admissíveis módulo 30 são 1,7,11,13,17,19,23,29. A roda reduz candidatos, mas não garante primalidade. O número 49 passa pela roda de 30, embora seja composto.\n\nUma roda de módulo 30 conserva somente os resíduos 1,7,11,13,17,19,23,29 (coprimos com 30). Para inteiros maiores que 5, os primos necessariamente pertencem a essas classes, embora muitos candidatos sejam compostos. A roda é um filtro, não uma prova. Rodas maiores eliminam mais classes, mas podem exigir tabelas maiores e sofrer custos de acesso. A eficiência precisa ser medida.",
+          "question": "Que condição adicional transforma um candidato em primo comprovado?",
+          "answer": "Um teste determinístico ou certificado válido.",
+          "experiment": "interval"
+        },
+        {
+          "title": "Crivo de Sundaram",
+          "body": "Para listar ímpares até 2n+1, o crivo exclui índices i+j+2ij com 1≤i≤j e soma dentro do limite. Isso decorre de (2i+1)(2j+1)=2(i+j+2ij)+1. Os índices restantes representam ímpares primos, além do 2.\n\nO crivo de Sundaram considera índices entre 1 e m e elimina os valores i+j+2ij, para 1≤i≤j. Os índices sobreviventes k geram os ímpares 2k+1 que são primos dentro do limite, acrescidos do 2 quando necessário. A fórmula identifica compostos ímpares, pois (2i+1)(2j+1)=2(i+j+2ij)+1. Compare a lista produzida com o crivo clássico.",
+          "question": "Qual índice representa o composto 9?",
+          "answer": "4, pois i=j=1 dá 1+1+2=4.",
+          "experiment": "sundaram"
+        },
+        {
+          "title": "Crivo de Atkin",
+          "body": "O crivo de Atkin usa congruências e representações de inteiros por formas quadráticas, alternando marcações e removendo múltiplos de quadrados. Ele é outra estratégia de enumeração; a superioridade prática depende da implementação, do tamanho e da memória.\n\nO crivo de Atkin emprega propriedades quadráticas e classes de resíduos. Algumas representações 4x²+y², 3x²+y² e 3x²−y² alternam a marcação dos candidatos, conforme seus restos módulo 12; depois eliminam-se múltiplos de quadrados de primos. A lógica não se reduz à simples eliminação por múltiplos de p. Sua vantagem prática depende do tamanho da faixa, da implementação e do hardware.",
+          "question": "É correto afirmar que Atkin sempre vence Eratóstenes?",
+          "answer": "Não. Medições comparáveis são necessárias.",
+          "experiment": "atkin"
+        }
+      ]
+    },
+    {
+      "title": "Primalidade e provas",
+      "lessons": [
+        {
+          "title": "Divisão por tentativa",
+          "body": "Uma forma exata de testar n é procurar divisores até √n. Para números pequenos é simples; para milhares de bits o limite é gigantesco. Testes modernos evitam percorrer todos esses divisores e exploram aritmética modular.\n\nDividir por todos os inteiros não é necessário. Se N é composto, N=ab com 1<a≤b; logo a≤√N. Podemos limitar a divisão aos primos até √N. Para 221, basta procurar até 14: o divisor 13 aparece e 221=13×17. Para milhares de bits, porém, √N é enorme; por isso são necessários métodos mais sofisticados.",
+          "question": "Por quais primos basta testar 97?",
+          "answer": "2, 3, 5 e 7, menores que √97.",
+          "experiment": "factor"
+        },
+        {
+          "title": "Fermat e pseudoprimos",
+          "body": "Se p é primo e a não é múltiplo de p, a^(p−1) ≡ 1 mod p. Se a congruência falha, o número é composto. Se passa, ainda pode ser composto. Números de Carmichael, como 561, passam no teste para toda base coprima.\n\nO pequeno teorema de Fermat afirma que, para primo p e a não divisível por p, a^(p−1) é congruente a 1 módulo p. Uma falha comprova composição, mas uma aprovação não comprova primalidade. O número 561=3×11×17 é um exemplo de número de Carmichael, que passa o teste de Fermat para todas as bases coprimas. A distinção é central para compreender testes probabilísticos.",
+          "question": "O teste de Fermat aprovado prova primalidade?",
+          "answer": "Não. A recíproca do pequeno teorema de Fermat é falsa.",
+          "experiment": "factor"
+        },
+        {
+          "title": "Miller–Rabin e Lucas",
+          "body": "Miller–Rabin decompõe n−1 em 2^s·d e procura uma cadeia modular compatível com a primalidade. Testes de Lucas usam recorrências. Rejeições corretas provam composição; uma aprovação probabilística não constitui um certificado absoluto para inteiros arbitrários.\n\nMiller-Rabin decompõe n−1 em 2^s d, com d ímpar, e examina potências modulares. Um testemunho de composição é conclusivo. Em sua forma probabilística, para composto ímpar e bases aleatórias independentes uniformes, cada rodada tem probabilidade de erro de no máximo 1/4. Testes de Lucas usam propriedades de sequências. A aprovação de filtros e testes probabilísticos não substitui uma prova geral.",
+          "question": "Qual é a diferença entre primo provável e comprovado?",
+          "answer": "O primeiro passou testes; o segundo possui demonstração válida.",
+          "experiment": "factor"
+        },
+        {
+          "title": "Pocklington e Maurer",
+          "body": "Pocklington permite provar n usando fatores primos conhecidos de n−1 cujo produto exceda √n, além de congruências e condições de máximo divisor comum. Maurer constrói primos recursivamente usando essa ideia. Cada elo de um certificado deve ser verificado até uma base conhecida.\n\nPocklington permite provar a primalidade de N usando uma fatoração conhecida suficientemente grande de N−1 e condições modulares verificáveis. Maurer aproveita essa estrutura durante a geração: obtém primos auxiliares recursivamente, constrói candidatos e produz informação suficiente para certificação. O certificado pode ser verificado independentemente. Para um primo arbitrário já encontrado, obter a fatoração necessária pode ser difícil.",
+          "question": "Por que um fator provável não basta para uma prova em cadeia?",
+          "answer": "O teorema pressupõe fatores efetivamente primos.",
+          "experiment": "mersenne"
+        },
+        {
+          "title": "AKS, APR-CL e ECPP",
+          "body": "AKS mostrou que primalidade pode ser decidida deterministicamente em tempo polinomial no tamanho da entrada. APR-CL trabalha com métodos ciclotômicos; ECPP usa curvas elípticas e produz certificados. A melhor escolha prática depende da entrada e implementação. O app não promete disponibilidade de todos esses métodos.\n\nAKS é um algoritmo determinístico de primalidade em tempo polinomial; APR-CL explora propriedades de somas e raízes da unidade; ECPP usa curvas elípticas para produzir certificados. Todos, quando aplicados corretamente e concluídos, oferecem uma decisão matemática, mas possuem custos e perfis distintos. Nem todos têm o mesmo desempenho, e a presença de um tema nesta aula não significa que seu algoritmo esteja implementado no motor.",
+          "question": "Provar um primo é o mesmo que fatorar um composto?",
+          "answer": "Não. São problemas diferentes com custos e algoritmos distintos.",
+          "experiment": "factor"
+        }
+      ]
+    },
+    {
+      "title": "Famílias especiais e desafios",
+      "lessons": [
+        {
+          "title": "Gêmeos, Sophie Germain e Cunningham",
+          "body": "Gêmeos têm diferença 2; p é Sophie Germain se 2p+1 é primo. Uma cadeia de Cunningham do primeiro tipo repete a transformação 2p+1 enquanto os termos forem primos. A infinitude dos primos gêmeos permanece em aberto.\n\nPrimos gêmeos formam pares (p,p+2), como (11,13). Um primo de Sophie Germain p exige que 2p+1 seja primo; p=11 produz 23. Uma cadeia de Cunningham aplica repetidamente relações 2p+1 ou 2p−1, distinguindo os dois tipos. As famílias podem se sobrepor, mas nenhuma condição deve ser interpretada como garantia automática de primalidade.",
+          "question": "11 e 13 são gêmeos? 11 é Sophie Germain?",
+          "answer": "Sim; 2·11+1=23 é primo.",
+          "experiment": "special"
+        },
+        {
+          "title": "Palíndromos, circulares e truncáveis",
+          "body": "Palíndromos leem-se nos dois sentidos na base escolhida. Um primo circular continua primo em todas as rotações de seus dígitos. Um truncável à direita mantém primalidade ao remover o último dígito repetidamente. Essas propriedades dependem da representação em uma base.\n\n101 é um primo palíndromo porque seus algarismos leem-se do mesmo modo nos dois sentidos. 197 é circular: 197, 971 e 719 são primos. O número 3797 é truncável em ambos os sentidos: as sucessivas remoções de algarismos à esquerda e à direita conservam primos. Tais propriedades dependem da base decimal, diferentemente da primalidade em si.",
+          "question": "197 é circular em base 10?",
+          "answer": "Sim: 197, 971 e 719 são primos.",
+          "experiment": "special"
+        },
+        {
+          "title": "Fermat e Wieferich",
+          "body": "Os cinco primeiros números de Fermat são primos, mas F₅ é composto. Um primo de Wieferich na base 2 satisfaz 2^(p−1) ≡ 1 mod p². 1093 e 3511 são exemplos conhecidos. São condições diferentes, não uma única família.\n\nPrimos de Fermat são os valores primos de 2^(2^n)+1; de Wieferich, na base 2, satisfazem 2^(p−1) congruente a 1 módulo p². 1093 e 3511 são exemplos de Wieferich. São definições diferentes e o teste de cada uma exige condições próprias. Uma busca limitada sem novos resultados não prova que não existam outros exemplos.",
+          "question": "F₅ = 2³²+1 é primo?",
+          "answer": "Não: é divisível por 641.",
+          "experiment": "special"
+        },
+        {
+          "title": "Mersenne e números perfeitos",
+          "body": "M(p)=2^p−1. Se p é composto, M(p) é composto, mas p primo não garante M(p) primo. Euclides–Euler afirma que os perfeitos pares são exatamente 2^(p−1)(2^p−1) quando M(p) é primo. Não se sabe se há perfeitos ímpares. O GIMPS anunciou em 2024 M(136279841), com 41.024.320 dígitos.\n\nConverta M(p)=2^p−1 para decimal e veja como o tamanho cresce com o expoente. A quantidade de dígitos é piso(p log₁₀2)+1 para p≥2. Se M(p) for primo, o perfeito associado resulta de multiplicá-lo por 2^(p−1). Para p=7, temos 127 e 8128. Uma conversão decimal é uma operação aritmética exata, diferente do teste de Lucas-Lehmer que prova primalidade para expoentes primos.",
+          "question": "Qual perfeito corresponde a M(7)?",
+          "answer": "2⁶·127 = 8128.",
+          "experiment": "perfect"
+        },
+        {
+          "title": "Legendre, Goldbach e Riemann",
+          "body": "Legendre propõe um primo entre n² e (n+1)² para todo n positivo. Goldbach forte propõe que todo par maior que 2 é soma de dois primos. A hipótese de Riemann localiza os zeros não triviais da função zeta. Nenhum teste finito resolve essas afirmações universais.\n\nLegendre prevê um primo entre n² e (n+1)² para cada n≥1; Goldbach, na versão forte, prevê que todo par maior que 2 seja soma de dois primos; Riemann refere-se aos zeros não triviais da função zeta. São problemas distintos, ainda abertos. Computadores fornecem exemplos, contraexemplos se encontrados ou verificações finitas, mas nunca transformam sozinhos milhões de casos em uma prova universal.",
+          "question": "Liste os primos estritamente entre 25 e 36.",
+          "answer": "29 e 31.",
+          "experiment": "legendre"
+        }
+      ]
+    },
+    {
+      "title": "Segurança digital",
+      "lessons": [
+        {
+          "title": "Aritmética modular",
+          "body": "Trabalhar módulo m significa comparar restos da divisão por m. Potências modulares podem ser calculadas por quadrados sucessivos sem construir a potência inteira. Essa operação é fundamental para testes de primalidade e criptografia.\n\nA congruência a≡b (mod m) significa que m divide a−b. Por exemplo, 17≡2 (mod 5). Somas e produtos podem ser reduzidos ao resto a cada etapa, evitando números enormes. Isso explica por que potências modulares são centrais em testes de primalidade e criptografia. Apenas valores com MDC(a,m)=1 possuem inverso multiplicativo módulo m.",
+          "question": "Quanto é 7² mod 10?",
+          "answer": "9.",
+          "experiment": "mod"
+        },
+        {
+          "title": "RSA em um exemplo pequeno",
+          "body": "RSA relaciona dois primos p e q, o módulo n=pq e expoentes ligados por uma congruência modular. O exemplo p=11, q=17, n=187 ilustra a construção, mas é inseguro. Sistemas reais exigem bibliotecas auditadas, preenchimento seguro e aleatoriedade criptográfica.\n\nPara ilustrar o RSA com números inseguros e pequenos, escolha p=11 e q=17, n=187 e φ(n)=160. Tome e=7, coprimo com 160, e d=23, pois 7×23=161≡1 (mod 160). Cifrar e decifrar envolve potências modulares. O exemplo é apenas didático: em aplicações reais, use bibliotecas criptográficas revisadas, preenchimento seguro e geração de chaves apropriada.",
+          "question": "Por que n=187 não é uma chave segura?",
+          "answer": "É facilmente fatorado em 11·17.",
+          "experiment": "factor"
+        },
+        {
+          "title": "Fatoração e segurança",
+          "body": "Multiplicar dois primos grandes é eficiente; recuperar fatores de um módulo RSA escolhido corretamente é muito mais difícil com métodos clássicos conhecidos. Isso não significa que todo número grande seja seguro, nem que primalidade implique segurança.\n\nA dificuldade de fatorar um produto de dois primos grandes é central na segurança de determinadas construções RSA. Conhecer os fatores p,q permite calcular parâmetros privados. Todavia, testar se um inteiro é primo é uma tarefa distinta de fatorá-lo ou recuperar a chave. Não se deve usar primos exibidos publicamente em relatórios como material de chaves reais.",
+          "question": "Um primo de Mersenne público serve como segredo RSA?",
+          "answer": "Não. Seus fatores e parâmetros não devem ser escolhidos de forma pública e previsível.",
+          "experiment": "factor"
+        },
+        {
+          "title": "Hashes e assinaturas",
+          "body": "Um hash produz um resumo de tamanho fixo; não é criptografia reversível. Assinaturas digitais vinculam dados a uma chave privada e são verificadas com uma pública. Nem todo algoritmo de hash usa primos como elemento central.\n\nUm hash associa uma mensagem a um resumo. Mudanças pequenas tendem a produzir resumos muito diferentes; hashes criptográficos devem resistir à descoberta de pré-imagens e colisões. Assinaturas digitais, por sua vez, associam uma chave privada a um documento e são verificadas com a chave pública. O experimento de aritmética modular é uma introdução matemática, não uma implementação de um hash seguro.",
+          "question": "Hash e criptografia são a mesma coisa?",
+          "answer": "Não. Hash é um resumo; criptografia permite recuperação autorizada de dados.",
+          "experiment": "mod"
+        },
+        {
+          "title": "Computação quântica e prudência",
+          "body": "O algoritmo de Shor mostra como uma máquina quântica adequada poderia fatorar inteiros em tempo polinomial. Isso motiva a criptografia pós-quântica. Não significa que toda criptografia atual já tenha sido quebrada. O laboratório do app é educacional, não infraestrutura de produção.\n\nO algoritmo de Shor, em um computador quântico adequado, permite fatorar inteiros eficientemente em relação ao tamanho da entrada. Isso motiva a transição para criptografia pós-quântica, sem significar que todo RSA atual possa ser quebrado hoje. A segurança depende de parâmetros, implementação e capacidade real do adversário. A pesquisa matemática continua relevante tanto nas construções clássicas quanto nas alternativas.",
+          "question": "Devemos usar os primos exibidos em aula como chaves reais?",
+          "answer": "Não. Use ferramentas criptográficas auditadas e geração segura.",
+          "experiment": "factor"
+        }
+      ]
+    },
+    {
+      "title": "Laboratório matemático",
+      "lessons": [
+        {
+          "title": "Experimento com intervalos",
+          "body": "Compare a frequência de primos em intervalos de igual largura, porém em posições diferentes. Registre a contagem, o tempo e o dispositivo. A densidade média tende a diminuir, mas intervalos individuais podem variar.\n\nEscolha um limite pequeno e confira manualmente a lista de primos. Depois compare dois intervalos de mesma largura, um começando perto de zero e outro longe. O total não precisa ser proporcional ao número final, pois a densidade varia. Na ferramenta principal, use os limites inclusivos para evitar confundir a lista até b com a lista entre a e b.",
+          "question": "A densidade sempre diminui de um bloco para o seguinte?",
+          "answer": "Não. A tendência é assintótica, com flutuações locais.",
+          "experiment": "interval"
+        },
+        {
+          "title": "Experimento de densidade",
+          "body": "Calcule π(x) para x crescente; compare com x/ln x. Anote o erro relativo, evitando confundir a aproximação com uma igualdade. O tamanho do intervalo e os algoritmos influenciam a duração.\n\nPara medir a densidade, divida a contagem de primos até N por N e multiplique por 100 para obter porcentagem. Compare 10, 100, 1000 e 10000. A tendência média é de queda, mas intervalos específicos podem variar. O teorema dos números primos descreve a tendência assintótica, não a quantidade exata de cada faixa.",
+          "question": "Qual a contagem exata até 100?",
+          "answer": "25.",
+          "experiment": "density"
+        },
+        {
+          "title": "De Mersenne a perfeito",
+          "body": "Escolha um expoente primo conhecido, calcule M(p) e depois P=2^(p−1)M(p). Para p=2,3,5,7 surgem 6,28,496,8128. Converter a expressão para decimal não equivale a provar nova primalidade.\n\nUse p=2,3,5,7 e confira os perfeitos 6,28,496,8128. Compare M(11)=2047 com os casos anteriores: embora o expoente seja primo, 2047 é composto e não produz um perfeito par pela fórmula. Isso evidencia que a hipótese da primalidade de M(p) é indispensável, não apenas a do expoente.",
+          "question": "Por que não basta escolher qualquer expoente primo?",
+          "answer": "M(p) pode ser composto, como M(11).",
+          "experiment": "perfect"
+        },
+        {
+          "title": "Investigando Legendre",
+          "body": "Para n pequeno, calcule os limites inteiros n²+1 e (n+1)²−1 e enumere os primos da faixa. Cada primo encontrado prova aquele caso. Ausência em uma busca interrompida é inconclusiva.\n\nPara n=10, investigue estritamente entre 100 e 121; os primos 101,103,107,109,113 confirmam esse caso. Repita para n=20. Uma testemunha prima basta para confirmar um único intervalo, mas não para provar a conjectura de todos os n. Registre os limites e os resultados para que outra pessoa possa reproduzir a investigação.",
+          "question": "Qual intervalo testar para n=10?",
+          "answer": "101 até 120, inclusivos.",
+          "experiment": "legendre"
+        },
+        {
+          "title": "Método científico e desempenho",
+          "body": "Compare algoritmos com entradas equivalentes, repetições e medidas de tempo e memória. Para sorteio aleatório, compare mediana e taxa de candidatos, sem tirar conclusões a partir de um único resultado. Separe provas matemáticas de medições experimentais.\n\nUma comparação de desempenho justa deve repetir testes com as mesmas configurações, registrar tentativas, sucessos, cancelamentos e mediana de tempo. O melhor tempo isolado não representa o comportamento típico. Em gerações aleatórias, preferimos comparar também candidatos por segundo e repetir ordens distintas de threads. Reporte as condições do equipamento e não descarte execuções demoradas sem explicitá-las.",
+          "question": "Um algoritmo que venceu uma corrida é sempre superior?",
+          "answer": "Não; é preciso avaliar distribuição de resultados e condições iguais.",
+          "experiment": "density"
+        }
+      ]
+    }
+  ],
+  "sources": [
+    "https://www.mersenne.org/primes/",
+    "https://mathworld.wolfram.com/LegendresConjecture.html",
+    "https://mathworld.wolfram.com/OddPerfectNumber.html",
+    "https://cacr.uwaterloo.ca/hac/"
+  ]
+}

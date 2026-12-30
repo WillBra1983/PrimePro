@@ -34,6 +34,7 @@ struct PrimeProFastApp: App {
         // Preserve the previous TestFlight reports before any cleanup.
         // The history screen retries if the protected files are unavailable.
         try? PPFResultFiles.recoverRandomPrimeReports()
+        try? PPFResultFiles.clearPreviews()
     }
 
     var body: some Scene {

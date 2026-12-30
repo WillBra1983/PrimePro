@@ -6,12 +6,45 @@ struct PPFReport: Sendable {
     let url: URL
     let title: String
     let text: String
+    let certificate: String
+
+    init(url: URL, title: String, text: String, certificate: String = "") {
+        self.url = url; self.title = title; self.text = text; self.certificate = certificate
+    }
 }
 
 /// Prepara relatórios e arquivos temporários para visualização ou exportação.
 enum PPFResultFiles {
     static let tempSubfolder = "temp_primos"
     static let randomHistoryPrefix = "primos_aleatorios_bits_"
+    private static let certificateBegin = "--- PPF-CERTIFICATE-V1-BEGIN ---"
+    private static let certificateEnd = "--- PPF-CERTIFICATE-V1-END ---"
+
+    static func splitCertificate(_ report: String) -> (text: String, certificate: String) {
+        guard let start = report.range(of: certificateBegin),
+              let end = report.range(of: certificateEnd, range: start.upperBound..<report.endIndex) else { return (report, "") }
+        let head = report[..<start.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
+        let tail = report[end.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)
+        return ((head + "\n\n" + tail).trimmingCharacters(in: .whitespacesAndNewlines),
+                report[start.upperBound..<end.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    static func certificateFromReport(at url: URL) throws -> String {
+        guard isRandomReport(url) else { return "" }
+        let content = try readUTF8(at: url)
+        if url.pathExtension.lowercased() != "html" { return splitCertificate(content).certificate }
+        guard let begin = content.range(of: "<template id=\"ppf-certificate\">"),
+              let end = content.range(of: "</template>", range: begin.upperBound..<content.endIndex) else { return "" }
+        return decodeReportHTML(String(content[begin.upperBound..<end.lowerBound]))
+    }
+
+    private static func decodeReportHTML(_ content: String) -> String {
+        content.replacingOccurrences(of: "&lt;", with: "<")
+            .replacingOccurrences(of: "&gt;", with: ">")
+            .replacingOccurrences(of: "&quot;", with: "\"")
+            .replacingOccurrences(of: "&#39;", with: "'")
+            .replacingOccurrences(of: "&amp;", with: "&")
+    }
 
     static func randomHistoryDirectory() throws -> URL {
         let documents = try FileManager.default.url(
@@ -68,19 +101,66 @@ enum PPFResultFiles {
         }
     }
 
+    static func deleteRandomHistoryReport(_ url: URL) throws {
+        guard isRandomReport(url) else { throw CocoaError(.fileWriteUnknown) }
+        let legacy = try tempDirectory().appendingPathComponent(url.lastPathComponent)
+        // Prevent the previously recovered copy from appearing again on refresh.
+        if FileManager.default.fileExists(atPath: legacy.path) {
+            guard try Data(contentsOf: legacy) == Data(contentsOf: url) else {
+                throw CocoaError(.fileWriteFileExists)
+            }
+            try FileManager.default.removeItem(at: legacy)
+        }
+        try FileManager.default.removeItem(at: url)
+    }
+
+    static func previewDirectory() throws -> URL {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("visualizacoes_primos", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return directory
+    }
+
+    static func clearPreviews(prefix: String? = nil) throws {
+        let directory = try previewDirectory()
+        for file in try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) {
+            if prefix == nil || file.lastPathComponent.hasPrefix(prefix! + "_") {
+                try FileManager.default.removeItem(at: file)
+            }
+        }
+    }
+
+    static func isPreview(_ url: URL) -> Bool {
+        url.deletingLastPathComponent().lastPathComponent == "visualizacoes_primos"
+    }
+
+    static func persistPreview(_ url: URL) throws -> URL {
+        guard isPreview(url) else { return url }
+        let destination = try randomHistoryDirectory().appendingPathComponent(url.lastPathComponent)
+        if FileManager.default.fileExists(atPath: destination.path) { throw CocoaError(.fileWriteFileExists) }
+        try FileManager.default.moveItem(at: url, to: destination)
+        return destination
+    }
+
+    static func newIntervalPreviewURL(inicio: Int64, n: Int64) throws -> URL {
+        try clearPreviews(prefix: "primos_intervalo")
+        return try previewDirectory().appendingPathComponent("primos_intervalo_\(timestamp())_\(inicio)_a_\(n)_\(UUID().uuidString).txt")
+    }
+
+    static func intervalHistoryURLs() throws -> [URL] {
+        try FileManager.default.contentsOfDirectory(at: randomHistoryDirectory(),
+            includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles])
+            .filter { $0.lastPathComponent.hasPrefix("primos_intervalo_") && $0.pathExtension == "txt" }
+            .sorted { $0.lastPathComponent > $1.lastPathComponent }
+    }
+
     static func randomHistoryText(at url: URL) throws -> String {
         let content = try readUTF8(at: url)
-        guard url.pathExtension.lowercased() == "html" else { return content }
+        guard url.pathExtension.lowercased() == "html" else { return splitCertificate(content).text }
         guard let start = content.range(of: "<pre id=\"raw\">"),
               let end = content.range(of: "</pre>", range: start.upperBound..<content.endIndex) else {
             throw CocoaError(.fileReadCorruptFile)
         }
-        return String(content[start.upperBound..<end.lowerBound])
-            .replacingOccurrences(of: "&lt;", with: "<")
-            .replacingOccurrences(of: "&gt;", with: ">")
-            .replacingOccurrences(of: "&quot;", with: "\"")
-            .replacingOccurrences(of: "&#39;", with: "'")
-            .replacingOccurrences(of: "&amp;", with: "&")
+        return decodeReportHTML(String(content[start.upperBound..<end.lowerBound]))
     }
 
     static func timestamp() -> String {
@@ -271,12 +351,15 @@ enum PPFResultFiles {
 
     /// `salvarResultadoTemporario` — cache/temp_primos/{prefix}_{timestamp}.html
     static func writeTemporaryResult(_ content: String, prefix: String) throws -> URL {
-        let plain = !prefix.hasPrefix("tutorial_") && content.utf8.count > 500_000
+        let parts = splitCertificate(content)
+        let plain = !prefix.hasPrefix("tutorial_") && parts.text.utf8.count > 500_000
         let ext = plain ? "txt" : extensionForPrefix(prefix)
         let name = "\(prefix)_\(timestamp())_\(UUID().uuidString).\(ext)"
         let directory: URL
         if prefix == "primos_aleatorios_bits" {
-            directory = try randomHistoryDirectory()
+            // Separate from the legacy temp folder so recovery never saves new previews.
+            try clearPreviews(prefix: prefix)
+            directory = try previewDirectory()
         } else {
             directory = try tempDirectory()
         }
@@ -285,7 +368,9 @@ enum PPFResultFiles {
         if prefix.hasPrefix("tutorial_") || plain {
             finalContent = content
         } else {
-            finalContent = makeResultHTML(title: titleForPrefix(prefix), result: content, type: typeForPrefix(prefix))
+            let html = makeResultHTML(title: titleForPrefix(prefix), result: parts.text, type: typeForPrefix(prefix))
+            finalContent = parts.certificate.isEmpty ? html : html.replacingOccurrences(of: "</body>", with:
+                "<template id=\"ppf-certificate\">\(escapeHTML(parts.certificate))</template></body>")
         }
         return try writeText(finalContent, to: url)
     }

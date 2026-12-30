@@ -587,6 +587,16 @@ Java_com_primeprofast_app_MainActivity_mersenneReportNativo(JNIEnv* env, jclass,
     return copy_card_report(env, ppf_mersenne_report(p, list != JNI_FALSE));
 }
 
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_primeprofast_app_MainActivity_writeMersenneDecimalNativo(JNIEnv* env, jclass, jint exponent, jstring path) {
+    if (!path) return JNI_FALSE;
+    const char* filename = env->GetStringUTFChars(path, nullptr);
+    if (!filename) return JNI_FALSE;
+    const bool ok = ppf_write_mersenne_decimal(exponent, filename);
+    env->ReleaseStringUTFChars(path, filename);
+    return ok ? JNI_TRUE : JNI_FALSE;
+}
+
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_primeprofast_app_MainActivity_evaluateIntegerNativo(JNIEnv* env, jclass, jstring expression) {
     if (!expression || env->GetStringLength(expression) > 200000) return nullptr;

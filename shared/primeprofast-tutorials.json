@@ -1,20 +1,8 @@
 {
   "Primos por Intervalo": [
     [
-      "O que torna um número primo?",
-      "<p>Um número primo é um inteiro maior que 1 que possui exatamente dois divisores positivos: 1 e ele mesmo. O 2 é o único primo par. O 1 não é primo nem composto.</p><div class='exemplo'><strong>Exemplo:</strong> 7 é primo; 9 é composto, pois 9 = 3 × 3.</div>"
-    ],
-    [
-      "Experimente o crivo de Eratóstenes",
-      "<p>Imagine os números de 2 a 30. Elimine os múltiplos de 2, 3 e 5, preservando esses três primos. Os sobreviventes são precisamente os primos.</p><div class='exemplo'>2, 3, 5, 7, 11, 13, 17, 19, 23, 29.</div><p>O PrimeProFast aplica um crivo segmentado: trabalha em blocos e elimina múltiplos coletivamente, em vez de testar cada inteiro isoladamente.</p>"
-    ],
-    [
       "Use o card",
-      "<ol><li>Informe o limite final, N.</li><li>Deixe o limite inicial vazio para listar os primos de 1 até N, ou informe um início para buscar apenas nessa faixa.</li><li>Escolha mostrar na tela ou salvar em TXT. Os limites são inclusivos.</li></ol><div class='exemplo'>Limite inicial 10 e final 30: 11, 13, 17, 19, 23, 29.</div><p>Faixas com mais de 10 milhões de inteiros são gravadas diretamente em TXT, com leitura em páginas e cancelamento da geração. Listas enormes exigem tempo e espaço em disco. Se quiser apenas contar os primos, use Estatísticas.</p>"
-    ],
-    [
-      "Desafio",
-      "<p>Quantos primos existem até 100? E quantos estão entre 90 e 100?</p><details><summary>Ver resposta</summary><p>Até 100 existem 25 primos. Entre 90 e 100 há apenas um: 97.</p></details>"
+      "<p>Escolha um dos dois modos:</p><ul><li><strong>Até um número:</strong> informe apenas o limite final. Exemplo: até 30 lista os primos de 1 a 30.</li><li><strong>Entre dois números:</strong> informe o início e o fim. Não é necessário gerar os primos anteriores à faixa.</li></ul><div class='exemplo'><strong>De 10 até 30:</strong> 11, 13, 17, 19, 23, 29.</div><p>Os limites são inclusivos. Toque em Calcular primos; o relatório abre automaticamente. Salve apenas se quiser conservar o resultado.</p><p>Faixas muito grandes podem exigir tempo e espaço em disco. Para apenas contar primos, use Estatísticas.</p>"
     ]
   ],
   "Primos Especiais": [
@@ -25,32 +13,16 @@
     [
       "Experimente o sorteio",
       "<ol><li>Escolha uma família e informe a quantidade desejada.</li><li>Defina o limite superior: para pares, ambos os termos devem estar dentro da faixa.</li><li>Repita o sorteio e compare os resultados.</li></ol><p>Fermat é uma exceção: o card apresenta os cinco primos conhecidos, não realiza sorteio.</p>"
-    ],
-    [
-      "Como interpretar a variedade",
-      "<p>O motor evita repetir resultados dentro de uma consulta e sorteia candidatos distribuídos pela faixa. Até 10 milhões, examina a população inteira; acima disso, utiliza amostragem. Uma consulta pode encontrar menos resultados que o solicitado, sem significar que não existam outros.</p><p>Repetições em consultas diferentes são naturais, especialmente quando a população é pequena. Nos pares, a proximidade é parte da definição, não falha do sorteio.</p>"
-    ],
-    [
-      "Desafio",
-      "<p>Por que (17, 19) é um par gêmeo, mas não é um par de Sophie Germain? E 101 é palíndromo?</p><details><summary>Ver resposta</summary><p>19 − 17 = 2; porém 2 × 17 + 1 = 35, composto. 101 lê-se igualmente nos dois sentidos e é primo.</p></details>"
     ]
   ],
   "Primos Aleatórios": [
     [
-      "Por que sorteamos primos grandes?",
-      "<p>Um inteiro de b bits está entre 2<sup>b−1</sup> e 2<sup>b</sup>−1. Por exemplo, os inteiros de 5 bits vão de 16 a 31. O tamanho em bits não é o mesmo que a quantidade de dígitos decimais.</p><div class='exemplo'>Os primos de 5 bits são 17, 19, 23, 29 e 31. Não existem seis primos distintos desse tamanho.</div>"
+      "Duas formas de gerar",
+      "<p><strong>Gerar primos prováveis:</strong> os resultados passam por testes de primalidade; para números grandes, isso não equivale a uma demonstração matemática.</p><p><strong>Gerar primos comprovados:</strong> os resultados têm a primalidade matematicamente confirmada. A amostragem não é uniforme sobre todos os primos. No relatório, a opção Ver certificado matemático permite consultar ou exportar os dados da prova separadamente. Em tamanhos pequenos, ambos os botões usam o sorteio exato de primos.</p><p>Os resultados são distintos dentro de uma geração. O tempo varia conforme o sorteio.</p>"
     ],
     [
-      "Dois motores, duas formas de gerar",
-      "<p><strong>Gerar primos prováveis:</strong> o motor proprietário sorteia candidatos de tamanho exato, elimina compostos com filtros e usa testes probabilísticos para números grandes.</p><p><strong>Gerar primos comprovados:</strong> o motor Maurer/Pocklington constrói o número com uma estrutura que permite demonstrar matematicamente sua primalidade. A amostragem é estruturada. Em tamanhos pequenos, ambos os botões usam o sorteio exato de primos.</p><p>Os resultados são distintos dentro de uma geração. O tempo varia conforme o sorteio.</p>"
-    ],
-    [
-      "Escolha as threads e o motor",
+      "Escolha as threads e a modalidade",
       "<ol><li>Escolha a quantidade de primos e o tamanho em bits.</li><li>Escolha de 1 a 8 threads. O valor inicial é 6; o app guarda sua última escolha.</li><li>Toque em Gerar primos prováveis ou Gerar primos comprovados.</li><li>Se a busca demorar, você pode cancelar. Após 120 segundos, o app sugere experimentar outra quantidade de threads.</li></ol><p>Mais threads não garantem aceleração proporcional: os núcleos, a memória e o trabalho de cada candidato influenciam o resultado.</p>"
-    ],
-    [
-      "Faça um experimento",
-      "<p>Gere três primos de 16 bits e depois três de 32 bits. Compare quantidade de dígitos, tentativas e tempo. Repita com outra quantidade de threads, sem comparar apenas uma execução.</p><div class='exemplo'><strong>Importante:</strong> o card é uma ferramenta de estudo e geração matemática. Não use seus resultados diretamente como chaves criptográficas de produção; estas exigem processos próprios de segurança.</div>"
     ]
   ],
   "Conjectura de Legendre": [
@@ -65,10 +37,6 @@
     [
       "O que uma testemunha demonstra?",
       "<p>Um primo no intervalo confirma aquele caso específico. Um provável primo constitui evidência computacional. Encontrar milhões de casos não demonstra a conjectura para todos os inteiros.</p><div class='exemplo'><strong>Se não houver resultado:</strong> uma busca interrompida, limitada ou inconclusiva não refuta a conjectura. Uma refutação exigiria provar que o intervalo inteiro não contém nenhum primo.</div>"
-    ],
-    [
-      "Desafio",
-      "<p>Quais são os quadrados consecutivos para n = 5? Liste os primos estritamente entre eles.</p><details><summary>Ver resposta</summary><p>25 e 36; os primos são 29 e 31.</p></details>"
     ]
   ],
   "Números de Mersenne": [
@@ -78,15 +46,7 @@
     ],
     [
       "No card",
-      "<ul><li><strong>Listar Mersenne primos:</strong> escolha o expoente máximo.</li><li><strong>Calcular número de Mersenne:</strong> informe p ou uma expressão e compare o valor, a quantidade de dígitos e o estado da primalidade.</li></ul><p>O app utiliza referências de expoentes conhecidos e o teste de Lucas-Lehmer quando o cálculo local é suportado. Para expoentes enormes, pode apresentar apenas a quantidade de dígitos ou um resultado indeterminado.</p>"
-    ],
-    [
-      "A ligação com números perfeitos",
-      "<p>Quando 2<sup>p</sup>−1 é primo, o número 2<sup>p−1</sup>(2<sup>p</sup>−1) é perfeito. Todo número perfeito par tem essa forma.</p><div class='exemplo'>p = 3: 2² × 7 = 28. Confira 28 no card Números Perfeitos.</div>"
-    ],
-    [
-      "Desafio",
-      "<p>M(7) é primo? Que número perfeito par ele produz?</p><details><summary>Ver resposta</summary><p>M(7) = 127 é primo; 2⁶ × 127 = 8.128.</p></details>"
+      "<ul><li><strong>Listar Mersenne primos:</strong> escolha o expoente máximo.</li><li><strong>Calcular número de Mersenne:</strong> informe p ou uma expressão e compare o valor, a quantidade de dígitos e o estado da primalidade.</li></ul><p>O app utiliza referências de expoentes conhecidos e o teste de Lucas-Lehmer quando o cálculo local é suportado. Para expoentes enormes, pode apresentar apenas a quantidade de dígitos ou um resultado indeterminado.</p><p><strong>Converter em decimal (TXT):</strong> informe p de 2 até 136.279.841. O arquivo completo abre em páginas; salve somente se desejar. Conversão decimal não é comprovação de primalidade.</p>"
     ]
   ],
   "Números Perfeitos": [
@@ -101,17 +61,9 @@
     [
       "O problema dos ímpares",
       "<p>Não se conhece nenhum número perfeito ímpar. Isso não demonstra que eles não existam. Uma busca sem encontrados só se refere aos candidatos efetivamente examinados. Números ímpares grandes demais para uma verificação exata podem receber resultado inconclusivo.</p>"
-    ],
-    [
-      "Desafio",
-      "<p>Os divisores próprios de 28 são 1, 2, 4, 7 e 14. Some-os. Depois verifique 496 no aplicativo.</p><details><summary>Ver resposta</summary><p>A soma é 28. 496 também é perfeito: 2⁴ × 31.</p></details>"
     ]
   ],
   "Segurança Digital": [
-    [
-      "Por que primos aparecem no RSA?",
-      "<p>O RSA usa um módulo n = p × q, formado por dois primos. Conhecer p e q facilita calcular parâmetros relacionados à chave privada; recuperar os fatores a partir de um módulo grande é um problema difícil nas configurações adequadas.</p><div class='exemplo'>Exemplo didático: p = 11, q = 17, n = 187. φ(n) = (11−1)(17−1) = 160. Números tão pequenos não oferecem segurança real.</div>"
-    ],
     [
       "Cifrar, decifrar, assinar",
       "<p>Os exemplos do app usam pares temporários. A chave pública cifra e a privada decifra; a assinatura usa a privada e é verificada com a pública. Uma assinatura não esconde a mensagem.</p><p>Mensagens curtas usam RSA-OAEP com SHA-256; mensagens maiores são protegidas por AES-256-GCM e a chave AES por RSA-OAEP. A assinatura usa RSA-PSS com SHA-256.</p>"
@@ -127,38 +79,18 @@
   ],
   "Teste de Primalidade": [
     [
-      "Primo, composto ou indefinido?",
-      "<p>Um inteiro maior que 1 é primo se seus únicos divisores positivos são 1 e ele mesmo. É composto se possui outros divisores. 0 e 1 não são primos nem compostos.</p><div class='exemplo'>97 é primo. 221 = 13 × 17 é composto.</div>"
-    ],
-    [
       "Do teste rápido à comprovação",
-      "<p>Digite um inteiro ou uma expressão, como 2^31-1, 13*17 ou 2^127-1. O card usa teste determinístico até 64 bits e, para números maiores, inicia uma verificação de primalidade seguida de uma tentativa de prova matemática.</p><p>O motor pode utilizar Pocklington, Lucas-Lehmer ou uma busca elíptica local por certificados. A busca elíptica tem cobertura limitada. Uma prova concluída gera o estado <strong>Primo comprovado</strong>. Após cerca de 15 segundos de busca, o cálculo pausa e você pode continuar de onde parou ou encerrar como primo provável. Não concluir a prova não demonstra que o número seja composto.</p>"
+      "<p>Digite um inteiro ou uma expressão, como 2^31-1, 13*17 ou 2^127-1. O card usa teste determinístico até 64 bits e, para números maiores, inicia uma verificação de primalidade seguida de uma tentativa de prova matemática.</p><p>Nem toda tentativa de comprovação termina no prazo disponível. Uma prova concluída gera o estado <strong>Primo comprovado</strong>. Após cerca de 15 segundos de busca, o cálculo pausa e você pode continuar de onde parou ou encerrar como primo provável. Não concluir a prova não demonstra que o número seja composto.</p>"
     ],
     [
       "Primalidade não é fatoração",
       "<p>Determinar que um número é composto não exige necessariamente encontrar todos os seus fatores. O aplicativo tenta obter fatores comprovados nos primeiros três segundos de fatoração. Se precisar de mais tempo, você pode continuar a busca completa ou encerrar com o resultado parcial.</p><p>O cofator restante é o número que ainda não foi totalmente decomposto. A ausência de um fator pequeno não torna um inteiro primo. A fatoração de números com fatores muito grandes pode demorar bastante.</p>"
-    ],
-    [
-      "Desafio",
-      "<p>Teste 360, 2^31-1 e 2^127-1. Observe a diferença entre número composto e primo comprovado. Depois analise um número muito grande e observe o que acontece se a prova demorar.</p><details><summary>Ver resposta</summary><p>360 = 2³ × 3² × 5. Os dois números da forma 2^p-1 citados são primos conhecidos de Mersenne. O menor cabe no teste determinístico de 64 bits; para o maior, o app pode usar Lucas-Lehmer.</p></details>"
     ]
   ],
   "Estatísticas": [
     [
-      "Como os primos se distribuem",
-      "<p>Chamamos π(N) à quantidade de primos menores ou iguais a N. A densidade até N é π(N)/N.</p><div class='exemplo'>Até 100: 25 primos, densidade 25%. Até 1.000: 168 primos, densidade 16,8%. Existem mais primos, mas a proporção é menor.</div>"
-    ],
-    [
       "Contagem ou aproximação?",
       "<ul><li><strong>Estatística completa:</strong> conta exatamente os primos até o limite suportado, calcula densidade, último dígito, intervalos entre primos e pares gêmeos.</li><li><strong>Aproximação logarítmica:</strong> estima a quantidade quando a contagem exata fica impraticável. Não é uma lista de primos nem uma contagem comprovada.</li></ul><p>O teorema dos números primos diz que π(N) se aproxima de N/ln(N) em proporção quando N cresce. A integral logarítmica é outra aproximação clássica.</p>"
-    ],
-    [
-      "O que os últimos dígitos revelam",
-      "<p>Com exceção de 2 e 5, todo primo termina em 1, 3, 7 ou 9. Isso não significa que todo número com esses finais seja primo: 21, 33, 27 e 49 são compostos.</p><p>A distribuição e as distâncias variam localmente. Uma tendência estatística não permite prever exatamente o próximo primo.</p>"
-    ],
-    [
-      "Desafio",
-      "<p>Compare os limites 100, 1.000 e 10.000. Observe contagem, densidade e distância máxima. Depois use a aproximação para esses limites e compare com os números exatos.</p><details><summary>Ver resposta da contagem</summary><p>25, 168 e 1.229 primos, respectivamente.</p></details>"
     ]
   ],
   "Jogo dos Primos": [

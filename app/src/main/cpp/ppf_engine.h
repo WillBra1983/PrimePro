@@ -17,6 +17,7 @@ void iniciar_geracao_primos_gigantes_job(int bits, int quantidade, int threads,
 std::string obter_status_geracao_primos_gigantes_job();
 bool geracao_primos_gigantes_job_concluido();
 std::string obter_resultado_geracao_primos_gigantes_job();
+std::string obter_resultado_com_certificado_job();
 void cancelar_geracao_primos_gigantes_job();
 
 }  // namespace ppf

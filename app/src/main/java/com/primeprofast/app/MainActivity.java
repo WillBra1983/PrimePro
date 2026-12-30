@@ -394,6 +394,7 @@ public class MainActivity extends AppCompatActivity {
     private static native String primeStatsNativo(long limit);
     private static native String primeApproximationNativo(String limit);
     private static native String mersenneReportNativo(int exponent, boolean list);
+    private static native boolean writeMersenneDecimalNativo(int exponent, String path);
     private static native String factorReportNativo(String number);
     private static native long primeProofCreateNativo();
     private static native int primeProofRunNativo(long handle, String input);
@@ -991,6 +992,7 @@ public class MainActivity extends AppCompatActivity {
     private void aplicarTemaRecursivo(ViewGroup parent, int corTexto, int corCard) {
         for (int i = 0; i < parent.getChildCount(); i++) {
             View child = parent.getChildAt(i);
+            if ("ppf_menu_card".equals(child.getTag())) continue;
 
             if (child instanceof Button) {
                 Button btn = (Button) child;
@@ -1126,6 +1128,10 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // Clean only abandoned partial previews; never touch saved reports.
+        File[] stalePreviews = new File(getCacheDir(), "visualizacoes_primos").listFiles(f ->
+            f.isFile() && f.getName().endsWith(".part") && System.currentTimeMillis()-f.lastModified()>86400000L);
+        if(stalePreviews!=null)for(File f:stalePreviews)f.delete();
         if (savedInstanceState != null) {
             pdfToSave = savedInstanceState.getString(STATE_PDF_TO_SAVE);
         }
@@ -1337,57 +1343,27 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void criarMenu() {
-        // Garantir orientação vertical para empilhar os cards como na apresentação desejada
         menuContainer.setOrientation(LinearLayout.VERTICAL);
-
-        // Ordem e descrições conforme apresentação vertical
-        View card1 = criarCard("Primos por Intervalo", "Liste primos até um limite ou entre dois valores.", false);
-        card1.setLayoutParams(layoutCardMenuParams());
-        menuContainer.addView(card1);
-
-        View card2 = criarCard("Primos Especiais", "Explore classes específicas de primos famosos.", false);
-        card2.setLayoutParams(layoutCardMenuParams());
-        menuContainer.addView(card2);
-
-        View card3 = criarCard("Primos Aleatórios", "Gere primos aleatórios de vários tamanhos.", false);
-        card3.setLayoutParams(layoutCardMenuParams());
-        menuContainer.addView(card3);
-
-        View card4 = criarCard("Conjectura de Legendre", "Teste a conjectura de Legendre com diferentes intervalos.", false);
-        card4.setLayoutParams(layoutCardMenuParams());
-        menuContainer.addView(card4);
-
-        View card5 = criarCard("Números de Mersenne", "Encontre e analise números de Mersenne.", false);
-        card5.setLayoutParams(layoutCardMenuParams());
-        menuContainer.addView(card5);
-
-        View card6 = criarCard("Números Perfeitos", "Calcule e explore números perfeitos.", false);
-        card6.setLayoutParams(layoutCardMenuParams());
-        menuContainer.addView(card6);
-
-        View card7 = criarCard(
-            "Segurança Digital",
-            "Gerar chaves RSA\nGerar criptografia e descriptografia\nGerar hash criptográfico\nAssinatura digital",
-            false
-        );
-        card7.setLayoutParams(layoutCardMenuParams());
-        menuContainer.addView(card7);
-
-        View card8 = criarCard("Teste de Primalidade", "Análise completa de primalidade e fatoração.", false);
-        card8.setLayoutParams(layoutCardMenuParams());
-        menuContainer.addView(card8);
-
-        View card9 = criarCard("Estatísticas", "Análise estatística completa de números primos.", false);
-        card9.setLayoutParams(layoutCardMenuParams());
-        menuContainer.addView(card9);
-
-        View card10 = criarCard("Jogo dos Primos", "Combine bolinhas e forme somas primas para avançar.", false);
-        card10.setLayoutParams(layoutCardMenuParams());
-        menuContainer.addView(card10);
-
-        View card11 = criarCard("Trilha dos Primos", "Acumule iguais e descubra somas primas.", false);
-        card11.setLayoutParams(layoutCardMenuParams());
-        menuContainer.addView(card11);
+        adicionarCardEducacao();
+        adicionarSecaoMenu(menuTexto("calculate", "Calcular e analisar"), new String[][]{
+            {"Primos por Intervalo", "Liste primos entre limites.", "2, 3, 5, 7", "90CCFF"},
+            {"Primos Aleatórios", "Gere primos de vários tamanhos.", "101…011₂", "B6EAC8"},
+            {"Teste de Primalidade", "Verifique e fatore números.", "n ÷ p", "BBD9FF"},
+            {"Estatísticas", "Conte e compare os primos.", "π(x)", "83DEDF"}
+        });
+        adicionarSecaoMenu(menuTexto("investigate", "Investigar"), new String[][]{
+            {"Primos Especiais", "Gêmeos, Fermat e outras famílias.", "p, p + 2", "E0B9F5"},
+            {"Números de Mersenne", "Explore os números de Mersenne.", "2ᵖ − 1", "C3B8FF"},
+            {"Números Perfeitos", "Investigue a soma dos divisores.", "6 = 1+2+3", "FFD593"},
+            {"Conjectura de Legendre", "Primos entre quadrados.", "n² … (n+1)²", "F9B99D"}
+        });
+        adicionarSecaoMenu(menuTexto("applications", "Aplicações"), new String[][]{
+            {"Segurança Digital", "RSA, criptografia, hashes e assinaturas.", "RSA", "80DCC5"}
+        });
+        adicionarSecaoMenu(menuTexto("games", "Jogos"), new String[][]{
+            {"Jogo dos Primos", "Combine peças e forme somas primas.", "2 + 3 = 5", "A8E6AE"},
+            {"Trilha dos Primos", "Acumule peças e descubra somas primas.", "2 · 3 · 5", "B8D5FF"}
+        });
 
         // Espaçador que empurra o rodapé para o fim
         View spacer = new View(this);
@@ -1432,127 +1408,371 @@ public class MainActivity extends AppCompatActivity {
     /**
      * Card do menu: acento visual discreto, texto principal e atalho de tutorial.
      */
-    private View criarCard(String titulo, String descricao, boolean ativo) {
-        int[] design = obterDesignUnico(titulo);
-        int corPrimaria = design[0];
-        int corSecundaria = design[1];
-        String emoji = obterEmojiUnico(titulo);
+    private static final String[] EDUCATION_LANGUAGES = {"pt-BR","en","fr","es","zh-Hans","hi"};
+    private JSONObject educationLocales;
 
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        row.setLayoutParams(new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        ));
-        row.setMinimumHeight(dpUi(82));
-        row.setPadding(dpUi(10), dpUi(8), dpUi(8), dpUi(8));
-
-        GradientDrawable cardBg = new GradientDrawable();
-        cardBg.setCornerRadius(dpUi(8));
-        if (ativo) {
-            cardBg.setColor(corPrimaria);
-            cardBg.setStroke(dpUi(1), corSecundaria);
-        } else if (temaEscuro) {
-            cardBg.setColor(corSuperficie());
-            cardBg.setStroke(dpUi(1), withAlpha(corPrimaria, 150));
-        } else {
-            cardBg.setColor(corSuperficie());
-            cardBg.setStroke(dpUi(1), corBorda());
+    private JSONObject readSharedJson(String name) throws IOException, JSONException {
+        try (java.io.InputStream input = getAssets().open(name);
+             java.io.ByteArrayOutputStream buffer = new java.io.ByteArrayOutputStream()) {
+            byte[] bytes = new byte[8192];
+            for (int n; (n = input.read(bytes)) != -1;) buffer.write(bytes, 0, n);
+            return new JSONObject(buffer.toString("UTF-8"));
         }
-        row.setBackground(cardBg);
-        row.setElevation(dpUi(2));
+    }
+    private String educationLanguage() {
+        String value = preferences.getString("ppf_education_language", "pt-BR");
+        return java.util.Arrays.asList(EDUCATION_LANGUAGES).contains(value) ? value : "pt-BR";
+    }
+    private JSONObject educationLocale(String code) {
+        try {
+            if (educationLocales == null) educationLocales = readSharedJson("primeprofast-locales.json");
+            JSONObject value = educationLocales.optJSONObject(code);
+            return value == null ? new JSONObject() : value;
+        } catch(Exception e) { return new JSONObject(); }
+    }
+    private String menuTexto(String key, String fallback) {
+        return educationLocale(educationLanguage()).optString(key, fallback);
+    }
+    private String menuCardTexto(String key, int index, String fallback) {
+        JSONObject cards = educationLocale(educationLanguage()).optJSONObject("cards");
+        JSONArray value = cards == null ? null : cards.optJSONArray(key);
+        return value == null ? fallback : value.optString(index, fallback);
+    }
+    private void escolherIdiomaEducacao() {
+        String[] labels = new String[EDUCATION_LANGUAGES.length];
+        for (int i=0;i<labels.length;i++) labels[i]=educationLocale(EDUCATION_LANGUAGES[i]).optString("name",EDUCATION_LANGUAGES[i]);
+        new AlertDialog.Builder(this).setTitle(menuTexto("language","Idioma"))
+            .setSingleChoiceItems(labels, java.util.Arrays.asList(EDUCATION_LANGUAGES).indexOf(educationLanguage()), (d,i)->{
+                preferences.edit().putString("ppf_education_language",EDUCATION_LANGUAGES[i]).apply();
+                d.dismiss();
+                menuContainer.removeAllViews(); criarMenu();
+            }).setNegativeButton(menuTexto("close","Fechar"),null).show();
+    }
+    private void adicionarCardEducacao() {
+        Button lang = new Button(this);
+        lang.setAllCaps(false);
+        lang.setText(menuTexto("name","🇧🇷 Português") + "  ▾");
+        lang.setTextColor(corTextoPrincipal());
+        lang.setBackground(fundoArredondado(corSuperficieElevada(), 10, 1, corBorda()));
+        lang.setOnClickListener(v->escolherIdiomaEducacao());
+        LinearLayout.LayoutParams languageParams=new LinearLayout.LayoutParams(-2,dpUi(48));
+        languageParams.gravity=Gravity.END; languageParams.setMargins(0,0,0,dpUi(10));
+        menuContainer.addView(lang,languageParams);
 
-        // Chip esquerdo: cor de acento + ícone.
-        LinearLayout leftPanel = new LinearLayout(this);
-        leftPanel.setOrientation(LinearLayout.VERTICAL);
-        leftPanel.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams leftLp = new LinearLayout.LayoutParams(dpUi(54), dpUi(54));
-        leftLp.setMargins(0, 0, dpUi(10), 0);
-        leftPanel.setLayoutParams(leftLp);
-
-        GradientDrawable leftBg = new GradientDrawable();
-        leftBg.setCornerRadius(dpUi(8));
-        leftBg.setColor(withAlpha(corPrimaria, temaEscuro ? 72 : 28));
-        leftBg.setStroke(dpUi(1), withAlpha(corPrimaria, temaEscuro ? 130 : 86));
-        leftPanel.setBackground(leftBg);
-
-        TextView icon = new TextView(this);
-        icon.setText(emoji);
-        icon.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 27);
-        icon.setGravity(Gravity.CENTER);
-        icon.setIncludeFontPadding(false);
-        leftPanel.addView(icon, new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        ));
-
-        // Centro: título + descrição
-        LinearLayout center = new LinearLayout(this);
-        center.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams centerLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        centerLp.setMargins(0, 0, dpUi(8), 0);
-        center.setLayoutParams(centerLp);
-
-        TextView tituloView = new TextView(this);
-        tituloView.setText(titulo);
-        tituloView.setTextSize(15);
-        tituloView.setTypeface(null, Typeface.BOLD);
-        tituloView.setMaxLines(3);
-        if (ativo) {
-            tituloView.setTextColor(Color.WHITE);
-        } else {
-            tituloView.setTextColor(corTextoPrincipal());
+        FrameLayout hero=new FrameLayout(this);
+        hero.setTag("ppf_menu_card");
+        GradientDrawable base=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xFF36536D,0xFF102235});
+        base.setCornerRadius(dpUi(16)); hero.setBackground(base); hero.setClipToOutline(true);
+        try(java.io.InputStream in=getAssets().open("education-covers/"+educationLanguage()+".jpg")){
+            android.graphics.Bitmap bitmap=android.graphics.BitmapFactory.decodeStream(in);
+            if(bitmap!=null){
+                ImageView image=new ImageView(this); image.setImageBitmap(bitmap); image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                hero.addView(image,new FrameLayout.LayoutParams(-1,-1));
+            }
+        }catch(IOException ignored){}
+        View shade=new View(this);
+        shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+            new int[]{0x000C192B,0x550C192B,0xF40A1625}));
+        hero.addView(shade,new FrameLayout.LayoutParams(-1,-1));
+        LinearLayout text=new LinearLayout(this);text.setOrientation(LinearLayout.VERTICAL);
+        text.setPadding(dpUi(18),dpUi(18),dpUi(44),dpUi(18));
+        TextView title=new TextView(this);title.setText(menuTexto("education","Educação"));title.setTextColor(0xFFFFD593);
+        title.setTextSize(27);title.setTypeface(null,Typeface.BOLD);title.setShadowLayer(dpUi(2),0,dpUi(1),Color.BLACK);
+        text.addView(title);
+        TextView subtitle=new TextView(this);subtitle.setText(menuTexto("subtitle","Conheça tudo sobre os números primos."));
+        subtitle.setTextColor(Color.WHITE);subtitle.setTextSize(16);subtitle.setShadowLayer(dpUi(2),0,dpUi(1),Color.BLACK);
+        text.addView(subtitle);
+        hero.addView(text,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
+        TextView arrow=new TextView(this);arrow.setText("›");arrow.setTextSize(30);arrow.setTextColor(0xFFFFD593);
+        FrameLayout.LayoutParams arrowParams=new FrameLayout.LayoutParams(dpUi(36),dpUi(48),Gravity.BOTTOM|Gravity.END);
+        arrowParams.setMargins(0,0,dpUi(8),dpUi(10));hero.addView(arrow,arrowParams);
+        hero.setContentDescription(title.getText()+". "+subtitle.getText());hero.setFocusable(true);
+        hero.setOnClickListener(v->abrirEducacao());
+        menuContainer.addView(hero,new LinearLayout.LayoutParams(-1,dpUi(getResources().getConfiguration().fontScale>=1.30f?250:195)));
+        if(!educationLanguage().equals("pt-BR")){
+            TextView notice=new TextView(this);notice.setText(menuTexto("notice","Conteúdo em português"));notice.setTextSize(12);
+            notice.setTextColor(corTextoSecundario());notice.setPadding(dpUi(4),dpUi(7),dpUi(4),0);menuContainer.addView(notice);
         }
-
-        TextView descView = new TextView(this);
-        descView.setText(descricao);
-        descView.setTextSize(12);
-        descView.setLineSpacing(dpUi(2), 1f);
-        descView.setMaxLines(4);
-        if (ativo) {
-            descView.setTextColor(Color.argb(230, 255, 255, 255));
-        } else {
-            descView.setTextColor(corTextoSecundario());
+    }
+    private void abrirEducacao() {
+        try {
+            String language=educationLanguage();
+            JSONObject educationCatalog=readSharedJson(language.equals("pt-BR")?"primeprofast-education.json":"education-catalogs/"+language+".json");
+            JSONArray modules=educationCatalog.getJSONArray("modules");
+            LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);
+            content.setPadding(dpUi(16),dpUi(12),dpUi(16),dpUi(12));
+            ScrollView scroll=new ScrollView(this);scroll.addView(content);
+            for(int i=0;i<modules.length();i++){
+                JSONObject module=modules.getJSONObject(i);
+                Button heading=new Button(this);heading.setAllCaps(false);heading.setText(module.getString("title")+"  ▾");
+                heading.setTextColor(corTextoPrincipal());heading.setBackground(fundoArredondado(corSuperficieElevada(),10,1,corBorda()));
+                content.addView(heading,new LinearLayout.LayoutParams(-1,dpUi(54)));
+                LinearLayout lessons=new LinearLayout(this);lessons.setOrientation(LinearLayout.VERTICAL);lessons.setVisibility(View.GONE);
+                content.addView(lessons);
+                JSONArray list=module.getJSONArray("lessons");
+                for(int j=0;j<list.length();j++){
+                    JSONObject lesson=list.getJSONObject(j);
+                    TextView entry=new TextView(this);entry.setText(lesson.getString("title")+"  ›");
+                    entry.setTextSize(16);entry.setTextColor(corTextoPrincipal());entry.setPadding(dpUi(14),dpUi(16),dpUi(8),dpUi(16));
+                    entry.setFocusable(true);entry.setOnClickListener(v->abrirLicaoEducacao(lesson));lessons.addView(entry);
+                }
+                heading.setOnClickListener(v->{boolean open=lessons.getVisibility()!=View.VISIBLE;lessons.setVisibility(open?View.VISIBLE:View.GONE);heading.setText(module.optString("title")+(open?"  ▴":"  ▾"));});
+            }
+            TextView references=new TextView(this);
+            references.setText(menuTexto("references","Referências"));
+            references.setTypeface(null,Typeface.BOLD); references.setTextSize(18);
+            references.setTextColor(corTextoPrincipal()); references.setPadding(0,dpUi(20),0,dpUi(6));
+            content.addView(references);
+            JSONArray links=educationCatalog.optJSONArray("sources");
+            if(links!=null)for(int i=0;i<links.length();i++){
+                String url=links.optString(i);
+                if(!url.startsWith("https://"))continue;
+                TextView link=new TextView(this);link.setText(url);link.setTextSize(14);
+                link.setTextColor(corTextoPrincipal());link.setPadding(0,dpUi(8),0,dpUi(8));
+                link.setOnClickListener(v->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}catch(Exception ignored){}});
+                content.addView(link);
+            }
+            TextView coverCredit=new TextView(this);
+            coverCredit.setText(menuTexto("cover_credit","Ilustração original, sem vínculo institucional."));
+            coverCredit.setTextSize(12);coverCredit.setTextColor(corTextoPrincipal());
+            coverCredit.setPadding(0,dpUi(16),0,dpUi(8));content.addView(coverCredit);
+            AlertDialog dialog=new AlertDialog.Builder(this).setTitle(menuTexto("education","Educação")).setView(scroll)
+                .setNegativeButton(menuTexto("close","Fechar"),null).create();
+            dialog.show();if(dialog.getWindow()!=null)dialog.getWindow().setLayout(-1,-1);
+        }catch(Exception e){Log.e(TAG,"Education catalog",e);Toast.makeText(this,menuTexto("unavailable","Material indisponível."),Toast.LENGTH_LONG).show();}
+    }
+    private void abrirLicaoEducacao(JSONObject lesson) {
+        String question=lesson.optString("question"), answer=lesson.optString("answer");
+        String[][] sections={{menuTexto("learn","Entenda"), "<p>"+android.text.TextUtils.htmlEncode(lesson.optString("body")).replace("\n\n","</p><p>").replace("\n","<br>")+"</p>"},
+            {menuTexto("challenge","Desafio"),"<p>"+android.text.TextUtils.htmlEncode(question)+"</p><details><summary>"+android.text.TextUtils.htmlEncode(menuTexto("reveal","Ver resposta"))+"</summary><p>"+android.text.TextUtils.htmlEncode(answer)+"</p></details>"}};
+        mostrarAula(lesson.optString("title"),sections,lesson.optString("experiment"));
+    }
+    private void adicionarExperimentoEducacao(LinearLayout page,String kind) {
+        TextView header=new TextView(this);header.setText(menuTexto("experiment","Experimente"));header.setTextSize(20);header.setTypeface(null,Typeface.BOLD);
+        header.setTextColor(0xFF17655D);header.setPadding(0,dpUi(24),0,dpUi(8));page.addView(header);
+        TextView label=new TextView(this);label.setText("interval".equals(kind)?menuTexto("exp_limit","Limite final (2-100.000)"):
+            "legendre".equals(kind)?menuTexto("exp_n","Valor de n (1-1000)"):"perfect".equals(kind)||"mersenne".equals(kind)?menuTexto("exp_exponent","Expoente p (2-127)"):
+            "gcd".equals(kind)?menuTexto("exp_gcd","Primeiro inteiro (segundo = 30)"):"mod".equals(kind)?menuTexto("exp_mod","Base (calcula a² mod 10)"):
+            "sieve".equals(kind)||"sundaram".equals(kind)||"atkin".equals(kind)?menuTexto("exp_sieve","Limite (2-200)"):
+            "special".equals(kind)?menuTexto("exp_special","Limite (2-10.000)"):menuTexto("exp_integer","Inteiro (1-100.000)"));
+        label.setTextColor(0xFF26374A);page.addView(label);
+        EditText input=new EditText(this);input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);input.setTextColor(0xFF26374A);
+        input.setBackground(fundoArredondado(0xFFF1F5F9,8,1,0xFFD9E1E8));input.setPadding(dpUi(12),dpUi(8),dpUi(12),dpUi(8));
+        input.setText("perfect".equals(kind)||"mersenne".equals(kind)?"7":"legendre".equals(kind)?"5":"gcd".equals(kind)?"84":"factor".equals(kind)?"360":"100");
+        page.addView(input,new LinearLayout.LayoutParams(-1,dpUi(52)));
+        Button calculate=new Button(this);calculate.setAllCaps(false);calculate.setText(menuTexto("calculate_example","Calcular exemplo"));calculate.setTextColor(Color.WHITE);
+        calculate.setBackground(fundoArredondado(0xFF17655D,10,0,0xFF17655D));page.addView(calculate,new LinearLayout.LayoutParams(-1,dpUi(48)));
+        TextView result=new TextView(this);result.setTextColor(0xFF26374A);result.setTextIsSelectable(true);result.setTextSize(15);
+        result.setPadding(0,dpUi(12),0,dpUi(8));page.addView(result);
+        calculate.setOnClickListener(v->{
+            long n;
+            try{n=Long.parseLong(input.getText().toString().trim());if(n<1||n>100000||(("mersenne".equals(kind)||"perfect".equals(kind))&&(n<2||n>127))||("legendre".equals(kind)&&n>1000)
+                ||(("sieve".equals(kind)||"sundaram".equals(kind)||"atkin".equals(kind))&&(n<2||n>200))
+                ||("special".equals(kind)&&(n<2||n>10000))||("interval".equals(kind)&&n<2))throw new NumberFormatException();}
+            catch(NumberFormatException e){input.setError(menuTexto("invalid_value","Valor fora do limite do exemplo"));return;}
+            final long value=n;calculate.setEnabled(false);result.setText(menuTexto("calculating","Calculando…"));
+            final String note=!educationLanguage().equals("pt-BR")&&!java.util.Arrays.asList("factor","gcd","mod").contains(kind)?menuTexto("report_note","Relatório técnico em português")+"\n\n":"";
+            new Thread(()->{
+                String output;
+                try{output=executarExperimentoEducacao(kind,value);}catch(Exception e){output="Não foi possível calcular.";}
+                final String done=note+output;runOnUiThread(()->{result.setText(done);calculate.setEnabled(true);});
+            },"PPF-Education").start();
+        });
+    }
+    private String executarExperimentoEducacao(String kind,long n) {
+        switch(kind){
+            case "interval": return calcularPrimos(n);
+            case "sieve": {
+                if(n>200)return "Para acompanhar o crivo passo a passo, escolha até 200.";
+                StringBuilder steps=new StringBuilder();
+                boolean[] removed=new boolean[(int)n+1];
+                for(int p=2;p<=n/p;p++)if(!removed[p]){
+                    steps.append("Múltiplos de ").append(p).append(" eliminados: ");
+                    for(int k=p*p;k<=n;k+=p)if(!removed[k]){removed[k]=true;steps.append(k).append(" ");}
+                    steps.append("\n");
+                }
+                steps.append("\nPrimos restantes: ");
+                for(int k=2;k<=n;k++)if(!removed[k])steps.append(k).append(" ");
+                return steps.toString();
+            }
+            case "sundaram": {
+                if(n>200)return "Para acompanhar o crivo, escolha até 200.";
+                int m=(int)((n-1)/2);boolean[] skip=new boolean[m+1];
+                for(int i=1;i<=m;i++)for(int j=i;i+j+2*i*j<=m;j++)skip[i+j+2*i*j]=true;
+                StringBuilder b=new StringBuilder("Índices eliminados (i+j+2ij): ");
+                for(int k=1;k<=m;k++)if(skip[k])b.append(k).append(" ");
+                b.append("\nPrimos restantes: ");if(n>=2)b.append("2 ");
+                for(int k=1;k<=m;k++)if(!skip[k])b.append(2*k+1).append(" ");
+                return b.toString();
+            }
+            case "atkin": {
+                if(n>200)return "Para acompanhar o crivo, escolha até 200.";
+                boolean[] flags=new boolean[(int)n+1];
+                for(int x=1;x*x<=n;x++)for(int y=1;y*y<=n;y++){
+                    int k=4*x*x+y*y;if(k<=n&&(k%12==1||k%12==5))flags[k]=!flags[k];
+                    k=3*x*x+y*y;if(k<=n&&k%12==7)flags[k]=!flags[k];
+                    k=3*x*x-y*y;if(x>y&&k<=n&&k%12==11)flags[k]=!flags[k];
+                }
+                StringBuilder b=new StringBuilder("Candidatos após as regras quadráticas: ");
+                for(int k=5;k<=n;k++)if(flags[k])b.append(k).append(" ");
+                for(int p=5;p*p<=n;p++)if(flags[p])for(int k=p*p;k<=n;k+=p*p)flags[k]=false;
+                b.append("\nPrimos após retirar múltiplos de quadrados: ");if(n>=2)b.append("2 ");if(n>=3)b.append("3 ");
+                for(int k=5;k<=n;k++)if(flags[k])b.append(k).append(" ");
+                return b.toString();
+            }
+            case "legendre": return calcularPrimosIntervalo(n*n+1,(n+1)*(n+1)-1);
+            case "density": return primeStatsNativo(n)+"\nAproximação x/ln(x): "+(n>1?String.format(Locale.ROOT,"%.3f",n/Math.log(n)):"indefinida");
+            case "mersenne": return mersenneReportNativo((int)n,false);
+            case "perfect": {
+                BigInteger m=BigInteger.ONE.shiftLeft((int)n).subtract(BigInteger.ONE);
+                boolean known=java.util.Arrays.asList(2L,3L,5L,7L,13L,17L,19L,31L,61L,89L,107L,127L).contains(n);
+                return "M("+n+") = "+m+"\n"+(known?"Perfeito par: "+m.shiftLeft((int)n-1):"Expoente não pertence à lista de primos de Mersenne conhecidos neste laboratório.");
+            }
+            case "gcd":return "mdc("+n+", 30) = "+BigInteger.valueOf(n).gcd(BigInteger.valueOf(30));
+            case "mod":return n+"² mod 10 = "+(n*n%10);
+            case "special":{
+                if(n>10000)return "Para comparar as famílias, escolha até 10.000.";
+                StringBuilder b=new StringBuilder("Pares gêmeos até "+n+":\n");
+                for(long a=2;a+2<=n;a++)if(primoDidatico(a)&&primoDidatico(a+2))b.append(a).append(", ").append(a+2).append("\n");
+                b.append("\nSophie Germain (p, 2p+1, ambos no limite):\n");
+                for(long a=2;2*a+1<=n;a++)if(primoDidatico(a)&&primoDidatico(2*a+1))b.append(a).append(", ").append(2*a+1).append("\n");
+                b.append("\nPrimos palíndromos: ");
+                for(long a=2;a<=n;a++){String t=Long.toString(a);if(t.equals(new StringBuilder(t).reverse().toString())&&primoDidatico(a))b.append(a).append(" ");}
+                b.append("\n\nPrimos de Fermat no limite: ");
+                for(long a:new long[]{3,5,17,257,65537})if(a<=n)b.append(a).append(" ");
+                return b.toString();
+            }
+            default:{
+                long remaining=n;StringBuilder b=new StringBuilder();for(long d=2;d<=remaining/d;d++)while(remaining%d==0){if(b.length()>0)b.append(" × ");b.append(d);remaining/=d;}
+                if(remaining>1){if(b.length()>0)b.append(" × ");b.append(remaining);}return n+" = "+(b.length()==0?"1":b.toString());
+            }
         }
-
-        center.addView(tituloView);
-        center.addView(descView);
-
-        // Tutorial à direita.
-        TextView btnTutorial = new TextView(this);
-        btnTutorial.setText("i");
-        btnTutorial.setTag("ppf_tutorial");
-        btnTutorial.setTextSize(17);
-        btnTutorial.setTypeface(null, Typeface.BOLD);
-        btnTutorial.setTextColor(temaEscuro ? Color.WHITE : corPrimaria);
-        btnTutorial.setGravity(Gravity.CENTER);
-        btnTutorial.setContentDescription("Abrir informações de " + titulo);
-        GradientDrawable tutBg = new GradientDrawable();
-        tutBg.setCornerRadius(dpUi(8));
-        tutBg.setColor(withAlpha(corPrimaria, temaEscuro ? 68 : 18));
-        tutBg.setStroke(dpUi(1), withAlpha(corPrimaria, temaEscuro ? 150 : 110));
-        btnTutorial.setBackground(tutBg);
-        btnTutorial.setClickable(true);
-        btnTutorial.setFocusable(true);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            btnTutorial.setTooltipText("Informações");
+    }
+    private static boolean primoDidatico(long n){if(n<2)return false;for(long d=2;d<=n/d;d++)if(n%d==0)return false;return true;}
+    private void adicionarSecaoMenu(String titulo, String[][] cards) {
+        TextView heading = new TextView(this);
+        heading.setText(titulo);
+        heading.setTextSize(19);
+        heading.setTypeface(null, Typeface.BOLD);
+        heading.setTextColor(corTextoPrincipal());
+        heading.setPadding(dpUi(2), dpUi(16), 0, dpUi(10));
+        menuContainer.addView(heading);
+        int columns = getResources().getConfiguration().screenWidthDp < 340
+            || getResources().getConfiguration().fontScale >= 1.30f ? 1 : 2;
+        for (int start = 0; start < cards.length; start += columns) {
+            int count = Math.min(columns, cards.length - start);
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(-1, -2);
+            rowLp.setMargins(0, 0, 0, dpUi(10));
+            for (int i = 0; i < count; i++) {
+                String[] data = cards[start + i];
+                View card = criarCardMatematico(data[0], data[1], data[2], Color.parseColor("#" + data[3]));
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, 1f);
+                if (i > 0) lp.setMarginStart(dpUi(10));
+                row.addView(card, lp);
+            }
+            menuContainer.addView(row, rowLp);
         }
-        LinearLayout.LayoutParams tutLp = new LinearLayout.LayoutParams(
-            dpUi(40),
-            dpUi(40)
-        );
-        tutLp.setMargins(0, 0, 0, 0);
-        btnTutorial.setLayoutParams(tutLp);
-        btnTutorial.setOnClickListener(v -> abrirTutorial(titulo));
+    }
 
-        row.addView(leftPanel);
-        row.addView(center);
-        row.addView(btnTutorial);
+    private final class CapaMatematicaMenu extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final String formula;
+        private final int accent;
+        CapaMatematicaMenu(String formula, int accent) {
+            super(MainActivity.this);
+            this.formula = formula;
+            this.accent = accent;
+            setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float w = getWidth(), h = getHeight();
+            if (w <= 0 || h <= 0) return;
+            float unit = dpUi(1);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(unit);
+            paint.setColor(withAlpha(accent, 32));
+            for (float x = 0; x < w; x += 18 * unit) canvas.drawLine(x, 0, x, h, paint);
+            for (float y = 0; y < h; y += 18 * unit) canvas.drawLine(0, y, w, y, paint);
+            paint.setColor(withAlpha(accent, 85));
+            canvas.drawCircle(w * .88f, h * .40f, h * .54f, paint);
+            canvas.drawCircle(w * .88f, h * .40f, h * .35f, paint);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(accent);
+            float left = dpUi(12), right = dpUi(51);
+            paint.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+            paint.setTextSize(dpUi(25));
+            float allowed = Math.max(dpUi(35), w - left - right);
+            float measured = paint.measureText(formula);
+            if (measured > allowed) paint.setTextSize(paint.getTextSize() * allowed / measured);
+            Paint.FontMetrics metrics = paint.getFontMetrics();
+            canvas.drawText(formula, left, h * .60f - (metrics.ascent + metrics.descent) * .5f, paint);
+        }
+    }
 
-        row.setOnClickListener(v -> abrirFuncao(titulo));
+    private View criarCardMatematico(String titulo, String descricao, String formula, int accent) {
+        LinearLayout card = new LinearLayout(this);
+        card.setTag("ppf_menu_card");
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setMinimumHeight(dpUi(180));
+        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            new int[]{0xFF263F59, 0xFF102235});
+        bg.setCornerRadius(dpUi(16));
+        bg.setStroke(dpUi(1), withAlpha(accent, 130));
+        card.setBackground(bg);
+        card.setClipToOutline(true);
+        card.setElevation(dpUi(2));
+        card.setClickable(true);
+        card.setFocusable(true);
+        card.setContentDescription(menuCardTexto(titulo, 0, titulo) + ". " + menuCardTexto(titulo, 1, descricao));
+        card.setOnClickListener(v -> abrirFuncao(titulo));
 
-        return row;
+        FrameLayout cover = new FrameLayout(this);
+        cover.addView(new CapaMatematicaMenu(formula, accent), new FrameLayout.LayoutParams(-1, -1));
+        TextView help = new TextView(this);
+        help.setText("ⓘ");
+        help.setTextSize(23);
+        help.setGravity(Gravity.CENTER);
+        help.setTextColor(accent);
+        help.setBackground(fundoArredondado(0xFF142A40, 24, 1, withAlpha(accent, 165)));
+        help.setContentDescription(menuTexto("guide", "Guia") + " · " + menuCardTexto(titulo, 0, titulo));
+        help.setClickable(true);
+        help.setFocusable(true);
+        help.setOnClickListener(v -> abrirTutorial(titulo));
+        FrameLayout.LayoutParams helpLp = new FrameLayout.LayoutParams(dpUi(44), dpUi(44), Gravity.TOP | Gravity.END);
+        helpLp.setMargins(0, dpUi(8), dpUi(8), 0);
+        cover.addView(help, helpLp);
+        card.addView(cover, new LinearLayout.LayoutParams(-1, dpUi(72)));
+
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dpUi(12), dpUi(8), dpUi(12), dpUi(8));
+        TextView title = new TextView(this);
+        title.setText(menuCardTexto(titulo, 0, titulo));
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(17);
+        title.setTypeface(null, Typeface.BOLD);
+        content.addView(title);
+        TextView desc = new TextView(this);
+        desc.setText(menuCardTexto(titulo, 1, descricao));
+        desc.setTextSize(13);
+        desc.setTextColor(0xFFD9E5EF);
+        desc.setLineSpacing(dpUi(2), 1f);
+        desc.setPadding(0, dpUi(5), 0, 0);
+        content.addView(desc);
+        card.addView(content, new LinearLayout.LayoutParams(-1, -2));
+        card.addView(new View(this), new LinearLayout.LayoutParams(-1, 0, 1f));
+        TextView arrow = new TextView(this);
+        arrow.setText("›");
+        arrow.setTextColor(accent);
+        arrow.setTextSize(24);
+        arrow.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        arrow.setPadding(0, 0, dpUi(12), dpUi(5));
+        arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        card.addView(arrow, new LinearLayout.LayoutParams(-1, dpUi(26)));
+        return card;
     }
 
     /**
@@ -1563,13 +1783,160 @@ public class MainActivity extends AppCompatActivity {
         runOnUiThread(() -> {
             try {
                 String[][] secoes = gerarConteudoTutorialUnificado(funcionalidade);
-                String tutorial = gerarTutorialHTMLNivel(funcionalidade, secoes);
-                salvarResultadoTemporario(tutorial, "tutorial_" + funcionalidade.replace(" ", "_").toLowerCase(Locale.ROOT));
+                mostrarAula(funcionalidade, secoes);
             } catch (Exception e) {
                 Log.e(TAG, "Erro ao abrir tutorial", e);
                 Toast.makeText(MainActivity.this, "Erro ao abrir tutorial: " + e.getMessage(), Toast.LENGTH_LONG).show();
             }
         });
+    }
+
+    // Aulas são documentos didáticos, não relatórios de cálculo.
+    // Os elementos interativos nunca passam pelo conversor de relatório plano.
+    private TextView textoAula(String html, int size, int color) {
+        TextView view = new TextView(this);
+        CharSequence formatted = android.text.Html.fromHtml(html, android.text.Html.FROM_HTML_MODE_LEGACY);
+        int start = 0, end = formatted.length();
+        while (start < end && Character.isWhitespace(formatted.charAt(start))) start++;
+        while (end > start && Character.isWhitespace(formatted.charAt(end - 1))) end--;
+        view.setText(formatted.subSequence(start, end));
+        view.setTextSize(size);
+        view.setTextColor(color);
+        view.setLineSpacing(dpUi(4), 1.12f);
+        view.setTextIsSelectable(true);
+        return view;
+    }
+
+    private void adicionarTrechoAula(LinearLayout section, String html, int ink, int accent) {
+        if (html.trim().isEmpty()) return;
+        TextView body = textoAula(html, 16, ink);
+        if (body.getText().toString().trim().isEmpty()) return;
+        section.addView(body);
+    }
+
+    private void adicionarConteudoAula(LinearLayout section, String html, int ink, int accent, int surface) {
+        // Only these trusted, shipped JSON fragments carry special interactive blocks.
+        java.util.regex.Pattern blocks = java.util.regex.Pattern.compile(
+            "<details\\b[^>]*>(.*?)</details>|<div\\s+class=['\"]exemplo['\"][^>]*>(.*?)</div>",
+            java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.DOTALL);
+        java.util.regex.Matcher match = blocks.matcher(html);
+        int last = 0;
+        while (match.find()) {
+            adicionarTrechoAula(section, html.substring(last, match.start()), ink, accent);
+            if (match.group(1) != null) {
+                String detail = match.group(1);
+                java.util.regex.Matcher summary = java.util.regex.Pattern.compile("<summary[^>]*>(.*?)</summary>",
+                    java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.DOTALL).matcher(detail);
+                String label = "Ver resposta";
+                if (summary.find()) {
+                    label = android.text.Html.fromHtml(summary.group(1), android.text.Html.FROM_HTML_MODE_COMPACT).toString().trim();
+                    detail = detail.substring(summary.end());
+                }
+                final String closedLabel = label.isEmpty() ? "Ver resposta" : label;
+                Button reveal = new Button(this);
+                reveal.setAllCaps(false);
+                reveal.setText(closedLabel + "  ▾");
+                reveal.setTextColor(accent);
+                reveal.setBackground(fundoArredondado(surface, 10, 1, accent));
+                LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(-1, dpUi(48));
+                buttonParams.setMargins(0, dpUi(12), 0, 0);
+                section.addView(reveal, buttonParams);
+                TextView answer = textoAula(detail, 16, ink);
+                answer.setPadding(dpUi(14), dpUi(12), dpUi(14), dpUi(12));
+                answer.setBackground(fundoArredondado(surface, 10, 0, surface));
+                answer.setVisibility(View.GONE);
+                section.addView(answer);
+                reveal.setOnClickListener(v -> {
+                    boolean open = answer.getVisibility() != View.VISIBLE;
+                    answer.setVisibility(open ? View.VISIBLE : View.GONE);
+                    reveal.setText(open ? menuTexto("hide","Ocultar resposta") + "  ▴" : closedLabel + "  ▾");
+                });
+            } else {
+                TextView example = textoAula(match.group(2), 16, ink);
+                example.setPadding(dpUi(14), dpUi(12), dpUi(14), dpUi(12));
+                example.setBackground(fundoArredondado(surface, 10, 1, accent));
+                LinearLayout.LayoutParams box = new LinearLayout.LayoutParams(-1, -2);
+                box.setMargins(0, dpUi(8), 0, dpUi(8));
+                section.addView(example, box);
+            }
+            last = match.end();
+        }
+        adicionarTrechoAula(section, html.substring(last), ink, accent);
+    }
+
+    private void mostrarAula(String title, String[][] sections) {
+        mostrarAula(title,sections,"",true);
+    }
+    private void mostrarAula(String title, String[][] sections, String experiment) {
+        mostrarAula(title,sections,experiment,false);
+    }
+    private void mostrarAula(String title, String[][] sections, String experiment, boolean quickGuide) {
+        if (isFinishing() || isDestroyed()) return;
+        // A light paper layout, like an open PDF; independent of report rendering.
+        int paper = 0xFFFFFFFF, ink = 0xFF26374A, accent = 0xFF17655D, surface = 0xFFEFF7F4;
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(0xFFE9EEF2);
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dpUi(16), dpUi(8), dpUi(10), dpUi(8));
+        header.setBackgroundColor(paper);
+        TextView heading = new TextView(this);
+        heading.setText(title);
+        heading.setTextSize(19);
+        heading.setTypeface(null, Typeface.BOLD);
+        heading.setTextColor(ink);
+        header.addView(heading, new LinearLayout.LayoutParams(0, -2, 1f));
+        Button close = new Button(this);
+        close.setText(menuTexto("close","Fechar"));
+        close.setAllCaps(false);
+        close.setTextColor(accent);
+        close.setBackground(fundoArredondado(surface, 8, 0, surface));
+        header.addView(close, new LinearLayout.LayoutParams(-2, dpUi(44)));
+        root.addView(header);
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setClipToPadding(false);
+        scroll.setPadding(dpUi(12), dpUi(12), dpUi(12), dpUi(20));
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setPadding(dpUi(18), dpUi(24), dpUi(18), dpUi(24));
+        page.setBackground(fundoArredondado(paper, 8, 1, 0xFFD9E1E8));
+        scroll.addView(page, new ScrollView.LayoutParams(-1, -2));
+        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        for (int i = 0; i < sections.length; i++) {
+            LinearLayout section = new LinearLayout(this);
+            section.setOrientation(LinearLayout.VERTICAL);
+            TextView sectionTitle = new TextView(this);
+            sectionTitle.setText(sections[i][0]);
+            sectionTitle.setTextColor(accent);
+            sectionTitle.setTextSize(20);
+            sectionTitle.setTypeface(null, Typeface.BOLD);
+            sectionTitle.setPadding(0, 0, 0, dpUi(10));
+            section.addView(sectionTitle);
+            adicionarConteudoAula(section, sections[i][1], ink, accent, surface);
+            page.addView(section, new LinearLayout.LayoutParams(-1, -2));
+            if (i + 1 < sections.length) {
+                View divider = new View(this);
+                divider.setBackgroundColor(0xFFDCE4EA);
+                LinearLayout.LayoutParams dividerParams = new LinearLayout.LayoutParams(-1, dpUi(1));
+                dividerParams.setMargins(0, dpUi(22), 0, dpUi(22));
+                page.addView(divider, dividerParams);
+            }
+        }
+        if (!experiment.isEmpty()) adicionarExperimentoEducacao(page,experiment);
+        AlertDialog dialog = new AlertDialog.Builder(this).setView(root).create();
+        if (quickGuide) {
+            Button study = criarBotaoModerno("Estudar os números primos", 0xFF17655D, 0xFF258378);
+            page.addView(study);
+            study.setOnClickListener(v -> { dialog.dismiss(); abrirEducacao(); });
+        }
+        close.setOnClickListener(v -> dialog.dismiss());
+        dialog.show();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        }
     }
 
     /**
@@ -2257,30 +2624,52 @@ public class MainActivity extends AppCompatActivity {
         titulo.setPadding(0, 16, 0, 16);
         contentContainer.addView(titulo);
 
-        adicionarRotuloCampo("Valor máximo N (primos até este número)");
-        EditText inputN = new EditText(this);
-        inputN.setHint("Digite aqui (ex.: 1000000 — até 50 bilhões)");
-        inputN.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        estilizarCampoEntrada(inputN);
-        contentContainer.addView(inputN);
+        adicionarRotuloCampo("Escolha a busca");
+        RadioGroup modo = new RadioGroup(this);
+        modo.setOrientation(LinearLayout.VERTICAL);
+        RadioButton ate = new RadioButton(this);
+        ate.setId(View.generateViewId());
+        ate.setText("Até um número (a partir de 1)");
+        ate.setTextColor(corTextoPrincipal());
+        RadioButton entre = new RadioButton(this);
+        entre.setId(View.generateViewId());
+        entre.setText("Entre dois números");
+        entre.setTextColor(corTextoPrincipal());
+        modo.addView(ate);
+        modo.addView(entre);
+        contentContainer.addView(modo);
+        modo.check(ate.getId());
 
-        adicionarRotuloCampo("Limite inicial (opcional)");
+        TextView inicioLabel = adicionarRotuloCampo("De (início)");
         EditText inputInicio = new EditText(this);
-        inputInicio.setHint("Em branco: começa em 1");
+        inputInicio.setHint("Ex.: 1000000");
         inputInicio.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         estilizarCampoEntrada(inputInicio);
         contentContainer.addView(inputInicio);
 
+        TextView fimLabel = adicionarRotuloCampo("Até (limite final)");
+        EditText inputN = new EditText(this);
+        inputN.setHint("Ex.: 2000000");
+        inputN.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        estilizarCampoEntrada(inputN);
+        contentContainer.addView(inputN);
+        Runnable atualizarModo = () -> {
+            boolean faixa = modo.getCheckedRadioButtonId() == entre.getId();
+            inicioLabel.setVisibility(faixa ? View.VISIBLE : View.GONE);
+            inputInicio.setVisibility(faixa ? View.VISIBLE : View.GONE);
+            fimLabel.setText(faixa ? "Até (fim)" : "Até (limite final)");
+        };
+        modo.setOnCheckedChangeListener((group, checkedId) -> atualizarModo.run());
+        atualizarModo.run();
+
         // Botões com design moderno
-        Button btnTela = criarBotaoModerno("📱 Calcular e Mostrar na Tela",
+        Button btnTela = criarBotaoModerno("📱 Calcular primos",
             Color.parseColor("#4CAF50"), Color.parseColor("#66BB6A"));
         contentContainer.addView(btnTela);
+        adicionarBotaoHistorico("primos_intervalo");
 
-        Button btnTxt = criarBotaoModerno("💾 Calcular e Salvar em TXT",
-            Color.parseColor("#2196F3"), Color.parseColor("#42A5F5"));
-        contentContainer.addView(btnTxt);
         TextView viewerTip = new TextView(this);
-        viewerTip.setText("Os relatórios abrem no aplicativo. Listas grandes usam leitura paginada; use a opção TXT para salvar a lista completa.");
+        viewerTip.setText("O relatório abre automaticamente.");
         viewerTip.setTextSize(13);
         viewerTip.setPadding(0, dpUi(8), 0, dpUi(8));
         contentContainer.addView(viewerTip);
@@ -2291,6 +2680,7 @@ public class MainActivity extends AppCompatActivity {
 
         // Listener para cálculo até N (SISTEMA ORIGINAL RESTAURADO)
         btnTela.setOnClickListener(v -> {
+            if (!btnTela.isEnabled()) return;
             try {
                 String inputText = inputN.getText().toString();
                 if (inputText.isEmpty()) {
@@ -2309,8 +2699,14 @@ public class MainActivity extends AppCompatActivity {
                     return;
                 }
 
+                boolean faixaSelecionada = modo.getCheckedRadioButtonId() == entre.getId();
                 String inicioTexto = inputInicio.getText().toString().trim();
-                final long inicio = inicioTexto.isEmpty() ? 1L : Long.parseLong(inicioTexto);
+                if (faixaSelecionada && inicioTexto.isEmpty()) {
+                    inputInicio.setError("Informe o início do intervalo");
+                    inputInicio.requestFocus();
+                    return;
+                }
+                final long inicio = faixaSelecionada ? Long.parseLong(inicioTexto) : 1L;
                 if (inicio < 1 || inicio > n) {
                     Toast.makeText(this, "O limite inicial deve estar entre 1 e o limite final.", Toast.LENGTH_SHORT).show();
                     return;
@@ -2325,7 +2721,7 @@ public class MainActivity extends AppCompatActivity {
                 }
 
                 if (n - inicio + 1 > 10000000L) {
-                    executarIntervaloArquivo(inicio, n, false, btnTela, btnTxt, btnIntervalCancel, viewerTip);
+                    executarIntervaloArquivo(inicio, n, btnTela, btnIntervalCancel, viewerTip);
                     return;
                 }
                 Log.d(TAG, "Iniciando cálculo de primos até " + n);
@@ -2334,6 +2730,7 @@ public class MainActivity extends AppCompatActivity {
                     "Primos por Intervalo",
                     faixa
                 );
+                btnTela.setEnabled(false);
 
                 new Thread(() -> {
                     try {
@@ -2350,6 +2747,7 @@ public class MainActivity extends AppCompatActivity {
                         registrarCalculoCard();
 
                         runOnUiThread(() -> {
+                            btnTela.setEnabled(true);
                             resultadoView.setText("Resultado gerado.");
                             scrollView.post(() -> scrollView.fullScroll(ScrollView.FOCUS_UP));
                         });
@@ -2357,100 +2755,7 @@ public class MainActivity extends AppCompatActivity {
                     } catch (Exception e) {
                         Log.e(TAG, "Erro ao calcular primos", e);
                         runOnUiThread(() -> {
-                            pararCronometroOperacao(cronometroAtivo);
-                            resultadoView.setText("Erro ao calcular: " + e.getMessage());
-                        });
-                    }
-                }).start();
-
-            } catch (NumberFormatException e) {
-                Toast.makeText(this, "Digite um número válido", Toast.LENGTH_SHORT).show();
-            }
-        });
-
-        // Listener para salvar em TXT (SISTEMA ORIGINAL)
-        btnTxt.setOnClickListener(v -> {
-            try {
-                String inputText = inputN.getText().toString();
-                if (inputText.isEmpty()) {
-                    Toast.makeText(this, "Digite um número válido", Toast.LENGTH_SHORT).show();
-                    return;
-                }
-
-                long n = Long.parseLong(inputText);
-                if (n <= 0) {
-                    Toast.makeText(this, "Digite um número maior que 0", Toast.LENGTH_SHORT).show();
-                    return;
-                }
-
-                if (n > 50000000000L) {
-                    Toast.makeText(this, "Número muito grande. Use até 50.000.000.000", Toast.LENGTH_SHORT).show();
-                    return;
-                }
-
-                String inicioTexto = inputInicio.getText().toString().trim();
-                final long inicio = inicioTexto.isEmpty() ? 1L : Long.parseLong(inicioTexto);
-                if (inicio < 1 || inicio > n) {
-                    Toast.makeText(this, "O limite inicial deve estar entre 1 e o limite final.", Toast.LENGTH_SHORT).show();
-                    return;
-                }
-                final String faixa = inicio == 1 ? "Valor máximo: " + String.format("%,d", n)
-                    : "Intervalo: " + String.format("%,d", inicio) + " a " + String.format("%,d", n);
-
-                // Verificar limites de monetização do card
-                if (!podeRealizarCalculoCard(n, false)) {
-                    mostrarDialogoLimiteCard(n, false);
-                    return;
-                }
-
-                if (n - inicio + 1 > 10000000L) {
-                    executarIntervaloArquivo(inicio, n, true, btnTela, btnTxt, btnIntervalCancel, viewerTip);
-                    return;
-                }
-                Log.d(TAG, "Iniciando cálculo de primos até " + n + " para salvar em TXT");
-                CronometroOperacaoHandle cronometroAtivo = iniciarCronometroOperacao(
-                    resultadoView,
-                    "Primos por Intervalo",
-                    faixa,
-                    "Modo: salvar em TXT"
-                );
-
-                new Thread(() -> {
-                    try {
-                        Log.d(TAG, "Chamando função nativa calcularPrimos para TXT");
-                        String resultado = inicio == 1 ? calcularPrimos(n) : calcularPrimosIntervalo(inicio, n);
-                        Log.d(TAG, "Resultado recebido para TXT: " + resultado.substring(0, Math.min(100, resultado.length())));
-
-                        long fimMs = System.currentTimeMillis();
-                        resultado = alinharTempoCalcularPrimosComCronometro(resultado, cronometroAtivo.inicioMs, fimMs);
-                        pararCronometroOperacao(cronometroAtivo);
-
-                        // Registrar cálculo realizado
-                        registrarCalculo();
-                        registrarCalculoCard();
-
-                        // Salvar em arquivo TXT (Downloads/PrimeProFast via MediaStore em Android 10+)
-                        try {
-                            String timestamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(new Date());
-                            String fileName = "primos_" + (inicio == 1 ? "" : inicio + "_a_") + n + "_" + timestamp + ".txt";
-                            String caminhoSalvo = salvarTxtDownloadsPrimeProFast(fileName, resultado);
-
-                            Log.d(TAG, "Arquivo TXT criado: " + caminhoSalvo);
-
-                            runOnUiThread(() -> {
-                                resultadoView.setText("Arquivo salvo com sucesso em:\n" + caminhoSalvo);
-                                scrollView.post(() -> scrollView.fullScroll(ScrollView.FOCUS_UP));
-                                Toast.makeText(this, "Arquivo salvo em: " + caminhoSalvo, Toast.LENGTH_LONG).show();
-                            });
-                        } catch (IOException e) {
-                            Log.e(TAG, "Erro ao salvar arquivo TXT", e);
-                            runOnUiThread(() -> {
-                                resultadoView.setText("Erro ao salvar arquivo TXT: " + e.getMessage());
-                            });
-                        }
-                    } catch (Exception e) {
-                        Log.e(TAG, "Erro ao calcular primos para TXT", e);
-                        runOnUiThread(() -> {
+                            btnTela.setEnabled(true);
                             pararCronometroOperacao(cronometroAtivo);
                             resultadoView.setText("Erro ao calcular: " + e.getMessage());
                         });
@@ -2466,20 +2771,20 @@ public class MainActivity extends AppCompatActivity {
         contentContainer.addView(scrollView);
     }
 
-    private void executarIntervaloArquivo(long first, long last, boolean save, Button screen,
-                                          Button txt, Button cancel, TextView status) {
+    private void executarIntervaloArquivo(long first, long last, Button screen, Button cancel, TextView status) {
         if (!screen.isEnabled()) return;
-        File dir = new File(getCacheDir(), "temp_primos");
+        File dir = new File(getCacheDir(), "visualizacoes_primos");
         if (!dir.isDirectory() && !dir.mkdirs()) {
             status.setText("Não foi possível preparar o arquivo."); return;
         }
-        final File file = new File(dir, "primos_" + first + "_a_" + last + "_" + java.util.UUID.randomUUID() + ".txt");
+        limparVisualizacoesPrimos("primos_intervalo",null);
+        final File file = new File(dir, "primos_intervalo_" + first + "_a_" + last + "_" + java.util.UUID.randomUUID() + ".part");
         final long handle = intervalCreateNativo();
         if (handle == 0) { status.setText("Não foi possível iniciar."); return; }
         final AtomicBoolean active = new AtomicBoolean(true);
         final AtomicBoolean cancelled = new AtomicBoolean(false);
         final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
-        screen.setEnabled(false); txt.setEnabled(false);
+        screen.setEnabled(false);
         cancel.setEnabled(true); cancel.setVisibility(View.VISIBLE);
         status.setText("Calculando e gravando diretamente em TXT...");
         cancel.setOnClickListener(v -> {
@@ -2502,25 +2807,20 @@ public class MainActivity extends AppCompatActivity {
         handler.post(poll);
         new Thread(() -> {
             int code = intervalWriteNativo(handle, first, last, file.getAbsolutePath());
-            String saved = null;
-            if (code == 1 && save && !cancelled.get()) {
-                try { saved = copiarIntervaloDownloads(file, cancelled); } catch (IOException e) { Log.e(TAG,"Exportação TXT",e); }
-            }
-            final String destination = saved;
-            final int outcome = cancelled.get() && saved == null ? 0 : code;
+            final File completed = new File(dir, file.getName().replace(".part", ".txt"));
+            final int outcome;
+            if (code == 1 && !cancelled.get()) outcome = file.renameTo(completed) ? 1 : -1;
+            else outcome = cancelled.get() ? 0 : code;
             runOnUiThread(() -> {
                 active.set(false); handler.removeCallbacks(poll);
                 status.removeOnAttachStateChangeListener(detached); intervalDestroyNativo(handle);
-                if (!status.isAttachedToWindow() || isFinishing() || isDestroyed()) { file.delete(); return; }
-                screen.setEnabled(true); txt.setEnabled(true); cancel.setVisibility(View.GONE);
+                if (!status.isAttachedToWindow() || isFinishing() || isDestroyed()) { file.delete(); completed.delete(); return; }
+                screen.setEnabled(true); cancel.setVisibility(View.GONE);
                 if(outcome==1){
                     registrarCalculo(); registrarCalculoCard();
-                    if(save && destination!=null){status.setText("Arquivo salvo em: " + destination);file.delete();}
-                    else {
-                        status.setText(save?"Não foi possível exportar; a lista está disponível para leitura.":"Lista concluída.");
-                        Runnable open = () -> mostrarIntervaloPaginado(file);
-                        oferecerReaberturaRelatorio(open);open.run();
-                    }
+                    status.setText("Lista concluída. Salve se desejar conservar.");
+                    Runnable open = () -> mostrarIntervaloPaginado(completed);
+                    oferecerReaberturaRelatorio(open);open.run();
                 }else {
                     status.setText(outcome==0?"Operação cancelada.":outcome==-3?"Espaço insuficiente para concluir a lista.":"Não foi possível gerar o arquivo.");
                     file.delete();
@@ -2571,22 +2871,41 @@ public class MainActivity extends AppCompatActivity {
     }
     // About 24 KiB per page, ending at a complete number.
     private void mostrarIntervaloPaginado(File file) {
-        if(!file.isFile()){Toast.makeText(this,"Arquivo não disponível.",Toast.LENGTH_SHORT).show();return;}
+        File current=resolverRelatorioPrimos(file);
+        if(!current.isFile()){Toast.makeText(this,"Arquivo não disponível.",Toast.LENGTH_SHORT).show();return;}
         final int pageSize=24576;
-        long countPages=Math.max(1,(file.length()+pageSize-1)/pageSize);
-        try(java.io.RandomAccessFile input=new java.io.RandomAccessFile(file,"r")){
+        long countPages=Math.max(1,(current.length()+pageSize-1)/pageSize);
+        try(java.io.RandomAccessFile input=new java.io.RandomAccessFile(current,"r")){
             if(countPages>1 && intervalPageBoundary(input,(countPages-1)*pageSize)==input.length())countPages--;
         }catch(IOException ignored){}
         final long pages=countPages;
         final long[] page={0};
+        LinearLayout pagedLayout=new LinearLayout(this);pagedLayout.setOrientation(LinearLayout.VERTICAL);
+        if(ehVisualizacaoPrimos(current)){
+            Button save=new Button(this);save.setText("Salvar no histórico");
+            save.setOnClickListener(v->salvarRelatorioPrimos(file));pagedLayout.addView(save);
+        }
+        Button export=new Button(this);export.setText("Salvar TXT");export.setOnClickListener(v->exportarHistoricoTxt(file));
+        pagedLayout.addView(export);
         ScrollView scroll=new ScrollView(this);
         TextView body=new TextView(this);body.setTextIsSelectable(true);body.setPadding(16,16,16,16);
-        scroll.addView(body);
+        Button copyPage=new Button(this);copyPage.setText("Copiar página");
+        copyPage.setOnClickListener(v->{
+            try {
+                ClipboardManager clipboard=getSystemService(ClipboardManager.class);
+                clipboard.setPrimaryClip(ClipData.newPlainText("Primos por Intervalo",body.getText()));
+                Toast.makeText(this,"Página copiada",Toast.LENGTH_SHORT).show();
+            } catch(RuntimeException error) {
+                Toast.makeText(this,"Não foi possível copiar a página.",Toast.LENGTH_LONG).show();
+            }
+        });
+        pagedLayout.addView(copyPage);
+        scroll.addView(body);pagedLayout.addView(scroll,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,dpUi(380)));
         androidx.appcompat.app.AlertDialog dialog=new androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle("Primos por Intervalo").setView(scroll)
+            .setTitle("Primos por Intervalo").setView(pagedLayout)
             .setNegativeButton("Anterior",null).setPositiveButton("Próxima",null).setNeutralButton("Fechar",null).create();
         Runnable load=()->{
-            try(java.io.RandomAccessFile input=new java.io.RandomAccessFile(file,"r")){
+            try(java.io.RandomAccessFile input=new java.io.RandomAccessFile(resolverRelatorioPrimos(file),"r")){
                 long start=intervalPageBoundary(input,page[0]*pageSize);
                 long end=intervalPageBoundary(input,(page[0]+1)*pageSize);
                 input.seek(start);byte[] b=new byte[(int)(end-start)];input.readFully(b);int read=b.length;
@@ -3113,7 +3432,7 @@ public class MainActivity extends AppCompatActivity {
         randomPrimeThreadSelector = threadSelector;
         contentContainer.addView(threadSelector);
         TextView certifiedInfo = new TextView(this);
-        certifiedInfo.setText("Primos prováveis: motor proprietário otimizado. Primos comprovados: Maurer/Pocklington, com prova matemática e amostragem estruturada.");
+        certifiedInfo.setText("Primos prováveis: passam por testes de primalidade. Primos comprovados: têm confirmação matemática.");
         certifiedInfo.setTextSize(12);
         contentContainer.addView(certifiedInfo);
         // Informações sobre bits vs dígitos
@@ -3223,6 +3542,7 @@ public class MainActivity extends AppCompatActivity {
         btnCertified.setOnClickListener(iniciarGeracao);
         contentContainer.addView(btnGerar);
         contentContainer.addView(btnCertified);
+        adicionarBotaoHistorico("primos_aleatorios_bits");
         contentContainer.addView(btnCancelar);
 
         // Área de resultado
@@ -7203,6 +7523,17 @@ public class MainActivity extends AppCompatActivity {
             if (report == null || report.isEmpty()) {
                 throw new IllegalStateException("Resultado nativo indisponivel");
             }
+            StringBuilder smallCertificate=new StringBuilder("CERTIFICADO DE PRIMALIDADE\nVerificação exata: testar todos os divisores inteiros de 2 até a raiz quadrada de n.\n\n");
+            int verified=0;
+            for(String row:report.split("\\r?\\n")) {
+                if(!row.matches("[0-9]+"))continue;
+                int n=Integer.parseInt(row);
+                boolean prime=n>=2;
+                for(int d=2;prime&&d<=n/d;d++)if(n%d==0)prime=false;
+                if(!prime)throw new IllegalStateException("Resultado não confirmado.");
+                smallCertificate.append("Primo #").append(++verified).append("\nn0=").append(n).append("\n\n");
+            }
+            if(verified==quantidade)report+="\n\nComprovação matemática concluída.\n--- PPF-CERTIFICATE-V1-BEGIN ---\n"+smallCertificate+"--- PPF-CERTIFICATE-V1-END ---\n";
             registrarCalculo();
             preferences.edit().putInt(PREF_RANDOM_PRIME_THREADS, threads).apply();
             salvarResultadoTemporario(report, "primos_aleatorios_bits");
@@ -7303,7 +7634,7 @@ public class MainActivity extends AppCompatActivity {
                         }
                     });
                 }, arquivoPrimos, true, certified);
-                resumo = relatorio.split("(?m)^Arquivo com primos completos", 2)[0].trim();
+                resumo = separarCertificado(relatorio)[0].trim();
                 resultado = relatorio + "\n\n--- PRIMOS (DECIMAL COMPLETO) ---\n"
                         + lerTextoUtf8(arquivoPrimos);
             } finally {
@@ -7712,6 +8043,20 @@ public class MainActivity extends AppCompatActivity {
             }
         });
         contentContainer.addView(btnCalcular);
+        Button decimal = criarBotaoModerno("Converter em decimal (TXT)",0xFF17655D,0xFF258378);
+        decimal.setOnClickListener(v -> {
+            try {
+                int p = parseBigIntegerOuExpressao(inputP.getText().toString()).intValueExact();
+                if (p < 2 || p > 136279841) throw new IllegalArgumentException();
+                gerarMersenneDecimal(p,decimal);
+            } catch (RuntimeException e) {
+                Toast.makeText(this,"Use um expoente entre 2 e 136.279.841.",Toast.LENGTH_LONG).show();
+            }
+        });
+        contentContainer.addView(decimal);
+        Button known=new Button(this);known.setText("Usar expoente 136279841 (GIMPS)");
+        known.setOnClickListener(v -> inputP.setText("136279841"));contentContainer.addView(known);
+
 
         Button btnListar = new Button(this);
         btnListar.setAllCaps(false);
@@ -7745,6 +8090,50 @@ public class MainActivity extends AppCompatActivity {
         contentContainer.addView(scrollView);
     }
 
+    private final AtomicBoolean mersenneDecimalBusy=new AtomicBoolean(false);
+    private void gerarMersenneDecimal(int exponent, Button action) {
+        File dir=new File(getCacheDir(),"mersenne_decimal");
+        if(!dir.isDirectory()&&!dir.mkdirs()) {Toast.makeText(this,"Pasta indisponível.",Toast.LENGTH_LONG).show();return;}
+        long digits=(long)Math.floor(exponent*Math.log10(2.0))+1;
+        if(dir.getUsableSpace()<digits+8_000_000L){Toast.makeText(this,"Espaço insuficiente.",Toast.LENGTH_LONG).show();return;}
+        if(!mersenneDecimalBusy.compareAndSet(false,true))return;
+        action.setEnabled(false);action.setText("Convertendo…");
+        File pending=new File(dir,java.util.UUID.randomUUID()+".part"), result=new File(dir,"M"+exponent+".txt");
+        new Thread(()->{
+            boolean ok=false;
+            try {
+                ok=writeMersenneDecimalNativo(exponent,pending.getAbsolutePath())&&pending.length()==digits;
+                if(ok){if(result.exists()&&!result.delete())ok=false; if(ok)ok=pending.renameTo(result);}
+                if(ok){File[] files=dir.listFiles();if(files!=null)for(File old:files)if(old.isFile()&&!old.equals(result)&&!old.equals(pending))old.delete();}
+            }catch(Exception e){Log.e(TAG,"Mersenne decimal",e);}
+            if(!ok)pending.delete();
+            final boolean success=ok;mersenneDecimalBusy.set(false);
+            runOnUiThread(()->{action.setEnabled(true);action.setText("Converter em decimal (TXT)");
+                if(success&&!isFinishing()&&!isDestroyed())mostrarMersenneDecimal(result,exponent);
+                else if(!success)Toast.makeText(this,"Falha na conversão decimal.",Toast.LENGTH_LONG).show();});
+        },"PPF-Mersenne-Decimal").start();
+    }
+    private void mostrarMersenneDecimal(File file,int exponent) {
+        long size=file.length(), pageSize=24000, count=Math.max(1,(size+pageSize-1)/pageSize);
+        long[] page={0};LinearLayout layout=new LinearLayout(this);layout.setOrientation(LinearLayout.VERTICAL);
+        TextView title=new TextView(this);title.setText("2^"+exponent+" − 1 · "+size+" dígitos\nConversão decimal, não teste de primalidade.");
+        title.setPadding(dpUi(12),dpUi(8),dpUi(12),dpUi(8));layout.addView(title);
+        Button save=new Button(this);save.setText("Salvar TXT completo");layout.addView(save);
+        save.setOnClickListener(v->new Thread(()->{String msg;try{msg="Arquivo salvo em: "+copiarIntervaloDownloads(file,new AtomicBoolean(false));}
+            catch(IOException e){msg="Não foi possível exportar.";}final String message=msg;runOnUiThread(()->Toast.makeText(this,message,Toast.LENGTH_LONG).show());},"PPF-Mersenne-Export").start());
+        ScrollView scroll=new ScrollView(this);TextView text=new TextView(this);text.setTextIsSelectable(true);text.setTextSize(15);
+        text.setPadding(dpUi(12),dpUi(12),dpUi(12),dpUi(12));scroll.addView(text);layout.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        AlertDialog dialog=new AlertDialog.Builder(this).setView(layout).setNegativeButton("Anterior",null).setPositiveButton("Próxima",null).setNeutralButton("Fechar",null).create();
+        Runnable load=()->{try(java.io.RandomAccessFile input=new java.io.RandomAccessFile(file,"r")){
+            long start=page[0]*pageSize;byte[] data=new byte[(int)Math.min(pageSize,size-start)];input.seek(start);input.readFully(data);
+            text.setText(new String(data,StandardCharsets.US_ASCII));dialog.setTitle("Mersenne · "+(page[0]+1)+"/"+count);scroll.scrollTo(0,0);
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(page[0]>0);dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(page[0]+1<count);
+        }catch(IOException e){text.setText("Arquivo indisponível.");}};
+        dialog.show();if(dialog.getWindow()!=null)dialog.getWindow().setLayout(-1,-1);
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(v->{if(page[0]>0){page[0]--;load.run();}});
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{if(page[0]+1<count){page[0]++;load.run();}});
+        load.run();
+    }
     private void criarInterfaceEstatisticas() {
         try {
             // Limpar interface anterior
@@ -8891,13 +9280,11 @@ public class MainActivity extends AppCompatActivity {
                     String classification = state == 2 ? "PRIMO COMPROVADO"
                         : state == 1 ? "PRIMO PROVÁVEL — comprovação não concluída"
                         : state == 0 ? "NÚMERO COMPOSTO" : "Nem primo nem composto";
-                    String[] proofNames = {"", "Teste determinístico de 64 bits", "GMP: resultado definitivo",
-                        "Lucas-Lehmer", "Pocklington", "Prova elíptica local (ECPP)"};
                     String report = "TESTE DE PRIMALIDADE\n=======================\n\n"
                         + "Expressão: " + expression + "\nNúmero: " + n + "\n"
                         + "Dígitos: " + n.toString().length() + "\nBits: " + n.bitLength() + "\n\n"
                         + "Status: " + classification + "\n"
-                        + (state == 2 && proofMethod > 0 && proofMethod < proofNames.length ? "Método de prova: " + proofNames[proofMethod] + "\n" : "")
+                        + (state == 2 ? "Comprovação matemática concluída.\n" : "")
                         + (state == 0 && factorText != null ? factorText + "\n" : "")
                         + "\nTempo total: " + String.format(Locale.getDefault(), "%.3f", elapsed / 1000.0) + " s\n"
                         + "TIMESTAMP: " + new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(new Date());
@@ -9544,7 +9931,7 @@ public class MainActivity extends AppCompatActivity {
                 String text = android.text.Html.fromHtml(displayHtml, android.text.Html.FROM_HTML_MODE_LEGACY).toString();
                 runOnUiThread(() -> {
                     if (text.length()>500000) mostrarResultadoEmTexto(titulo,text);
-                    else abrirRelatorio(titulo,text,"resultado",original);
+                    else abrirRelatorioHtmlTutorial(titulo,text,"resultado",original,null,"");
                 });
             } catch (IOException | RuntimeException error) {
                 Log.e(TAG, "Falha ao ler resultado local", error);
@@ -9710,11 +10097,23 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void abrirRelatorio(String titulo, String resultado, String tipo, String htmlOriginal) {
+        abrirRelatorio(titulo,resultado,tipo,htmlOriginal,null);
+    }
+
+    private void abrirRelatorio(String titulo, String resultado, String tipo, String htmlOriginal, File reportFile) {
+        abrirRelatorio(titulo,resultado,tipo,htmlOriginal,reportFile,"");
+    }
+
+    private void abrirRelatorio(String titulo, String resultado, String tipo, String htmlOriginal, File reportFile, String certificate) {
+        mostrarResultadoEmTexto(titulo, resultado, reportFile, certificate);
+    }
+
+    private void abrirRelatorioHtmlTutorial(String titulo, String resultado, String tipo, String htmlOriginal, File reportFile, String certificate) {
         if (isFinishing() || isDestroyed()) return;
         final WebView preview;
         try { preview = new WebView(this); }
         catch (RuntimeException unavailable) {
-            mostrarResultadoEmTexto(titulo, resultado);
+            mostrarResultadoEmTexto(titulo, resultado, reportFile, certificate);
             return;
         }
         preview.getSettings().setAllowFileAccess(false);
@@ -9732,15 +10131,19 @@ public class MainActivity extends AppCompatActivity {
         toolbar.addView(voltar, new LinearLayout.LayoutParams(0, dpUi(48), 1f));
         toolbar.addView(textMode, new LinearLayout.LayoutParams(0, dpUi(48), 1f));
         reportLayout.addView(toolbar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        if(!certificate.isEmpty()){
+            Button proof=new Button(this);proof.setText("Ver certificado matemático");
+            proof.setOnClickListener(v->mostrarResultadoEmTexto("Certificado de primalidade",certificate));
+            reportLayout.addView(proof);
+        }
         reportLayout.addView(preview, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         AlertDialog dialog = new AlertDialog.Builder(this)
             .setView(reportLayout)
             .setNegativeButton("Fechar", null)
             .setNeutralButton("Copiar", null)
-            .setPositiveButton("PDF", null)
+            .setPositiveButton("Exportar", null)
             .create();
         voltar.setOnClickListener(view -> dialog.dismiss());
-        File[] pdf = {null};
         dialog.setOnDismissListener(ignored -> {
             if (preview.getParent() instanceof ViewGroup) {
                 ((ViewGroup) preview.getParent()).removeView(preview);
@@ -9752,7 +10155,7 @@ public class MainActivity extends AppCompatActivity {
             if (usingText[0] || !dialog.isShowing() || isFinishing() || isDestroyed()) return;
             usingText[0] = true;
             dialog.dismiss();
-            mostrarResultadoEmTexto(titulo, resultado);
+            mostrarResultadoEmTexto(titulo, resultado, reportFile, certificate);
         };
         textMode.setOnClickListener(view -> fallback.run());
         preview.setWebViewClient(new android.webkit.WebViewClient() {
@@ -9770,6 +10173,11 @@ public class MainActivity extends AppCompatActivity {
         try {
             preview.loadDataWithBaseURL(null, htmlOriginal != null ? htmlOriginal : gerarHTMLResultado(titulo, resultado, tipo), "text/html", "UTF-8", null);
         } catch (RuntimeException renderError) { fallback.run(); return; }
+        configurarAcoesRelatorio(dialog, titulo, resultado, reportFile);
+    }
+
+    private void configurarAcoesRelatorio(AlertDialog dialog, String titulo, String resultado, File reportFile) {
+        File[] pdf = {null};
         dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(view -> {
             ClipboardManager clipboard = getSystemService(ClipboardManager.class);
             try {
@@ -9785,7 +10193,12 @@ public class MainActivity extends AppCompatActivity {
             PopupMenu menu = new PopupMenu(this, view);
             menu.getMenu().add(0, 1, 0, "Salvar PDF");
             menu.getMenu().add(0, 2, 1, "Compartilhar PDF");
+            menu.getMenu().add(0, 3, 2, "Salvar TXT");
+            if(reportFile!=null && ehVisualizacaoPrimos(resolverRelatorioPrimos(reportFile)))
+                menu.getMenu().add(0,4,0,"Salvar no histórico");
             menu.setOnMenuItemClickListener(item -> {
+                if(item.getItemId()==4){salvarRelatorioPrimos(reportFile);return true;}
+                if(item.getItemId()==3){exportarTextoRelatorio(resultado);return true;}
                 boolean compartilhar = item.getItemId() == 2;
                 if (pdf[0] != null && pdf[0].isFile()) {
                     abrirAcaoPdf(pdf[0], compartilhar);
@@ -9800,7 +10213,7 @@ public class MainActivity extends AppCompatActivity {
                         runOnUiThread(() -> {
                             if (!dialog.isShowing() || isFinishing() || isDestroyed()) return;
                             pdf[0] = arquivo;
-                            pdfButton.setText("PDF");
+                            pdfButton.setText("Exportar");
                             pdfButton.setEnabled(true);
                             abrirAcaoPdf(arquivo, compartilhar);
                         });
@@ -9808,7 +10221,7 @@ public class MainActivity extends AppCompatActivity {
                         Log.e(TAG, "Falha ao gerar PDF", e);
                         runOnUiThread(() -> {
                             if (!dialog.isShowing() || isFinishing() || isDestroyed()) return;
-                            pdfButton.setText("PDF");
+                            pdfButton.setText("Exportar");
                             pdfButton.setEnabled(true);
                             Toast.makeText(this, "Não foi possível gerar o PDF.", Toast.LENGTH_LONG).show();
                         });
@@ -9821,6 +10234,14 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void mostrarResultadoEmTexto(String titulo, String text) {
+        mostrarResultadoEmTexto(titulo,text,null);
+    }
+
+    private void mostrarResultadoEmTexto(String titulo, String text, File reportFile) {
+        mostrarResultadoEmTexto(titulo,text,reportFile,"");
+    }
+
+    private void mostrarResultadoEmTexto(String titulo, String text, File reportFile, String certificate) {
         if (isFinishing() || isDestroyed()) return;
         // Display every part of long results, with UTF-16-safe page boundaries.
         java.util.ArrayList<Integer> boundaries = ResultTextPages.boundaries(text);
@@ -9828,6 +10249,10 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout layout = new LinearLayout(this);layout.setOrientation(LinearLayout.VERTICAL);
         Button voltar = criarBotaoVoltarRelatorio();
         layout.addView(voltar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dpUi(48)));
+        if(!certificate.isEmpty()){
+            Button proof=new Button(this);proof.setText("Ver certificado matemático");
+            proof.setOnClickListener(v->mostrarResultadoEmTexto("Certificado de primalidade",certificate));layout.addView(proof);
+        }
         LinearLayout navigation = new LinearLayout(this);
         Button previous = new Button(this);previous.setText("Anterior");previous.setAllCaps(false);
         TextView counter = new TextView(this);counter.setGravity(Gravity.CENTER);
@@ -9835,7 +10260,7 @@ public class MainActivity extends AppCompatActivity {
         navigation.addView(previous,new LinearLayout.LayoutParams(0,dpUi(48),1));
         navigation.addView(counter,new LinearLayout.LayoutParams(0,dpUi(48),1));
         navigation.addView(next,new LinearLayout.LayoutParams(0,dpUi(48),1));
-        layout.addView(navigation);
+        if (boundaries.size() > 2) layout.addView(navigation);
         ScrollView scroll = new ScrollView(this);
         TextView content = new TextView(this);content.setTextSize(16);content.setTextIsSelectable(true);content.setPadding(dpUi(14),dpUi(12),dpUi(14),dpUi(12));
         scroll.addView(content);layout.addView(scroll,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,0,1));
@@ -9847,9 +10272,11 @@ public class MainActivity extends AppCompatActivity {
         previous.setOnClickListener(view -> {if(page[0]>0){page[0]--;update.run();}});
         next.setOnClickListener(view -> {if(page[0]+2<boundaries.size()){page[0]++;update.run();}});
         update.run();
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(titulo).setView(layout).setNegativeButton("Fechar",null).create();
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(titulo).setView(layout).setNegativeButton("Fechar",null)
+            .setNeutralButton("Copiar",null).setPositiveButton("Exportar",null).create();
         voltar.setOnClickListener(view -> dialog.dismiss());
         dialog.show();dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT,(int)(getWindow().getDecorView().getHeight()*.92f));
+        configurarAcoesRelatorio(dialog, titulo, text, reportFile);
     }
 
     private void abrirAcaoPdf(File arquivo, boolean compartilhar) {
@@ -9905,9 +10332,158 @@ public class MainActivity extends AppCompatActivity {
         }, "PPF-Save-PDF").start();
     }
 
+    private File pastaHistoricoPrimos() throws IOException {
+        File directory = new File(getFilesDir(), "historico_primos");
+        if (!directory.isDirectory() && !directory.mkdirs()) throw new IOException("Pasta de histórico indisponível");
+        return directory;
+    }
+
+    private boolean ehVisualizacaoPrimos(File file) {
+        return file != null && new File(getCacheDir(),"visualizacoes_primos").equals(file.getParentFile());
+    }
+
+    private File resolverRelatorioPrimos(File file) {
+        if(file.isFile() || !ehVisualizacaoPrimos(file))return file;
+        return new File(new File(getFilesDir(),"historico_primos"),file.getName());
+    }
+
+    private synchronized void limparVisualizacoesPrimos(String prefixo, File keep) {
+        File[] files=new File(getCacheDir(),"visualizacoes_primos").listFiles(f->f.isFile()&&f.getName().startsWith(prefixo+"_")&&f.getName().endsWith(".txt"));
+        if(files!=null)for(File file:files)if(!file.equals(keep))file.delete();
+    }
+
+    private synchronized void salvarRelatorioPrimos(File file) {
+        try {
+            File current=resolverRelatorioPrimos(file);
+            if(!ehVisualizacaoPrimos(current) && current.isFile()) {
+                Toast.makeText(this,"Relatório já salvo.",Toast.LENGTH_SHORT).show();return;
+            }
+            File target=new File(pastaHistoricoPrimos(),file.getName());
+            if(!current.isFile() || target.exists() || !current.renameTo(target))throw new IOException("Falha ao salvar");
+            Toast.makeText(this,"Relatório salvo. Consulte em Relatórios salvos.",Toast.LENGTH_LONG).show();
+        }catch(IOException e){Toast.makeText(this,"Não foi possível salvar o relatório.",Toast.LENGTH_LONG).show();}
+    }
+
+    private void adicionarBotaoHistorico(String prefixo) {
+        Button history = new Button(this);
+        history.setText("Relatórios salvos");
+        history.setAllCaps(false);
+        history.setOnClickListener(v -> mostrarHistoricoPrimos(prefixo));
+        contentContainer.addView(history);
+    }
+
+    private void mostrarHistoricoPrimos(String prefixo) {
+        try {
+            File directory = pastaHistoricoPrimos();
+            File[] files = directory.listFiles(f -> f.isFile() && f.getName().startsWith(prefixo + "_") && f.getName().endsWith(".txt"));
+            if (files == null || files.length == 0) {
+                new AlertDialog.Builder(this).setTitle("Relatórios salvos").setMessage("Nenhum relatório salvo.")
+                    .setNeutralButton("Limpar temporários",(d,w)->confirmarLimpezaVisualizacoes(prefixo)).setPositiveButton("Fechar",null).show();
+                return;
+            }
+            java.util.Arrays.sort(files, (a,b) -> Long.compare(b.lastModified(),a.lastModified()));
+            String[] labels = new String[files.length];
+            SimpleDateFormat df = new SimpleDateFormat("dd/MM/yyyy – HH:mm:ss",Locale.getDefault());
+            for (int i=0;i<files.length;i++) labels[i]=df.format(new Date(files[i].lastModified()))+" – "+android.text.format.Formatter.formatFileSize(this,files[i].length());
+            new AlertDialog.Builder(this).setTitle("Relatórios salvos")
+                .setItems(labels,(d,i) -> new AlertDialog.Builder(this).setTitle(labels[i])
+                    .setItems(new String[]{"Abrir relatório","Salvar TXT","Excluir relatório"},(actions,choice) -> {
+                        File file=files[i];
+                        if(choice==0) abrirHistoricoPrimos(file,prefixo);
+                        else if(choice==1) exportarHistoricoTxt(file);
+                        else new AlertDialog.Builder(this).setTitle("Excluir relatório?").setMessage("Essa ação remove a cópia local do histórico.")
+                            .setNegativeButton("Cancelar",null).setPositiveButton("Excluir",(confirm,which) -> {
+                                if(!file.delete()) Toast.makeText(this,"Não foi possível excluir.",Toast.LENGTH_LONG).show();
+                                mostrarHistoricoPrimos(prefixo);
+                            }).show();
+                    }).setNegativeButton("Voltar",(a,b)->mostrarHistoricoPrimos(prefixo)).show())
+                .setNeutralButton("Limpar temporários",(d,w)->confirmarLimpezaVisualizacoes(prefixo))
+                .setNegativeButton("Fechar",null).show();
+        } catch(IOException e) { Toast.makeText(this,"Histórico indisponível.",Toast.LENGTH_LONG).show(); }
+    }
+
+    private void confirmarLimpezaVisualizacoes(String prefixo) {
+        new AlertDialog.Builder(this).setTitle("Limpar visualizações temporárias?")
+            .setMessage("Os relatórios salvos e exportados serão mantidos.")
+            .setNegativeButton("Cancelar",null).setPositiveButton("Limpar",(d,w)->{
+                limparVisualizacoesPrimos(prefixo,null);
+                mostrarHistoricoPrimos(prefixo);
+            }).show();
+    }
+
+    private void abrirHistoricoPrimos(File file,String prefixo) {
+        File current=resolverRelatorioPrimos(file);
+        if(prefixo.equals("primos_intervalo") && current.length()>500000) { mostrarIntervaloPaginado(file);return; }
+        new Thread(() -> {
+            try {
+                StringBuilder text=new StringBuilder();
+                try(java.io.Reader reader=new java.io.InputStreamReader(new FileInputStream(current),StandardCharsets.UTF_8)) {
+                    char[] buffer=new char[8192];int count;while((count=reader.read(buffer))!=-1)text.append(buffer,0,count);
+                }
+                String[] parts=separarCertificado(text.toString());
+                runOnUiThread(() -> {if(!isFinishing()&&!isDestroyed()) {
+                    String title=tituloResultadoPorPrefixo(prefixo);
+                    if(parts[0].length()>500000) mostrarResultadoEmTexto(title,parts[0],file,parts[1]);
+                    else abrirRelatorio(title,parts[0],tipoResultadoPorPrefixo(prefixo),null,file,parts[1]);
+                }});
+            }catch(IOException e){runOnUiThread(()->Toast.makeText(this,"Não foi possível abrir o relatório.",Toast.LENGTH_LONG).show());}
+        },"PPF-History-Read").start();
+    }
+
+    private static String[] separarCertificado(String report) {
+        String begin="--- PPF-CERTIFICATE-V1-BEGIN ---", end="--- PPF-CERTIFICATE-V1-END ---";
+        int start=report.indexOf(begin), finish=start<0?-1:report.indexOf(end,start+begin.length());
+        if(start<0||finish<0)return new String[]{report,""};
+        return new String[]{(report.substring(0,start).trim()+"\n\n"+report.substring(finish+end.length()).trim()).trim(),
+            report.substring(start+begin.length(),finish).trim()};
+    }
+
+    private void exportarTextoRelatorio(String text) {
+        new Thread(() -> {
+            String message;
+            try {message="Arquivo salvo em: "+salvarTxtDownloadsPrimeProFast("relatorio_"+new SimpleDateFormat("yyyyMMdd_HHmmss",Locale.getDefault()).format(new Date())+"_"+java.util.UUID.randomUUID()+".txt",text);}
+            catch(IOException | RuntimeException e){message="Não foi possível salvar o arquivo.";}
+            String notice=message;runOnUiThread(()->Toast.makeText(this,notice,Toast.LENGTH_LONG).show());
+        },"PPF-Text-Export").start();
+    }
+
+    private void exportarHistoricoTxt(File file) {
+        new Thread(() -> {
+            String message;
+            try {
+                File resolved=resolverRelatorioPrimos(file);
+                if(resolved.getName().startsWith("primos_aleatorios_bits_")) {
+                    String content=lerTextoUtf8(resolved);
+                    message="Arquivo salvo em: "+salvarTxtDownloadsPrimeProFast(resolved.getName(),separarCertificado(content)[0]);
+                } else message="Arquivo salvo em: "+copiarIntervaloDownloads(resolved,new AtomicBoolean(false));
+            }
+            catch(IOException | RuntimeException e){message="Não foi possível salvar o arquivo.";}
+            String notice=message;
+            runOnUiThread(()->Toast.makeText(this,notice,Toast.LENGTH_LONG).show());
+        },"PPF-History-Export").start();
+    }
+
     private void salvarResultadoTemporario(String resultado, String prefixo) {
         new Thread(() -> {
             try {
+                if(prefixo.equals("primos_aleatorios_bits") || prefixo.equals("primos_intervalo")) {
+                    File directory=new File(getCacheDir(),"visualizacoes_primos");
+                    if(!directory.isDirectory()&&!directory.mkdirs())throw new IOException("Pasta temporária indisponível");
+                    String name=prefixo+"_"+new SimpleDateFormat("yyyyMMdd_HHmmss",Locale.getDefault()).format(new Date())+"_"+java.util.UUID.randomUUID();
+                    File pending=new File(directory,name+".part"), file=new File(directory,name+".txt");
+                    try {
+                        try(java.io.Writer writer=new java.io.OutputStreamWriter(new FileOutputStream(pending),StandardCharsets.UTF_8)){writer.write(resultado);}
+                        if(!pending.renameTo(file))throw new IOException("Falha ao concluir relatório");
+                    } finally { if(pending.exists())pending.delete(); }
+                    limparVisualizacoesPrimos(prefixo,file);
+                    runOnUiThread(()-> {
+                        if(isFinishing()||isDestroyed())return;
+                        String[] parts=separarCertificado(resultado);
+                        Runnable open=()->mostrarResultadoEmTexto(tituloResultadoPorPrefixo(prefixo),parts[0],file,parts[1]);
+                        oferecerReaberturaRelatorio(open);open.run();
+                    });
+                    return;
+                }
                 File directory = new File(getCacheDir(), "temp_primos");
                 if (!directory.isDirectory() && !directory.mkdirs()) throw new IOException("Pasta temporaria indisponivel");
                 boolean tutorial = prefixo.startsWith("tutorial_");
@@ -9922,7 +10498,12 @@ public class MainActivity extends AppCompatActivity {
             } catch(IOException | RuntimeException error){
                 Log.e(TAG,"Falha ao preparar resultado",error);
                 // An export failure must not hide an already computed result.
-                runOnUiThread(() -> mostrarResultadoEmTexto(tituloResultadoPorPrefixo(prefixo),resultado));
+                runOnUiThread(() -> {
+                    if(prefixo.equals("primos_aleatorios_bits") || prefixo.equals("primos_intervalo"))
+                        Toast.makeText(this,"Não foi possível preparar o arquivo. Exporte o resultado antes de fechar.",Toast.LENGTH_LONG).show();
+                    String[] parts=separarCertificado(resultado);
+                    mostrarResultadoEmTexto(tituloResultadoPorPrefixo(prefixo),parts[0],null,parts[1]);
+                });
             }
         },"PPF-Prepare-Result").start();
     }

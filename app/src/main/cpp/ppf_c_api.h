@@ -69,6 +69,8 @@ enum { PPF_APPROXIMATION_MAX_DIGITS = 100000 };
 const char* ppf_prime_approximation(const char* limit);
 enum { PPF_MERSENNE_LIST_MAX = 10000 };
 const char* ppf_mersenne_report(int exponent, bool list);
+enum { PPF_MERSENNE_DECIMAL_MAX = 136279841 };
+bool ppf_write_mersenne_decimal(int exponent, const char* path);
 enum { PPF_TRIAL_FACTOR_MAX = 10000 };
 const char* ppf_factor_report(const char* number);
 char* ppf_evaluate_integer(const char* input);
@@ -280,6 +282,7 @@ bool ppf_iniciar_primos_comprovados_job(int bits, int quantidade, int threads, c
 const char* ppf_obter_status_job(void);
 bool ppf_geracao_job_concluido(void);
 const char* ppf_obter_resultado_job(void);
+const char* ppf_obter_resultado_com_certificado_job(void);
 void ppf_cancelar_job(void);
 
 void ppf_release_string(const char* ptr);

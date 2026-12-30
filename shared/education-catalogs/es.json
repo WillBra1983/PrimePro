@@ -1,0 +1,332 @@
+{
+  "version": 1,
+  "locale": "es",
+  "modules": [
+    {
+      "title": "Fundamentos",
+      "lessons": [
+        {
+          "title": "¿Qué es un número primo?",
+          "body": "Un primo es un entero mayor que 1 con exactamente dos divisores positivos: 1 y él mismo. Los compuestos tienen más. 1 no es ninguno de los dos; 2 es el único primo par. La primalidad no depende de la base: 13=1101 en binario. Basta buscar divisores hasta √n.",
+          "question": "Clasifica 1, 2, 9 y 13.",
+          "answer": "1 no es primo ni compuesto; 2 y 13 son primos; 9 es compuesto.",
+          "experiment": "interval"
+        },
+        {
+          "title": "Divisibilidad y factores",
+          "body": "d divide n si n=dk para algún entero k. Un compuesto tiene un divisor ≤√n. Las reglas de divisibilidad ayudan: la suma de cifras de un múltiplo de 3 es divisible por 3. Por ejemplo, 360=2³×3²×5.",
+          "question": "¿Por qué 49 es compuesto?",
+          "answer": "7×7=49.",
+          "experiment": "factor"
+        },
+        {
+          "title": "Coprimos y máximo común divisor",
+          "body": "Dos enteros son coprimos si su MCD es 1, aunque sean compuestos, como 8 y 15. Euclides sustituye (a,b) por (b,a mod b) hasta b=0. El método sirve para fracciones, aritmética modular y criptografía.",
+          "question": "Calcula MCD(84,30).",
+          "answer": "84 mod 30=24; 30 mod 24=6; 24 mod 6=0. Resultado: 6.",
+          "experiment": "gcd"
+        },
+        {
+          "title": "Factorización única",
+          "body": "Cada entero mayor que 1 es un producto de primos único salvo el orden. 60=2²×3×5. La existencia se demuestra por inducción y la unicidad mediante el lema de Euclides. Una factorización parcial no es necesariamente completa.",
+          "question": "Factoriza 360.",
+          "answer": "360=2³×3²×5.",
+          "experiment": "factor"
+        },
+        {
+          "title": "Infinitos primos",
+          "body": "Supón una lista finita de todos los primos. Su producto más uno no es divisible por ninguno de ellos. El resultado es primo o tiene un factor primo fuera de la lista. Esto prueba la infinitud, no que el producto más uno siempre sea primo.",
+          "question": "¿Son primos 2×3×5+1 y 2×3×5×7×11×13+1?",
+          "answer": "31 es primo; 30031=59×509.",
+          "experiment": "factor"
+        }
+      ]
+    },
+    {
+      "title": "Historia y descubrimientos",
+      "lessons": [
+        {
+          "title": "Euclides y la tradición antigua",
+          "body": "Los Elementos de Euclides sistematizaron resultados antiguos de aritmética y divisibilidad. Los libros VII y IX incluyen teoría de números y la infinitud de primos. No se conoce un único descubridor de los primos.",
+          "question": "¿Por qué ninguna lista finita contiene todos?",
+          "answer": "El producto más uno obliga a encontrar un factor primo fuera de ella.",
+          "experiment": "interval"
+        },
+        {
+          "title": "Eratóstenes y la criba",
+          "body": "Escribe los enteros de 2 a N. Conserva el 2 y tacha sus múltiplos posteriores; repite con el siguiente no tachado. Cuando p²>N, todo compuesto ya fue eliminado por un divisor menor. Los supervivientes son los primos.",
+          "question": "Enumera los primos hasta 30.",
+          "answer": "2, 3, 5, 7, 11, 13, 17, 19, 23, 29.",
+          "experiment": "sieve"
+        },
+        {
+          "title": "Fermat y Mersenne",
+          "body": "F(n)=2^(2^n)+1 y M(p)=2^p−1 son familias distintas. Los cinco primeros de Fermat son primos, pero F(5) tiene factor 641. Que p sea primo es necesario, no suficiente, para que M(p) sea primo.",
+          "question": "¿Es primo M(11)?",
+          "answer": "No: 2047=23×89.",
+          "experiment": "mersenne"
+        },
+        {
+          "title": "Euler y la aritmética",
+          "body": "Euler relacionó series, productos y divisibilidad. Si M(p) es primo, 2^(p−1)M(p) es perfecto par, y todo perfecto par tiene esta forma. Para p=3, 28=1+2+4+7+14. Se desconoce si existe un perfecto impar.",
+          "question": "¿Qué perfecto corresponde a M(5)=31?",
+          "answer": "2⁴×31=496.",
+          "experiment": "perfect"
+        },
+        {
+          "title": "Gauss, Riemann y la computación",
+          "body": "La distribución de primos motivó la teoría analítica de números. x/ln x aproxima su recuento. La función zeta se relaciona con los primos por un producto infinito en su región de convergencia. La hipótesis de Riemann sigue abierta; el teorema de los primos está demostrado.",
+          "question": "¿Mil millones de casos verifican una conjetura universal?",
+          "answer": "No, solo verifican los casos estudiados.",
+          "experiment": "density"
+        }
+      ]
+    },
+    {
+      "title": "Distribución y densidad",
+      "lessons": [
+        {
+          "title": "Sucesión creciente",
+          "body": "Una criba o pruebas sucesivas producen una lista ordenada. Posición y valor son distintos: el décimo primo es 29 y π(29)=10. Las distancias entre primos consecutivos varían.",
+          "question": "¿Qué primo sigue a 23?",
+          "answer": "29.",
+          "experiment": "interval"
+        },
+        {
+          "title": "Función de recuento π(x)",
+          "body": "π(x) cuenta primos menores o iguales a x; no es la constante geométrica π. π(10)=4 y π(100)=25. El intervalo inclusivo [a,b] contiene π(b)−π(a−1) primos.",
+          "question": "¿Cuánto vale π(30)?",
+          "answer": "10.",
+          "experiment": "density"
+        },
+        {
+          "title": "Teorema de los números primos",
+          "body": "La razón π(x)/(x/ln x) tiende a 1 cuando x crece sin límite. No significa igualdad ni que el error absoluto desaparezca. Compara recuentos exactos para 100, 1000 y 10000 y calcula el error relativo.",
+          "question": "¿Por qué x/ln x no es exacto?",
+          "answer": "Es una aproximación asintótica.",
+          "experiment": "density"
+        },
+        {
+          "title": "Brechas entre primos",
+          "body": "La brecha entre primos consecutivos p y q es q−p. Existen rachas compuestas arbitrariamente largas: m!+2 hasta m!+m. La conjetura de los primos gemelos, que predice infinitos pares a distancia 2, sigue abierta.",
+          "question": "¿Cuál es la brecha entre 23 y 29?",
+          "answer": "6.",
+          "experiment": "interval"
+        },
+        {
+          "title": "Densidad y búsqueda aleatoria",
+          "body": "Cerca de x, la proporción media de primos es aproximadamente 1/ln x. Para b bits, ln x≈b ln 2. Elegir impares y filtrar factores pequeños ahorra trabajo, pero el tiempo de búsqueda varía. Mide candidatos por segundo y varias ejecuciones.",
+          "question": "¿Duplicar bits garantiza el doble de tiempo?",
+          "answer": "No; las operaciones con números grandes también cuestan más.",
+          "experiment": "density"
+        }
+      ]
+    },
+    {
+      "title": "Cribas y algoritmos",
+      "lessons": [
+        {
+          "title": "Criba de Eratóstenes paso a paso",
+          "body": "Marca desde p², porque los múltiplos menores ya tienen un factor menor. Hasta 30, el 2 elimina los pares posteriores; el 3 elimina 9,15,21,27; el 5 elimina 25. Los restantes son primos. Es enumeración, no generación aleatoria.",
+          "question": "¿Por qué parar cuando p²>N?",
+          "answer": "Un compuesto tendría un factor ≤√N ya tratado.",
+          "experiment": "sieve"
+        },
+        {
+          "title": "Criba segmentada",
+          "body": "Mantén solo un bloque de candidatos en memoria. Calcula primos base hasta √b y marca en [L,R] a partir de max(p²,techo(L/p)×p). Esto evita reservar memoria para todos los enteros anteriores a una franja distante.",
+          "question": "¿Hay que enumerar todos los primos anteriores a un millón para buscar hasta dos millones?",
+          "answer": "No; solo los primos base y los bloques solicitados.",
+          "experiment": "interval"
+        },
+        {
+          "title": "Factorización por rueda",
+          "body": "Una rueda módulo 30 conserva residuos 1,7,11,13,17,19,23,29. Todo primo mayor que 5 pertenece a ellos, pero también muchos compuestos. Ruedas mayores filtran más a cambio de memoria y accesos; hay que medir.",
+          "question": "¿Qué transforma un candidato en primo demostrado?",
+          "answer": "Una prueba determinista o un certificado válido.",
+          "experiment": "interval"
+        },
+        {
+          "title": "Criba de Sundaram",
+          "body": "Elimina índices i+j+2ij para 1≤i≤j. Los índices k supervivientes generan primos impares 2k+1; añade el 2 si está en el límite. La identidad (2i+1)(2j+1)=2(i+j+2ij)+1 identifica compuestos impares.",
+          "question": "¿Qué índice representa 9?",
+          "answer": "4, con i=j=1.",
+          "experiment": "sundaram"
+        },
+        {
+          "title": "Criba de Atkin",
+          "body": "Atkin alterna marcas mediante 4x²+y², 3x²+y² y 3x²−y² según residuos módulo 12, y elimina múltiplos de cuadrados primos. Su lógica difiere de Eratóstenes; el rendimiento depende del equipo y la implementación.",
+          "question": "¿Atkin siempre es más rápido?",
+          "answer": "No; exige mediciones comparables.",
+          "experiment": "atkin"
+        }
+      ]
+    },
+    {
+      "title": "Primalidad y demostraciones",
+      "lessons": [
+        {
+          "title": "División de prueba",
+          "body": "Si N=ab y a≤b, entonces a≤√N. Basta comprobar los primos hasta esa raíz. Para 221 se encuentra 13 y 221=13×17. Con miles de bits, la raíz es enorme y se necesitan métodos más sofisticados.",
+          "question": "¿Qué primos bastan para comprobar 97?",
+          "answer": "2, 3, 5 y 7.",
+          "experiment": "factor"
+        },
+        {
+          "title": "Fermat y pseudoprimos",
+          "body": "Si p es primo y a no es múltiplo de p, a^(p−1)≡1 mod p. Un fallo prueba composición, pero aprobar no prueba primalidad. 561=3×11×17 es un número de Carmichael y pasa para toda base coprima.",
+          "question": "¿Aprobar Fermat prueba primalidad?",
+          "answer": "No; el recíproco es falso.",
+          "experiment": "factor"
+        },
+        {
+          "title": "Miller–Rabin y Lucas",
+          "body": "Miller–Rabin descompone n−1=2^s d, d impar, y examina potencias modulares. Un testigo demuestra composición. Con bases uniformes independientes, el error por ronda para un compuesto impar es como máximo 1/4. Lucas utiliza propiedades de sucesiones.",
+          "question": "¿Primo probable o demostrado?",
+          "answer": "El primero supera pruebas; el segundo tiene una demostración válida.",
+          "experiment": "factor"
+        },
+        {
+          "title": "Pocklington y Maurer",
+          "body": "Pocklington prueba primalidad con factores primos conocidos suficientes de N−1 y condiciones modulares. Maurer genera candidatos recursivamente con primos auxiliares demostrados. El certificado permite verificar la prueba. Para un número arbitrario, factorizar N−1 puede ser difícil.",
+          "question": "¿Por qué no basta un factor probable?",
+          "answer": "El teorema exige factores efectivamente primos.",
+          "experiment": "mersenne"
+        },
+        {
+          "title": "AKS, APR-CL y ECPP",
+          "body": "AKS es determinista en tiempo polinómico. APR-CL explora raíces de la unidad; ECPP usa curvas elípticas para certificar. Las pruebas concluidas correctamente son matemáticas, pero su coste varía. Estudiarlas no significa que estén implementadas en la aplicación.",
+          "question": "¿Probar un primo equivale a factorizar un compuesto?",
+          "answer": "No; son problemas distintos.",
+          "experiment": "factor"
+        }
+      ]
+    },
+    {
+      "title": "Familias especiales y desafíos",
+      "lessons": [
+        {
+          "title": "Gemelos, Sophie Germain y Cunningham",
+          "body": "Los gemelos son (p,p+2), como 11 y 13. Un primo de Sophie Germain p requiere 2p+1 primo (11 produce 23). Las cadenas de Cunningham repiten 2p+1 o 2p−1. Las familias pueden superponerse.",
+          "question": "¿11 y 13 son gemelos? ¿11 es Sophie Germain?",
+          "answer": "Sí; 23 es primo.",
+          "experiment": "special"
+        },
+        {
+          "title": "Palíndromos, circulares y truncables",
+          "body": "101 se lee igual en ambos sentidos. 197 es circular: 197,971,719 son primos. En 3797, eliminar cifras sucesivas por cualquiera de los extremos conserva primos. Estas propiedades dependen de la base decimal.",
+          "question": "¿197 es circular en base 10?",
+          "answer": "Sí: 197, 971 y 719 son primos.",
+          "experiment": "special"
+        },
+        {
+          "title": "Fermat y Wieferich",
+          "body": "Los primos de Fermat tienen forma 2^(2^n)+1. Un primo de Wieferich en base 2 cumple 2^(p−1)≡1 mod p²; ejemplos: 1093 y 3511. Son condiciones distintas; una búsqueda limitada no demuestra que no existan más.",
+          "question": "¿Es primo F(5)=2^32+1?",
+          "answer": "No; es divisible por 641.",
+          "experiment": "special"
+        },
+        {
+          "title": "Mersenne y números perfectos",
+          "body": "M(p)=2^p−1 tiene piso(p log₁₀2)+1 cifras para p≥2. Si M(p) es primo, 2^(p−1)M(p) es perfecto. Convertir a decimal es aritmética exacta, distinta del test de Lucas–Lehmer.",
+          "question": "¿Qué perfecto corresponde a M(7)?",
+          "answer": "2⁶×127=8128.",
+          "experiment": "perfect"
+        },
+        {
+          "title": "Legendre, Goldbach y Riemann",
+          "body": "Legendre predice un primo entre n² y (n+1)². Goldbach fuerte predice que todo par mayor que 2 es suma de dos primos. Riemann trata los ceros no triviales de zeta. Los tres problemas siguen abiertos; casos finitos no son pruebas universales.",
+          "question": "Enumera primos estrictamente entre 25 y 36.",
+          "answer": "29 y 31.",
+          "experiment": "legendre"
+        }
+      ]
+    },
+    {
+      "title": "Seguridad digital",
+      "lessons": [
+        {
+          "title": "Aritmética modular",
+          "body": "a≡b mod m significa que m divide a−b. 17≡2 mod 5. Reducir restos en cada suma o producto evita números enormes. Solo los enteros coprimos con m tienen inverso multiplicativo módulo m.",
+          "question": "¿Cuánto es 7² mod 10?",
+          "answer": "9.",
+          "experiment": "mod"
+        },
+        {
+          "title": "Un ejemplo pequeño de RSA",
+          "body": "Sean p=11,q=17; n=187 y φ(n)=160. Elige e=7 y d=23, pues 7×23≡1 mod 160. Cifrar y descifrar usa potencias modulares. Es solo didáctico: en producción usa bibliotecas auditadas, relleno y claves seguros.",
+          "question": "¿Por qué n=187 es inseguro?",
+          "answer": "Se factoriza fácilmente en 11×17.",
+          "experiment": "factor"
+        },
+        {
+          "title": "Factorización y seguridad",
+          "body": "La dificultad de factorizar ciertos semiprimos grandes sustenta RSA. Conocer p y q permite calcular parámetros privados. Probar primalidad no es factorizar ni recuperar una clave. Los primos publicados no deben usarse como secretos.",
+          "question": "¿Un primo de Mersenne público sirve como secreto RSA?",
+          "answer": "No; los factores deben ser impredecibles y privados.",
+          "experiment": "factor"
+        },
+        {
+          "title": "Hashes y firmas",
+          "body": "Un hash produce un resumen de tamaño fijo. Pequeños cambios tienden a alterar mucho el resumen; se exige resistencia a preimágenes y colisiones. Una firma usa clave privada y se comprueba con la pública. La aritmética modular no es por sí misma un hash seguro.",
+          "question": "¿Hash y cifrado son lo mismo?",
+          "answer": "No. El cifrado permite recuperar datos autorizadamente; el hash resume.",
+          "experiment": "mod"
+        },
+        {
+          "title": "Computación cuántica y prudencia",
+          "body": "Shor permite factorizar eficientemente en una computadora cuántica adecuada. Esto motiva la criptografía poscuántica, no implica que todo RSA pueda romperse hoy. La seguridad depende de parámetros, implementación y capacidad real del adversario.",
+          "question": "¿Usar primos de clase como claves reales?",
+          "answer": "No; utiliza herramientas auditadas y generación segura.",
+          "experiment": "factor"
+        }
+      ]
+    },
+    {
+      "title": "Laboratorio matemático",
+      "lessons": [
+        {
+          "title": "Experimento de intervalos",
+          "body": "Comprueba manualmente los primos de una franja pequeña. Compara dos franjas de igual anchura, una cercana al origen y otra lejana. Las cantidades no tienen que ser proporcionales al límite superior. Los extremos de la herramienta son inclusivos.",
+          "question": "¿La densidad disminuye en cada bloque?",
+          "answer": "No; existen fluctuaciones locales.",
+          "experiment": "interval"
+        },
+        {
+          "title": "Experimento de densidad",
+          "body": "Divide π(N) por N y multiplica por 100. Compara 10,100,1000,10000. La tendencia media decrece, pero franjas específicas varían; el teorema de los números primos es asintótico.",
+          "question": "¿Cuántos primos hay hasta 100?",
+          "answer": "25.",
+          "experiment": "density"
+        },
+        {
+          "title": "De Mersenne a perfecto",
+          "body": "Para p=2,3,5,7 se obtienen 6,28,496,8128. M(11)=2047 es compuesto aunque 11 es primo. Por eso la fórmula de números perfectos exige que M(p) sea efectivamente primo.",
+          "question": "¿Por qué no basta un exponente primo?",
+          "answer": "M(p) puede ser compuesto, como M(11).",
+          "experiment": "perfect"
+        },
+        {
+          "title": "Investigando Legendre",
+          "body": "Para n=10, entre 100 y 121 están 101,103,107,109,113. Repite con n=20. Un primo testigo confirma un caso, no todos los valores de n. Registra límites y resultados para reproducirlos.",
+          "question": "¿Qué intervalo inclusivo corresponde a n=10?",
+          "answer": "101 a 120.",
+          "experiment": "legendre"
+        },
+        {
+          "title": "Método científico y rendimiento",
+          "body": "Repite pruebas con iguales condiciones. Registra intentos, éxitos, cancelaciones y mediana, no solo el mejor tiempo. En generación aleatoria compara candidatos por segundo y alterna el orden de hilos. Informa equipo y ejecuciones lentas.",
+          "question": "¿Ganar una ejecución demuestra superioridad?",
+          "answer": "No; compara distribuciones con condiciones iguales.",
+          "experiment": "density"
+        }
+      ]
+    }
+  ],
+  "sources": [
+    "https://www.mersenne.org/primes/",
+    "https://mathworld.wolfram.com/LegendresConjecture.html",
+    "https://mathworld.wolfram.com/OddPerfectNumber.html",
+    "https://cacr.uwaterloo.ca/hac/"
+  ]
+}

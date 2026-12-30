@@ -215,22 +215,14 @@ static std::string montar_resultado_job(const PrimeGenerationJob& job) {
     resultado << "Threads utilizadas: " << (job.certified && job.bits <= 32 ? 1 : job.threads) << "\n";
     resultado << "Tentativas realizadas: " << job.attempts.load() << "\n";
     if (job.certified) {
-        resultado << "Metodo: Maurer experimental / Pocklington\n";
-        resultado << "Certificados verificados: " << job.primos_mpz.size() << "\n";
-        resultado << "Tentativas incluem candidatos de todos os niveis da prova.\n";
-        resultado << "Amostragem estruturada; nao uniforme sobre todos os primos.\n";
-        if (job.bits <= 32) resultado << "Threads configuradas: " << job.threads << " (caso-base: divisao exata, um worker).\n";
-    }
-#if defined(PPF_IOS_PRIME_SEARCH_MODE)
-    if (!job.certified && job.search_mode > 0) {
-        resultado << "Busca experimental: " << (job.search_mode == 1 ? "roda" : job.search_mode == 2 ? "roda + filtros agrupados" : "roda + filtros agrupados + lotes") << "\n";
-    }
-#endif
-    if (!job.caminho_saida.empty()) {
-        resultado << "Arquivo com primos completos (decimal): " << job.caminho_saida << "\n";
+        resultado << "Modalidade: Primos comprovados\n";
+        resultado << "Primos com comprovacao matematica: " << job.primos_mpz.size() << "\n";
+        resultado << "Nota: a amostragem desta modalidade nao e uniforme sobre todos os primos.\n";
+    } else {
+        resultado << "Modalidade: Primos provaveis\n";
     }
     resultado << "==========================================\n";
-    resultado << "PRIMOS (resumo — decimal completo no arquivo acima):\n";
+    resultado << "PRIMOS (resumo):\n";
     resultado << "==========================================\n";
 
     for (size_t i = 0; i < job.primos_mpz.size(); i++) {
@@ -239,10 +231,6 @@ static std::string montar_resultado_job(const PrimeGenerationJob& job) {
         resultado << "Primo #" << (i + 1) << " (Thread " << e.thread_id << "):\n";
         resultado << resumir_numero(decimal) << "\n";
         resultado << "(" << job.bits << " bits, " << decimal.size() << " digitos decimais)\n";
-        if (job.certified) {
-            resultado << "Certificado verificado (base exata; a=2; cadeia crescente q -> n):\n";
-            for (const auto& node : e.certificate) resultado << "  n=" << node.get_str() << "\n";
-        }
         resultado << "------------------------------------------\n";
     }
 
@@ -596,6 +584,31 @@ std::string obter_resultado_geracao_primos_gigantes_job() {
     }
     std::lock_guard<std::mutex> lock(g_prime_job.mutex);
     return montar_resultado_job(g_prime_job);
+}
+
+std::string obter_resultado_com_certificado_job() {
+    std::lock_guard<std::mutex> lifecycle(g_prime_job_lifecycle);
+    if (g_prime_job.worker.joinable() && g_prime_job.completed.load()) g_prime_job.worker.join();
+    std::lock_guard<std::mutex> lock(g_prime_job.mutex);
+    std::string report = montar_resultado_job(g_prime_job);
+    if (!g_prime_job.completed.load() || !g_prime_job.certified || g_prime_job.primos_mpz.empty()) return report;
+    std::ostringstream cert;
+    cert << "--- PPF-CERTIFICATE-V1-BEGIN ---\n"
+         << "CERTIFICADO DE PRIMALIDADE\n"
+         << "Prova: criterio de Pocklington.\n"
+         << "Para cada primo, n0 e verificado por divisao exata; em cada etapa use q=n anterior e a=2.\n"
+         << "Verifique: q divide n-1, q*q > n, a^(n-1) mod n = 1 e gcd(a^((n-1)/q)-1,n) = 1.\n"
+         << "O ultimo n e o numero primo comprovado.\n\n";
+    for (size_t i=0;i<g_prime_job.primos_mpz.size();++i) {
+        const auto& entry=g_prime_job.primos_mpz[i];
+        if(entry.certificate.empty())continue;
+        cert << "Primo #" << i+1 << "\n";
+        for(size_t j=0;j<entry.certificate.size();++j)
+            cert << "n" << j << "=" << entry.certificate[j].get_str() << "\n";
+        cert << "\n";
+    }
+    cert << "--- PPF-CERTIFICATE-V1-END ---\n";
+    return report+"\n"+cert.str();
 }
 
 void cancelar_geracao_primos_gigantes_job() {

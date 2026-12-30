@@ -30,7 +30,7 @@ struct RandomPrimesView: View {
             NavigationLink {
                 RandomPrimeHistoryView()
             } label: {
-                Label("Histórico de resultados", systemImage: "clock.arrow.circlepath")
+                Label("Relatórios salvos", systemImage: "clock.arrow.circlepath")
             }
             .disabled(loading.wrappedValue)
 
@@ -51,7 +51,7 @@ struct RandomPrimesView: View {
             .pickerStyle(.menu)
             .disabled(loading.wrappedValue)
 
-            Text("Primos prováveis: motor proprietário otimizado. Primos comprovados: Maurer/Pocklington, com prova matemática e amostragem estruturada.")
+            Text("Primos prováveis: passam por testes de primalidade. Primos comprovados: têm confirmação matemática.")
                 .font(.footnote)
 
             Button("Gerar primos prováveis") {
@@ -155,10 +155,22 @@ struct RandomPrimesView: View {
                 result.wrappedValue = "Há apenas \(available) primos distintos de \(b) bits. Reduza a quantidade ou aumente os bits."
                 return
             }
-            let report = PPFNative.shortPrimes(bits: b, count: q, threads: request.threads)
+            var report = PPFNative.shortPrimes(bits: b, count: q, threads: request.threads)
             guard !report.isEmpty else {
                 result.wrappedValue = "Não foi possível preparar o resultado."
                 return
+            }
+            let values = report.split(whereSeparator: \.isNewline).compactMap { Int($0) }
+            if values.count == q {
+                var proof = "CERTIFICADO DE PRIMALIDADE\nVerificação exata: testar todos os divisores inteiros de 2 até a raiz quadrada de n.\n\n"
+                for (index, n) in values.enumerated() {
+                    var prime = n >= 2
+                    var divisor = 2
+                    while prime && divisor <= n / divisor { if n % divisor == 0 { prime = false }; divisor += 1 }
+                    guard prime else { result.wrappedValue = "Resultado não confirmado."; return }
+                    proof += "Primo #\(index + 1)\nn0=\(n)\n\n"
+                }
+                report += "\n\nComprovação matemática concluída.\n--- PPF-CERTIFICATE-V1-BEGIN ---\n" + proof + "--- PPF-CERTIFICATE-V1-END ---\n"
             }
             lastUsedThreads = request.threads
             appState.saveTemporaryResultAndOpenViewer(report, prefix: "primos_aleatorios_bits", statusMessage: result)
@@ -240,6 +252,8 @@ private struct RandomPrimeHistoryView: View {
     @State private var files: [URL] = []
     @State private var warning: String?
     @State private var loading = true
+    @State private var pendingDeletion: URL?
+    @State private var clearTemporary = false
 
     var body: some View {
         List {
@@ -252,6 +266,7 @@ private struct RandomPrimeHistoryView: View {
             if let warning {
                 Text(warning).font(.footnote).foregroundStyle(.orange)
             }
+            Button("Limpar temporários") { clearTemporary = true }
             ForEach(files, id: \.self) { file in
                 Button {
                     do {
@@ -264,12 +279,32 @@ private struct RandomPrimeHistoryView: View {
                     Label(dateLabel(file), systemImage: "doc.text")
                 }
                 .buttonStyle(.plain)
+                .swipeActions {
+                    Button("Excluir", role: .destructive) { pendingDeletion = file }
+                }
             }
         }
-        .navigationTitle("Histórico de resultados")
+        .navigationTitle("Relatórios salvos")
+        .confirmationDialog("Limpar visualizações temporárias?", isPresented: $clearTemporary, titleVisibility: .visible) {
+            Button("Limpar", role: .destructive) {
+                do { try PPFResultFiles.clearPreviews(prefix: "primos_aleatorios_bits") }
+                catch { warning = "Não foi possível limpar os temporários." }
+            }
+            Button("Cancelar", role: .cancel) {}
+        } message: { Text("Os relatórios salvos e exportados serão mantidos.") }
         .navigationBarTitleDisplayMode(.inline)
         .task { @MainActor in refresh() }
         .refreshable { await MainActor.run { refresh() } }
+        .alert("Excluir relatório?", isPresented: Binding(get: { pendingDeletion != nil }, set: { if !$0 { pendingDeletion = nil } })) {
+            Button("Cancelar", role: .cancel) { pendingDeletion = nil }
+            Button("Excluir", role: .destructive) {
+                if let file = pendingDeletion {
+                    do { try PPFResultFiles.deleteRandomHistoryReport(file); refresh() }
+                    catch { warning = "Não foi possível excluir este relatório." }
+                }
+                pendingDeletion = nil
+            }
+        } message: { Text("A cópia local será removida.") }
     }
 
     @MainActor private func refresh() {

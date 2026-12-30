@@ -16,7 +16,8 @@ extension AppState {
         }.value
         trackTemporaryResult(url)
         statusMessage?.wrappedValue = "Resultado gerado com sucesso! Abrindo visualizador..."
-        presentDocumentPreview(url, title: PPFResultFiles.titleForPrefix(prefix), text: content)
+        let parts = PPFResultFiles.splitCertificate(content)
+        presentDocumentPreview(url, title: PPFResultFiles.titleForPrefix(prefix), text: parts.text, certificate: parts.certificate)
       } catch {
         statusMessage?.wrappedValue = "Não foi possível preparar o arquivo do resultado. Tente novamente."
       }
@@ -32,11 +33,12 @@ extension AppState {
   ) {
     trackTemporaryResult(url)
     statusMessage?.wrappedValue = "Resultado gerado com sucesso! Abrindo visualizador..."
-    presentDocumentPreview(url, title: title, text: text)
+    let certificate = (try? PPFResultFiles.certificateFromReport(at: url)) ?? ""
+    presentDocumentPreview(url, title: title, text: text, certificate: certificate)
   }
 
-  private func presentDocumentPreview(_ url: URL, title: String, text: String) {
-    documentReport = PPFReport(url: url, title: title, text: text)
+  private func presentDocumentPreview(_ url: URL, title: String, text: String, certificate: String = "") {
+    documentReport = PPFReport(url: url, title: title, text: text, certificate: certificate)
     showDocumentPreview = true
   }
 

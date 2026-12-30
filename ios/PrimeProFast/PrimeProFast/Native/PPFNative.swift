@@ -132,6 +132,9 @@ enum PPFNative {
         withCStringResult { ppf_mersenne_report(Int32(exponent), list) }
     }
 
+    static func writeMersenneDecimal(exponent: Int32, url: URL) -> Bool {
+        url.path.withCString { ppf_write_mersenne_decimal(exponent, $0) }
+    }
     static func perfectReport(mode: Int32, value: Int) -> String {
         withCStringResult { ppf_perfect_report(mode, Int64(value)) }
     }
@@ -169,8 +172,8 @@ enum PPFNative {
         ppf_geracao_job_concluido()
     }
 
-    static func resultadoJob() -> String {
-        withCStringResult { ppf_obter_resultado_job() }
+    static func resultadoJob(includeCertificate: Bool = false) -> String {
+        withCStringResult { includeCertificate ? ppf_obter_resultado_com_certificado_job() : ppf_obter_resultado_job() }
     }
 
     static func cancelarJob() {
@@ -206,12 +209,12 @@ enum PPFNative {
         while !jobConcluido() {
             if shouldCancel() {
                 cancelarJob()
-                return randomCard ? resultadoJob() : "Operação cancelada."
+                return randomCard ? resultadoJob(includeCertificate: certified) : "Operação cancelada."
             }
             onStatus(statusJob())
             Thread.sleep(forTimeInterval: 0.25)
         }
-        return resultadoJob()
+        return resultadoJob(includeCertificate: randomCard && certified)
     }
 
     static func run<T>(_ work: @escaping () -> T) async -> T {

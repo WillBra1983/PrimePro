@@ -1,0 +1,332 @@
+{
+  "version": 1,
+  "locale": "en",
+  "modules": [
+    {
+      "title": "Foundations",
+      "lessons": [
+        {
+          "title": "What is a prime number?",
+          "body": "A prime is an integer greater than 1 with exactly two positive divisors: 1 and itself. Composites have more than two. The integer 1 is neither; 2 is the only even prime. Primality is independent of numeral base; 13 is also 1101 in binary. To test 13, checking 2 and 3 suffices.",
+          "question": "Classify 1, 2, 9 and 13.",
+          "answer": "1 is neither; 2 and 13 are prime; 9 is composite.",
+          "experiment": "interval"
+        },
+        {
+          "title": "Divisibility and factors",
+          "body": "d divides n if n=dk for an integer k. Any composite has a divisor no greater than √n: two larger factors would multiply to more than n. Divisibility rules help: a multiple of 3 has digit sum divisible by 3. For example, 360=2³×3²×5.",
+          "question": "Why is 49 composite?",
+          "answer": "7×7=49.",
+          "experiment": "factor"
+        },
+        {
+          "title": "Coprimes and greatest common divisor",
+          "body": "Coprime integers have greatest common divisor 1, even when neither is prime. Euclid's algorithm replaces (a,b) with (b,a mod b) until b=0. It is useful in fractions, modular arithmetic and cryptography.",
+          "question": "Find gcd(84,30).",
+          "answer": "84 mod 30=24; 30 mod 24=6; 24 mod 6=0, hence 6.",
+          "experiment": "gcd"
+        },
+        {
+          "title": "Unique factorization",
+          "body": "Every integer greater than 1 is a product of primes, unique except for order. For example, 60=2²×3×5. Existence follows by induction; uniqueness follows from Euclid's lemma that a prime dividing a product divides at least one factor. A partial factorization is not necessarily complete.",
+          "question": "Factor 360.",
+          "answer": "360=2³×3²×5.",
+          "experiment": "factor"
+        },
+        {
+          "title": "Infinitely many primes",
+          "body": "Assume a finite list contains all primes. Multiply them and add one. No prime on the list divides the result, so either it is prime or it has a prime factor outside the list. This proves infinitude, not that every such product plus one is prime.",
+          "question": "Are 2×3×5+1 and 2×3×5×7×11×13+1 prime?",
+          "answer": "31 is prime, but 30031=59×509.",
+          "experiment": "factor"
+        }
+      ]
+    },
+    {
+      "title": "History and discoveries",
+      "lessons": [
+        {
+          "title": "Euclid and ancient arithmetic",
+          "body": "Euclid's Elements organized ancient results on divisibility and prime numbers. Books VII and IX develop arithmetic and establish the infinitude of primes. No single discoverer of primes is known; formalizing a concept is different from its first use.",
+          "question": "Why can no finite list contain all primes?",
+          "answer": "The product-plus-one construction forces a prime factor outside the list.",
+          "experiment": "interval"
+        },
+        {
+          "title": "Eratosthenes and the sieve",
+          "body": "Write integers from 2 to N. Keep 2 and cross out its later multiples; repeat with the next unmarked number. Once p²>N, all remaining composites have been removed by a smaller divisor. The unmarked numbers are precisely the primes.",
+          "question": "List primes up to 30.",
+          "answer": "2, 3, 5, 7, 11, 13, 17, 19, 23, 29.",
+          "experiment": "sieve"
+        },
+        {
+          "title": "Fermat and Mersenne",
+          "body": "Fermat numbers are F(n)=2^(2^n)+1; Mersenne numbers are M(p)=2^p−1. The first five Fermat numbers are prime, but F(5) has factor 641. A prime exponent is necessary, not sufficient, for a Mersenne prime.",
+          "question": "Is M(11) prime?",
+          "answer": "No: 2047=23×89.",
+          "experiment": "mersenne"
+        },
+        {
+          "title": "Euler and arithmetic",
+          "body": "Euler connected series, products and divisibility. If M(p) is prime, then 2^(p−1)M(p) is an even perfect number; every even perfect number has this form. For p=3, 28=1+2+4+7+14. Odd perfect numbers are still unknown.",
+          "question": "Which perfect number corresponds to M(5)=31?",
+          "answer": "2⁴×31=496.",
+          "experiment": "perfect"
+        },
+        {
+          "title": "Gauss, Riemann and computing",
+          "body": "The irregular distribution of primes inspired analytic number theory. The approximation x/ln x describes the scale of their count. The zeta function is related to primes by an infinite product in its convergence region. The Riemann hypothesis remains open; the prime number theorem is proved.",
+          "question": "Does testing one billion cases prove a universal conjecture?",
+          "answer": "No; it verifies only tested cases.",
+          "experiment": "density"
+        }
+      ]
+    },
+    {
+      "title": "Distribution and density",
+      "lessons": [
+        {
+          "title": "Increasing sequence",
+          "body": "A sieve or successive primality tests can produce an ordered list. Position and value differ: the tenth prime is 29, and π(29)=10. Successive gaps vary: 2 to 3 is 1, 3 to 5 is 2, and 7 to 11 is 4.",
+          "question": "What prime follows 23?",
+          "answer": "29.",
+          "experiment": "interval"
+        },
+        {
+          "title": "The prime-counting function π(x)",
+          "body": "π(x) counts primes no greater than x; it is not the geometric constant π. π(10)=4 and π(100)=25. The inclusive interval [a,b] contains π(b)−π(a−1) primes. The function increases by one at each prime.",
+          "question": "What is π(30)?",
+          "answer": "10.",
+          "experiment": "density"
+        },
+        {
+          "title": "The prime number theorem",
+          "body": "The ratio π(x)/(x/ln x) tends to 1 as x approaches infinity. This does not mean exact equality or that absolute error vanishes. Compare exact counts at 100, 1000 and 10000 and divide the absolute error by the exact count.",
+          "question": "Why is x/ln x not an exact count?",
+          "answer": "It is an asymptotic approximation.",
+          "experiment": "density"
+        },
+        {
+          "title": "Prime gaps",
+          "body": "The gap between successive primes p and q is q−p. Arbitrarily long composite runs exist: m!+2 through m!+m are composite. The twin-prime conjecture, which predicts infinitely many gaps of 2, is still unproved.",
+          "question": "Find the gap from 23 to 29.",
+          "answer": "6.",
+          "experiment": "interval"
+        },
+        {
+          "title": "Density and random search",
+          "body": "Near x the average proportion of primes is approximately 1/ln x. For b-bit candidates, ln x is roughly b ln 2. Keeping odd candidates and filtering small factors reduces needless work, but random search time varies; compare throughput and repeated timings.",
+          "question": "Does doubling the bits guarantee twice the time?",
+          "answer": "No; arithmetic on larger integers costs more as well.",
+          "experiment": "density"
+        }
+      ]
+    },
+    {
+      "title": "Sieves and algorithms",
+      "lessons": [
+        {
+          "title": "Eratosthenes step by step",
+          "body": "Start marking at p² because smaller multiples already have smaller prime factors. Up to 30, marking 2 removes 4,6,…; 3 removes remaining 9,15,21,27; 5 removes 25. The surviving numbers are the primes. This is enumeration, not random generation.",
+          "question": "Why stop when p²>N?",
+          "answer": "Any remaining composite would have a factor ≤√N already treated.",
+          "experiment": "sieve"
+        },
+        {
+          "title": "Segmented sieve",
+          "body": "Keep only a block of candidates in memory. Obtain base primes up to √b and mark each block [L,R] starting at max(p²,ceil(L/p)×p). This avoids allocating space for every integer below a distant interval, although the resulting list still needs storage.",
+          "question": "Must we list all primes below one million to search from one to two million?",
+          "answer": "No; only base primes and the requested blocks are needed.",
+          "experiment": "interval"
+        },
+        {
+          "title": "Wheel factorization",
+          "body": "A wheel modulo 30 retains residues 1,7,11,13,17,19,23,29. Every prime greater than 5 lies in these classes, but many candidates are composite. Larger wheels can eliminate more candidates at a cost in memory and access. Measure the tradeoff.",
+          "question": "What converts a candidate into a proved prime?",
+          "answer": "A deterministic test or valid certificate.",
+          "experiment": "interval"
+        },
+        {
+          "title": "Sundaram's sieve",
+          "body": "For indices from 1 to m, remove i+j+2ij with 1≤i≤j. Survivors k produce odd primes 2k+1; include 2 if in range. The identity (2i+1)(2j+1)=2(i+j+2ij)+1 explains the removal of odd composites.",
+          "question": "Which index represents 9?",
+          "answer": "4, from i=j=1.",
+          "experiment": "sundaram"
+        },
+        {
+          "title": "Atkin's sieve",
+          "body": "Atkin toggles candidates using quadratic forms 4x²+y², 3x²+y² and 3x²−y² according to residues modulo 12, then removes multiples of prime squares. Its logic differs from Eratosthenes; actual speed depends on implementation, range and hardware.",
+          "question": "Is Atkin always faster?",
+          "answer": "No; comparable measurements are required.",
+          "experiment": "atkin"
+        }
+      ]
+    },
+    {
+      "title": "Primality and proofs",
+      "lessons": [
+        {
+          "title": "Trial division",
+          "body": "For composite N=ab with a≤b, a≤√N. It suffices to test prime divisors up to that limit. For 221, 13 is found and 221=13×17. With thousands of bits the square root is enormous, so more sophisticated methods are necessary.",
+          "question": "Which primes suffice to test 97?",
+          "answer": "2, 3, 5 and 7.",
+          "experiment": "factor"
+        },
+        {
+          "title": "Fermat and pseudoprimes",
+          "body": "For prime p and a not divisible by p, a^(p−1)≡1 mod p. Failure proves composition; success does not prove primality. The Carmichael number 561=3×11×17 passes the Fermat test for every coprime base.",
+          "question": "Does passing Fermat prove primality?",
+          "answer": "No; the converse is false.",
+          "experiment": "factor"
+        },
+        {
+          "title": "Miller–Rabin and Lucas",
+          "body": "Miller–Rabin writes n−1=2^s d with d odd and examines modular powers. A witness proves composition. For an odd composite, independent uniform random bases have error probability at most 1/4 per round. Lucas tests use sequences; probable primality is not a general proof.",
+          "question": "Probable versus proved prime?",
+          "answer": "The former passes tests; the latter has a valid proof.",
+          "experiment": "factor"
+        },
+        {
+          "title": "Pocklington and Maurer",
+          "body": "Pocklington proves primality using sufficient known prime factors of N−1 and modular conditions. Maurer builds candidates recursively from proved auxiliary primes and produces proof information. For a prime found independently, factoring enough of N−1 may be difficult.",
+          "question": "Why is a probable factor insufficient in a proof chain?",
+          "answer": "The theorem requires genuinely prime factors.",
+          "experiment": "mersenne"
+        },
+        {
+          "title": "AKS, APR-CL and ECPP",
+          "body": "AKS is deterministic polynomial-time; APR-CL uses algebraic properties of roots of unity; ECPP uses elliptic curves to produce certificates. Correct completed proofs are mathematical decisions, but their performance differs. Studying an algorithm does not mean the app implements it.",
+          "question": "Is proving a prime equivalent to factoring a composite?",
+          "answer": "No; the problems and costs differ.",
+          "experiment": "factor"
+        }
+      ]
+    },
+    {
+      "title": "Special families and challenges",
+      "lessons": [
+        {
+          "title": "Twins, Sophie Germain and Cunningham",
+          "body": "Twin primes have gap 2, such as 11 and 13. A Sophie Germain prime p has 2p+1 prime (11 gives 23). Cunningham chains repeatedly apply 2p+1 or 2p−1. These families may overlap, but every term needs verification.",
+          "question": "Are 11 and 13 twins? Is 11 Sophie Germain?",
+          "answer": "Yes; 23 is prime.",
+          "experiment": "special"
+        },
+        {
+          "title": "Palindromic, circular and truncatable primes",
+          "body": "101 reads identically backwards; 197, 971 and 719 are all prime, making 197 circular. Removing digits successively from either end of 3797 preserves primality. Unlike primality itself, these special properties depend on numeral base.",
+          "question": "Is 197 circular in base 10?",
+          "answer": "Yes: 197, 971 and 719 are prime.",
+          "experiment": "special"
+        },
+        {
+          "title": "Fermat and Wieferich primes",
+          "body": "Fermat primes have form 2^(2^n)+1. A base-2 Wieferich prime satisfies 2^(p−1)≡1 mod p²; 1093 and 3511 are examples. These definitions require distinct tests. A limited search does not prove that no more examples exist.",
+          "question": "Is F(5)=2^32+1 prime?",
+          "answer": "No; 641 divides it.",
+          "experiment": "special"
+        },
+        {
+          "title": "Mersenne and perfect numbers",
+          "body": "M(p)=2^p−1 has floor(p log₁₀2)+1 decimal digits for p≥2. If M(p) is prime, 2^(p−1)M(p) is perfect. Decimal conversion is exact arithmetic, separate from the Lucas–Lehmer primality test.",
+          "question": "Which perfect number corresponds to M(7)?",
+          "answer": "2⁶×127=8128.",
+          "experiment": "perfect"
+        },
+        {
+          "title": "Legendre, Goldbach and Riemann",
+          "body": "Legendre predicts a prime between n² and (n+1)². Strong Goldbach predicts every even integer greater than 2 is a sum of two primes. Riemann concerns nontrivial zeros of zeta. Each is open; finite successes do not prove a universal statement.",
+          "question": "List primes strictly between 25 and 36.",
+          "answer": "29 and 31.",
+          "experiment": "legendre"
+        }
+      ]
+    },
+    {
+      "title": "Digital security",
+      "lessons": [
+        {
+          "title": "Modular arithmetic",
+          "body": "a≡b mod m means m divides a−b. For example, 17≡2 mod 5. Reduce products and sums at every step, avoiding huge intermediate integers. Only values coprime to m have multiplicative inverses modulo m.",
+          "question": "What is 7² mod 10?",
+          "answer": "9.",
+          "experiment": "mod"
+        },
+        {
+          "title": "A small RSA example",
+          "body": "Choose toy primes p=11,q=17, giving n=187 and φ(n)=160. Choose e=7 and d=23 because 7×23≡1 mod 160. Encryption and decryption use modular powers. This is educational only; real security needs audited libraries and secure padding and keys.",
+          "question": "Why is n=187 insecure?",
+          "answer": "It is easily factored into 11×17.",
+          "experiment": "factor"
+        },
+        {
+          "title": "Factorization and security",
+          "body": "RSA relies in part on the difficulty of factoring certain large semiprimes. Knowing p and q permits computing private parameters. Testing primality is distinct from factoring or recovering a key. Publicly displayed primes should not be used in secret keys.",
+          "question": "Is a publicly known Mersenne prime suitable as an RSA secret?",
+          "answer": "No; key factors must not be publicly predictable.",
+          "experiment": "factor"
+        },
+        {
+          "title": "Hashes and signatures",
+          "body": "A hash maps a message to a fixed-size digest; small changes tend to produce very different digests. Cryptographic hashes resist preimages and collisions. A digital signature uses a private key and is verified with a public key. Modular arithmetic is only an introduction, not a secure hash implementation.",
+          "question": "Are hashing and encryption the same?",
+          "answer": "No. Encryption permits authorized recovery; hashing produces a digest.",
+          "experiment": "mod"
+        },
+        {
+          "title": "Quantum computing and caution",
+          "body": "Shor's algorithm can efficiently factor on a sufficiently capable quantum computer. This motivates post-quantum cryptography, not the claim that all RSA can already be broken. Security depends on implementations, parameters and actual adversary capabilities.",
+          "question": "Should classroom primes be used as real keys?",
+          "answer": "No; use audited cryptographic tools and secure key generation.",
+          "experiment": "factor"
+        }
+      ]
+    },
+    {
+      "title": "Mathematics laboratory",
+      "lessons": [
+        {
+          "title": "Interval experiment",
+          "body": "Choose a small range and check its primes manually. Compare equally wide ranges near the origin and much farther away. Counts need not scale with the upper endpoint because density changes. In the tool, both endpoints are inclusive.",
+          "question": "Does density decrease in every successive block?",
+          "answer": "No; local fluctuations occur.",
+          "experiment": "interval"
+        },
+        {
+          "title": "Density experiment",
+          "body": "Divide π(N) by N and multiply by 100 for a percentage. Compare 10, 100, 1000 and 10000. Average density tends to decrease, but individual intervals fluctuate. The prime number theorem describes an asymptotic trend, not exact counts.",
+          "question": "How many primes are there up to 100?",
+          "answer": "25.",
+          "experiment": "density"
+        },
+        {
+          "title": "From Mersenne to perfect",
+          "body": "For p=2,3,5,7, the associated perfect numbers are 6,28,496,8128. For p=11, M(11)=2047 is composite despite a prime exponent; the formula does not yield a perfect number. Both primality conditions matter.",
+          "question": "Why is choosing a prime exponent insufficient?",
+          "answer": "M(p) can be composite, such as M(11).",
+          "experiment": "perfect"
+        },
+        {
+          "title": "Exploring Legendre",
+          "body": "For n=10, inspect the integers strictly between 100 and 121: 101,103,107,109,113 are prime. Repeat for n=20. A prime witness confirms one interval, not every interval. Record limits and results for reproducibility.",
+          "question": "Which inclusive integer interval corresponds to n=10?",
+          "answer": "101 to 120.",
+          "experiment": "legendre"
+        },
+        {
+          "title": "Scientific method and performance",
+          "body": "Compare repeated trials under equal settings. Record attempts, successes, cancellations and median time rather than only the fastest run. For random generation, measure candidates per second and rotate thread order. Describe hardware conditions and account for slow runs.",
+          "question": "Does winning one run establish superiority?",
+          "answer": "No; compare distributions under equal conditions.",
+          "experiment": "density"
+        }
+      ]
+    }
+  ],
+  "sources": [
+    "https://www.mersenne.org/primes/",
+    "https://mathworld.wolfram.com/LegendresConjecture.html",
+    "https://mathworld.wolfram.com/OddPerfectNumber.html",
+    "https://cacr.uwaterloo.ca/hac/"
+  ]
+}

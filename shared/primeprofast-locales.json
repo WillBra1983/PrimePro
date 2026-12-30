@@ -1,0 +1,554 @@
+{
+  "pt-BR": {
+    "name": "🇧🇷 Português",
+    "institution": "IMPA",
+    "cover_credit": "Capa: ilustração original inspirada no IMPA. Não é uma fotografia oficial e não indica vínculo institucional.",
+    "education": "Educação",
+    "subtitle": "Conheça tudo sobre os números primos.",
+    "language": "Idioma",
+    "calculate": "Calcular e analisar",
+    "investigate": "Investigar",
+    "applications": "Aplicações",
+    "games": "Jogos",
+    "guide": "Guia",
+    "close": "Fechar",
+    "cards": {
+      "Primos por Intervalo": [
+        "Primos por Intervalo",
+        "Liste primos entre limites."
+      ],
+      "Primos Aleatórios": [
+        "Primos Aleatórios",
+        "Gere primos de vários tamanhos."
+      ],
+      "Teste de Primalidade": [
+        "Teste de Primalidade",
+        "Verifique e fatore números."
+      ],
+      "Estatísticas": [
+        "Estatísticas",
+        "Conte e compare os primos."
+      ],
+      "Primos Especiais": [
+        "Primos Especiais",
+        "Gêmeos, Fermat e outras famílias."
+      ],
+      "Números de Mersenne": [
+        "Números de Mersenne",
+        "Explore os números de Mersenne."
+      ],
+      "Números Perfeitos": [
+        "Números Perfeitos",
+        "Investigue a soma dos divisores."
+      ],
+      "Conjectura de Legendre": [
+        "Conjectura de Legendre",
+        "Primos entre quadrados."
+      ],
+      "Segurança Digital": [
+        "Segurança Digital",
+        "RSA, criptografia, hashes e assinaturas."
+      ],
+      "Jogo dos Primos": [
+        "Jogo dos Primos",
+        "Combine peças e forme somas primas."
+      ],
+      "Trilha dos Primos": [
+        "Trilha dos Primos",
+        "Acumule peças e descubra somas primas."
+      ]
+    },
+    "notice": "",
+    "learn": "Entenda",
+    "challenge": "Desafio",
+    "reveal": "Ver resposta",
+    "hide": "Ocultar resposta",
+    "experiment": "Experimente",
+    "calculate_example": "Calcular exemplo",
+    "calculating": "Calculando…",
+    "invalid_value": "Valor fora do limite do exemplo.",
+    "unavailable": "Material indisponível.",
+    "lesson": "Aula",
+    "references": "Referências",
+    "exp_limit": "Limite final (2–100.000)",
+    "exp_n": "Valor de n (1–1000)",
+    "exp_exponent": "Expoente p (2–127)",
+    "exp_gcd": "Primeiro inteiro (segundo = 30)",
+    "exp_mod": "Base (calcula a² mod 10)",
+    "exp_integer": "Inteiro (1–100.000)",
+    "exp_sieve": "Limite (2–200)",
+    "exp_special": "Limite (2–10.000)",
+    "report_note": "",
+    "primes": "Primos",
+    "count": "Quantidade",
+    "density_label": "Densidade",
+    "approximation": "Aproximação x/ln(x)",
+    "remaining": "Primos restantes",
+    "eliminated": "Eliminados",
+    "sophie": "Sophie Germain (p, 2p+1)",
+    "palindrome": "Primos palíndromos",
+    "fermat": "Primos de Fermat",
+    "perfect_number": "Número perfeito par",
+    "unknown_exponent": "Este expoente não consta da lista didática de primos de Mersenne."
+  },
+  "en": {
+    "name": "🇺🇸 English",
+    "institution": "Harvard University",
+    "cover_credit": "Cover: original illustration inspired by Harvard University. Not an official photograph or an affiliation.",
+    "education": "Education",
+    "subtitle": "Discover everything about prime numbers.",
+    "language": "Language",
+    "calculate": "Calculate and analyze",
+    "investigate": "Investigate",
+    "applications": "Applications",
+    "games": "Games",
+    "guide": "Guide",
+    "close": "Close",
+    "cards": {
+      "Primos por Intervalo": [
+        "Primes in a Range",
+        "List primes between limits."
+      ],
+      "Primos Aleatórios": [
+        "Random Primes",
+        "Generate primes of various sizes."
+      ],
+      "Teste de Primalidade": [
+        "Primality Test",
+        "Test and factor numbers."
+      ],
+      "Estatísticas": [
+        "Statistics",
+        "Count and compare primes."
+      ],
+      "Primos Especiais": [
+        "Special Primes",
+        "Twin, Fermat and other families."
+      ],
+      "Números de Mersenne": [
+        "Mersenne Numbers",
+        "Explore Mersenne numbers."
+      ],
+      "Números Perfeitos": [
+        "Perfect Numbers",
+        "Investigate sums of divisors."
+      ],
+      "Conjectura de Legendre": [
+        "Legendre’s Conjecture",
+        "Primes between squares."
+      ],
+      "Segurança Digital": [
+        "Digital Security",
+        "RSA, encryption, hashes and signatures."
+      ],
+      "Jogo dos Primos": [
+        "Prime Game",
+        "Combine tiles to form prime sums."
+      ],
+      "Trilha dos Primos": [
+        "Prime Trail",
+        "Merge tiles and discover prime sums."
+      ]
+    },
+    "notice": "Tools and technical reports currently remain in Portuguese.",
+    "learn": "Understand",
+    "challenge": "Challenge",
+    "reveal": "Show answer",
+    "hide": "Hide answer",
+    "experiment": "Try it",
+    "calculate_example": "Calculate example",
+    "calculating": "Calculating…",
+    "invalid_value": "Value outside the example range.",
+    "unavailable": "Material unavailable.",
+    "lesson": "Lesson",
+    "references": "References",
+    "exp_limit": "Upper limit (2–100,000)",
+    "exp_n": "Value of n (1–1000)",
+    "exp_exponent": "Exponent p (2–127)",
+    "exp_gcd": "First integer (second = 30)",
+    "exp_mod": "Base (calculates a² mod 10)",
+    "exp_integer": "Integer (1–100,000)",
+    "exp_sieve": "Limit (2–200)",
+    "exp_special": "Limit (2–10,000)",
+    "report_note": "Technical report in Portuguese",
+    "primes": "Primes",
+    "count": "Count",
+    "density_label": "Density",
+    "approximation": "Approximation x/ln(x)",
+    "remaining": "Remaining primes",
+    "eliminated": "Eliminated",
+    "sophie": "Sophie Germain (p, 2p+1)",
+    "palindrome": "Palindromic primes",
+    "fermat": "Fermat primes",
+    "perfect_number": "Even perfect number",
+    "unknown_exponent": "This exponent is not in the laboratory list of known Mersenne primes."
+  },
+  "fr": {
+    "name": "🇫🇷 Français",
+    "institution": "Sorbonne",
+    "cover_credit": "Couverture : illustration originale inspirée de la Sorbonne. Ni photographie officielle ni affiliation.",
+    "education": "Éducation",
+    "subtitle": "Découvrez tout sur les nombres premiers.",
+    "language": "Langue",
+    "calculate": "Calculer et analyser",
+    "investigate": "Explorer",
+    "applications": "Applications",
+    "games": "Jeux",
+    "guide": "Guide",
+    "close": "Fermer",
+    "cards": {
+      "Primos por Intervalo": [
+        "Premiers dans un intervalle",
+        "Listez les premiers entre deux bornes."
+      ],
+      "Primos Aleatórios": [
+        "Premiers aléatoires",
+        "Générez des premiers de diverses tailles."
+      ],
+      "Teste de Primalidade": [
+        "Test de primalité",
+        "Vérifiez et factorisez des nombres."
+      ],
+      "Estatísticas": [
+        "Statistiques",
+        "Comptez et comparez les premiers."
+      ],
+      "Primos Especiais": [
+        "Premiers spéciaux",
+        "Jumeaux, Fermat et autres familles."
+      ],
+      "Números de Mersenne": [
+        "Nombres de Mersenne",
+        "Explorez les nombres de Mersenne."
+      ],
+      "Números Perfeitos": [
+        "Nombres parfaits",
+        "Étudiez les sommes des diviseurs."
+      ],
+      "Conjectura de Legendre": [
+        "Conjecture de Legendre",
+        "Premiers entre deux carrés."
+      ],
+      "Segurança Digital": [
+        "Sécurité numérique",
+        "RSA, chiffrement, hachage et signatures."
+      ],
+      "Jogo dos Primos": [
+        "Jeu des premiers",
+        "Combinez des pièces pour former des sommes premières."
+      ],
+      "Trilha dos Primos": [
+        "Parcours des premiers",
+        "Fusionnez les pièces et découvrez des sommes premières."
+      ]
+    },
+    "notice": "Les outils et rapports techniques restent pour l’instant en portugais.",
+    "learn": "Comprendre",
+    "challenge": "Défi",
+    "reveal": "Voir la réponse",
+    "hide": "Masquer la réponse",
+    "experiment": "Expérimentez",
+    "calculate_example": "Calculer l’exemple",
+    "calculating": "Calcul en cours…",
+    "invalid_value": "Valeur hors des limites de l’exemple.",
+    "unavailable": "Contenu indisponible.",
+    "lesson": "Leçon",
+    "references": "Références",
+    "exp_limit": "Borne supérieure (2–100 000)",
+    "exp_n": "Valeur de n (1–1000)",
+    "exp_exponent": "Exposant p (2–127)",
+    "exp_gcd": "Premier entier (second = 30)",
+    "exp_mod": "Base (calcule a² mod 10)",
+    "exp_integer": "Entier (1–100 000)",
+    "exp_sieve": "Borne (2–200)",
+    "exp_special": "Borne (2–10 000)",
+    "report_note": "Rapport technique en portugais",
+    "primes": "Nombres premiers",
+    "count": "Quantité",
+    "density_label": "Densité",
+    "approximation": "Approximation x/ln(x)",
+    "remaining": "Premiers restants",
+    "eliminated": "Éliminés",
+    "sophie": "Sophie Germain (p, 2p+1)",
+    "palindrome": "Premiers palindromes",
+    "fermat": "Premiers de Fermat",
+    "perfect_number": "Nombre parfait pair",
+    "unknown_exponent": "Cet exposant ne figure pas dans la liste pédagogique des premiers de Mersenne."
+  },
+  "es": {
+    "name": "🇪🇸 Español",
+    "institution": "Universidad de Salamanca",
+    "cover_credit": "Portada: ilustración original inspirada en la Universidad de Salamanca. No es una fotografía oficial ni implica afiliación.",
+    "education": "Educación",
+    "subtitle": "Conoce todo sobre los números primos.",
+    "language": "Idioma",
+    "calculate": "Calcular y analizar",
+    "investigate": "Investigar",
+    "applications": "Aplicaciones",
+    "games": "Juegos",
+    "guide": "Guía",
+    "close": "Cerrar",
+    "cards": {
+      "Primos por Intervalo": [
+        "Primos por intervalo",
+        "Enumera primos entre límites."
+      ],
+      "Primos Aleatórios": [
+        "Primos aleatorios",
+        "Genera primos de varios tamaños."
+      ],
+      "Teste de Primalidade": [
+        "Prueba de primalidad",
+        "Comprueba y factoriza números."
+      ],
+      "Estatísticas": [
+        "Estadísticas",
+        "Cuenta y compara los primos."
+      ],
+      "Primos Especiais": [
+        "Primos especiales",
+        "Gemelos, Fermat y otras familias."
+      ],
+      "Números de Mersenne": [
+        "Números de Mersenne",
+        "Explora los números de Mersenne."
+      ],
+      "Números Perfeitos": [
+        "Números perfectos",
+        "Investiga la suma de divisores."
+      ],
+      "Conjectura de Legendre": [
+        "Conjetura de Legendre",
+        "Primos entre cuadrados."
+      ],
+      "Segurança Digital": [
+        "Seguridad digital",
+        "RSA, cifrado, hashes y firmas."
+      ],
+      "Jogo dos Primos": [
+        "Juego de los primos",
+        "Combina fichas y forma sumas primas."
+      ],
+      "Trilha dos Primos": [
+        "Ruta de los primos",
+        "Fusiona fichas y descubre sumas primas."
+      ]
+    },
+    "notice": "Las herramientas y los informes técnicos siguen en portugués.",
+    "learn": "Comprende",
+    "challenge": "Desafío",
+    "reveal": "Ver respuesta",
+    "hide": "Ocultar respuesta",
+    "experiment": "Experimenta",
+    "calculate_example": "Calcular ejemplo",
+    "calculating": "Calculando…",
+    "invalid_value": "Valor fuera del límite del ejemplo.",
+    "unavailable": "Material no disponible.",
+    "lesson": "Lección",
+    "references": "Referencias",
+    "exp_limit": "Límite final (2–100.000)",
+    "exp_n": "Valor de n (1–1000)",
+    "exp_exponent": "Exponente p (2–127)",
+    "exp_gcd": "Primer entero (segundo = 30)",
+    "exp_mod": "Base (calcula a² mod 10)",
+    "exp_integer": "Entero (1–100.000)",
+    "exp_sieve": "Límite (2–200)",
+    "exp_special": "Límite (2–10.000)",
+    "report_note": "Informe técnico en portugués",
+    "primes": "Primos",
+    "count": "Cantidad",
+    "density_label": "Densidad",
+    "approximation": "Aproximación x/ln(x)",
+    "remaining": "Primos restantes",
+    "eliminated": "Eliminados",
+    "sophie": "Sophie Germain (p, 2p+1)",
+    "palindrome": "Primos palíndromos",
+    "fermat": "Primos de Fermat",
+    "perfect_number": "Número perfecto par",
+    "unknown_exponent": "Este exponente no figura en la lista didáctica de primos de Mersenne."
+  },
+  "zh-Hans": {
+    "name": "🇨🇳 简体中文",
+    "institution": "北京大学",
+    "cover_credit": "封面：受北京大学校园启发的原创插图，非官方照片，不代表任何隶属或合作关系。",
+    "education": "数学教育",
+    "subtitle": "全面了解素数。",
+    "language": "语言",
+    "calculate": "计算与分析",
+    "investigate": "探索",
+    "applications": "应用",
+    "games": "游戏",
+    "guide": "指南",
+    "close": "关闭",
+    "cards": {
+      "Primos por Intervalo": [
+        "区间素数",
+        "列出范围内的素数。"
+      ],
+      "Primos Aleatórios": [
+        "随机素数",
+        "生成不同位数的素数。"
+      ],
+      "Teste de Primalidade": [
+        "素性测试",
+        "验证素性并分解整数。"
+      ],
+      "Estatísticas": [
+        "统计",
+        "计数并比较素数。"
+      ],
+      "Primos Especiais": [
+        "特殊素数",
+        "孪生素数、费马素数等。"
+      ],
+      "Números de Mersenne": [
+        "梅森数",
+        "探索梅森数。"
+      ],
+      "Números Perfeitos": [
+        "完全数",
+        "研究因数之和。"
+      ],
+      "Conjectura de Legendre": [
+        "勒让德猜想",
+        "平方数之间的素数。"
+      ],
+      "Segurança Digital": [
+        "数字安全",
+        "RSA、加密、哈希和签名。"
+      ],
+      "Jogo dos Primos": [
+        "素数游戏",
+        "组合方块得到素数和。"
+      ],
+      "Trilha dos Primos": [
+        "素数路径",
+        "合并方块并发现素数和。"
+      ]
+    },
+    "notice": "计算工具和技术报告目前仍使用葡萄牙语。",
+    "learn": "理解",
+    "challenge": "挑战",
+    "reveal": "查看答案",
+    "hide": "隐藏答案",
+    "experiment": "动手试验",
+    "calculate_example": "计算示例",
+    "calculating": "计算中…",
+    "invalid_value": "数值超出示例范围。",
+    "unavailable": "学习资料不可用。",
+    "lesson": "课程",
+    "references": "参考资料",
+    "exp_limit": "上限（2–100,000）",
+    "exp_n": "n的值（1–1000）",
+    "exp_exponent": "指数p（2–127）",
+    "exp_gcd": "第一个整数（第二个为30）",
+    "exp_mod": "底数（计算a² mod 10）",
+    "exp_integer": "整数（1–100,000）",
+    "exp_sieve": "上限（2–200）",
+    "exp_special": "上限（2–10,000）",
+    "report_note": "葡萄牙语技术报告",
+    "primes": "素数",
+    "count": "数量",
+    "density_label": "密度",
+    "approximation": "近似值 x/ln(x)",
+    "remaining": "剩余素数",
+    "eliminated": "已筛除",
+    "sophie": "索菲·热尔曼素数（p, 2p+1）",
+    "palindrome": "回文素数",
+    "fermat": "费马素数",
+    "perfect_number": "偶完全数",
+    "unknown_exponent": "该指数不在课程所列已知梅森素数中。"
+  },
+  "hi": {
+    "name": "🇮🇳 हिन्दी",
+    "institution": "आईआईटी दिल्ली",
+    "cover_credit": "आवरण: IIT दिल्ली से प्रेरित मौलिक चित्रण। यह आधिकारिक फ़ोटो नहीं है और किसी संस्थागत संबद्धता का संकेत नहीं है।",
+    "education": "शिक्षा",
+    "subtitle": "अभाज्य संख्याओं के बारे में सब कुछ जानें।",
+    "language": "भाषा",
+    "calculate": "गणना और विश्लेषण",
+    "investigate": "अनुसंधान",
+    "applications": "अनुप्रयोग",
+    "games": "खेल",
+    "guide": "मार्गदर्शिका",
+    "close": "बंद करें",
+    "cards": {
+      "Primos por Intervalo": [
+        "अंतराल में अभाज्य संख्याएँ",
+        "दो सीमाओं के बीच अभाज्य संख्याएँ सूचीबद्ध करें।"
+      ],
+      "Primos Aleatórios": [
+        "यादृच्छिक अभाज्य संख्याएँ",
+        "विभिन्न आकारों की अभाज्य संख्याएँ बनाएँ।"
+      ],
+      "Teste de Primalidade": [
+        "अभाज्यता परीक्षण",
+        "संख्याओं की जाँच और गुणनखंड करें।"
+      ],
+      "Estatísticas": [
+        "सांख्यिकी",
+        "अभाज्य संख्याएँ गिनें और तुलना करें।"
+      ],
+      "Primos Especiais": [
+        "विशेष अभाज्य संख्याएँ",
+        "जुड़वाँ, फ़र्मा और अन्य परिवार।"
+      ],
+      "Números de Mersenne": [
+        "मेर्सेन संख्याएँ",
+        "मेर्सेन संख्याओं का अध्ययन करें।"
+      ],
+      "Números Perfeitos": [
+        "पूर्ण संख्याएँ",
+        "भाजकों के योग का अध्ययन करें।"
+      ],
+      "Conjectura de Legendre": [
+        "लेजांद्र का अनुमान",
+        "वर्गों के बीच अभाज्य संख्याएँ।"
+      ],
+      "Segurança Digital": [
+        "डिजिटल सुरक्षा",
+        "RSA, एन्क्रिप्शन, हैश और हस्ताक्षर।"
+      ],
+      "Jogo dos Primos": [
+        "अभाज्य संख्या खेल",
+        "टाइलें जोड़कर अभाज्य योग बनाएँ।"
+      ],
+      "Trilha dos Primos": [
+        "अभाज्य पथ",
+        "टाइलों को मिलाकर अभाज्य योग खोजें।"
+      ]
+    },
+    "notice": "गणना उपकरण और तकनीकी रिपोर्ट अभी पुर्तगाली में हैं।",
+    "learn": "समझें",
+    "challenge": "चुनौती",
+    "reveal": "उत्तर देखें",
+    "hide": "उत्तर छिपाएँ",
+    "experiment": "प्रयोग करें",
+    "calculate_example": "उदाहरण की गणना",
+    "calculating": "गणना हो रही है…",
+    "invalid_value": "मान उदाहरण की सीमा से बाहर है।",
+    "unavailable": "सामग्री उपलब्ध नहीं है।",
+    "lesson": "पाठ",
+    "references": "संदर्भ",
+    "exp_limit": "अंतिम सीमा (2–100,000)",
+    "exp_n": "n का मान (1–1000)",
+    "exp_exponent": "घात p (2–127)",
+    "exp_gcd": "पहला पूर्णांक (दूसरा = 30)",
+    "exp_mod": "आधार (a² mod 10 की गणना)",
+    "exp_integer": "पूर्णांक (1–100,000)",
+    "exp_sieve": "सीमा (2–200)",
+    "exp_special": "सीमा (2–10,000)",
+    "report_note": "पुर्तगाली तकनीकी रिपोर्ट",
+    "primes": "अभाज्य",
+    "count": "संख्या",
+    "density_label": "घनत्व",
+    "approximation": "सन्निकटन x/ln(x)",
+    "remaining": "शेष अभाज्य",
+    "eliminated": "हटाए गए",
+    "sophie": "सोफी जर्मेन (p, 2p+1)",
+    "palindrome": "पैलिंड्रोम अभाज्य",
+    "fermat": "फर्मा अभाज्य",
+    "perfect_number": "सम पूर्ण संख्या",
+    "unknown_exponent": "यह घात प्रयोगशाला की ज्ञात मर्सेन अभाज्यों की सूची में नहीं है।"
+  }
+}

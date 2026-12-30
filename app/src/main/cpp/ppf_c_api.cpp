@@ -216,6 +216,10 @@ extern "C" const char* ppf_obter_resultado_job(void) {
     return retain_string(ppf::obter_resultado_geracao_primos_gigantes_job());
 }
 
+extern "C" const char* ppf_obter_resultado_com_certificado_job(void) {
+    return retain_string(ppf::obter_resultado_com_certificado_job());
+}
+
 extern "C" void ppf_cancelar_job(void) {
     ppf::cancelar_geracao_primos_gigantes_job();
 }
