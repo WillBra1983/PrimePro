@@ -332,27 +332,210 @@ private struct EducationCatalog: Decodable {
 private struct EducationIndexView: View {
     let language: String
     var body: some View {
-        List {
-            if let catalog = EducationCatalog.load(language: language) {
-                ForEach(catalog.modules) { module in
-                    DisclosureGroup(module.title) {
-                        ForEach(module.lessons) { lesson in
-                            NavigationLink(lesson.title) { EducationLessonView(lesson: lesson, language: language) }
+        if let url = Bundle.main.url(forResource: "educacao", withExtension: "html", subdirectory: "education-interactive") {
+            EducationInteractiveView(documentURL: url, language: language)
+                .navigationTitle(EducationLocalization.text("education", fallback: "Educação", language: language))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbarBackground(educationColor(0x172D42), for: .navigationBar)
+                .toolbarBackground(.visible, for: .navigationBar)
+                .toolbarColorScheme(.dark, for: .navigationBar)
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        NavigationLink {
+                            EducationNativeIndexView(language: language)
+                        } label: {
+                            Text(EducationLocalization.text("native_examples", fallback: "Exemplos", language: language))
                         }
                     }
                 }
-                Section(EducationLocalization.text("references", fallback: "Referências", language: language)) {
-                    ForEach(catalog.sources, id: \.self) { source in
-                        if let url = URL(string: source) { Link(source, destination: url).font(.footnote) }
-                    }
-                    Text(EducationLocalization.text("cover_credit", fallback: "Ilustração original, sem vínculo institucional.", language: language)).font(.footnote).foregroundStyle(.secondary)
-                }
-            } else { Text(EducationLocalization.text("unavailable", fallback: "Material indisponível.", language: language)) }
+
+        } else {
+            EducationNativeIndexView(language: language)
         }
-        .navigationTitle(EducationLocalization.text("education", fallback: "Educação", language: language))
-        .navigationBarTitleDisplayMode(.inline)
     }
 }
+private struct EducationInteractiveView: UIViewRepresentable {
+    let documentURL: URL
+    let language: String
+    private static let progressKey = "ppf_education_progress_v2"
+    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeUIView(context: Context) -> WKWebView {
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .default()
+        configuration.defaultWebpagePreferences.allowsContentJavaScript = true
+        let progress = UserDefaults.standard.string(forKey: Self.progressKey) ?? ""
+        func jsString(_ value: String) -> String {
+            guard let data = try? JSONEncoder().encode(value),
+                  let text = String(data: data, encoding: .utf8) else { return "\"\"" }
+            return text
+        }
+        let bootstrap = "window.PPF_EMBEDDED=true;window.PPF_INITIAL_LANGUAGE=\(jsString(language));window.PPF_INITIAL_STATE=\(jsString(progress));"
+        let controller = configuration.userContentController
+        controller.addUserScript(WKUserScript(source: bootstrap, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        controller.add(context.coordinator, name: "ppfEducation")
+        let view = WKWebView(frame: .zero, configuration: configuration)
+        context.coordinator.web = view
+        context.coordinator.documentURL = documentURL
+        view.navigationDelegate = context.coordinator
+        view.uiDelegate = context.coordinator
+        view.loadFileURL(documentURL, allowingReadAccessTo: documentURL)
+        return view
+    }
+    func updateUIView(_ view: WKWebView, context: Context) {}
+    static func dismantleUIView(_ view: WKWebView, coordinator: Coordinator) {
+        view.configuration.userContentController.removeScriptMessageHandler(forName: "ppfEducation")
+        view.navigationDelegate = nil
+        view.uiDelegate = nil
+        view.stopLoading()
+    }
+    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
+        weak var web: WKWebView?
+        var documentURL: URL?
+        func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+                     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            guard let url = navigationAction.request.url else { decisionHandler(.cancel); return }
+            if url.absoluteString == "about:blank" || (url.isFileURL && url.standardizedFileURL == documentURL?.standardizedFileURL) {
+                decisionHandler(.allow)
+            } else {
+                if navigationAction.navigationType == .linkActivated, url.scheme == "https" {
+                    UIApplication.shared.open(url)
+                }
+                decisionHandler(.cancel)
+            }
+        }
+        func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+                     initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+            guard frame.isMainFrame, let root = webView.window?.rootViewController else { completionHandler(false); return }
+            var presenter = root
+            while let presented = presenter.presentedViewController { presenter = presented }
+            let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: NSLocalizedString("Cancel", comment: ""), style: .cancel) { _ in completionHandler(false) })
+            alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler(true) })
+            presenter.present(alert, animated: true)
+        }
+
+        func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+            guard message.frameInfo.isMainFrame, message.name == "ppfEducation",
+                  let body = message.body as? [String: Any], let action = body["action"] as? String else { return }
+            switch action {
+            case "save":
+                guard let value = body["value"] as? String, value.utf8.count <= 65_536,
+                      let data = value.data(using: .utf8),
+                      let state = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+                      state["lessons"] is [String: Any], state["quizzes"] is [String: Any] else { return }
+                UserDefaults.standard.set(value, forKey: EducationInteractiveView.progressKey)
+            case "print":
+                guard let web = web else { return }
+                let printer = UIPrintInteractionController.shared
+                let info = UIPrintInfo(dictionary: nil)
+                info.jobName = "PrimeProFast"
+                info.outputType = .general
+                printer.printInfo = info
+                printer.printFormatter = web.viewPrintFormatter()
+                printer.present(animated: true, completionHandler: nil)
+            default: break
+            }
+        }
+    }
+}
+
+private struct EducationNativeIndexView: View {
+    let language: String
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    private let accents: [UInt32] = [0x90CCFF,0xFFD593,0x83DEDF,0xB6EAC8,0xBBD9FF,0xE0B9F5,0x80DCC5,0xF9B99D]
+    private let formulas = ["2, 3, 5, 7","∞","π(x)","2 · 3 · 5","n ∈ ℙ","p, p + 2","RSA","n²"]
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                if let catalog = EducationCatalog.load(language: language) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: dynamicTypeSize.isAccessibilitySize ? 1 : 2), spacing: 12) {
+                        ForEach(catalog.modules.indices, id: \.self) { index in
+                            let module = catalog.modules[index]
+                            let accent = educationColor(accents[index % accents.count])
+                            NavigationLink {
+                                EducationModuleView(module: module, language: language, accent: accent)
+                            } label: {
+                                VStack(alignment: .leading, spacing: 8) {
+                                    Text(formulas[index % formulas.count])
+                                        .font(.title2.bold()).foregroundStyle(accent)
+                                        .frame(maxWidth: .infinity, minHeight: 62, alignment: .leading)
+                                        .accessibilityHidden(true)
+                                    Text(module.title).font(.headline).foregroundStyle(.white)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                    Text(EducationLocalization.text("lessons", fallback: "Aulas", language: language) + ": \(module.lessons.count)")
+                                        .font(.subheadline).foregroundStyle(educationColor(0xD9E5EF))
+                                    Spacer(minLength: 4)
+                                    Image(systemName: "chevron.right").foregroundStyle(accent)
+                                        .frame(maxWidth: .infinity, alignment: .trailing)
+                                        .accessibilityHidden(true)
+                                }
+                                .padding(12)
+                                .frame(maxWidth: .infinity, minHeight: 168, alignment: .topLeading)
+                                .background(LinearGradient(colors: [educationColor(0x263F59), educationColor(0x102235)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                .clipShape(RoundedRectangle(cornerRadius: 16))
+                                .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(accent.opacity(0.55), lineWidth: 1))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    Text(EducationLocalization.text("references", fallback: "Referências", language: language))
+                        .font(.headline).foregroundStyle(educationColor(0xFFD593)).padding(.top, 8)
+                    ForEach(catalog.sources, id: \.self) { source in
+                        if let url = URL(string: source) { Link(source, destination: url).font(.footnote).foregroundStyle(educationColor(0xBBD9FF)) }
+                    }
+                    Text(EducationLocalization.text("cover_credit", fallback: "Ilustração original, sem vínculo institucional.", language: language))
+                        .font(.footnote).foregroundStyle(educationColor(0xD9E5EF))
+                } else {
+                    Text(EducationLocalization.text("unavailable", fallback: "Material indisponível.", language: language)).foregroundStyle(.white)
+                }
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .background(educationColor(0x102235))
+        .navigationTitle(EducationLocalization.text("education", fallback: "Educação", language: language))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(educationColor(0x172D42), for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
+        .toolbarColorScheme(.dark, for: .navigationBar)
+    }
+}
+private func educationColor(_ rgb: UInt32) -> Color {
+    Color(red: Double((rgb >> 16) & 255) / 255, green: Double((rgb >> 8) & 255) / 255, blue: Double(rgb & 255) / 255)
+}
+private struct EducationModuleView: View {
+    let module: EducationCatalog.Module
+    let language: String
+    let accent: Color
+    var body: some View {
+        ScrollView {
+            LazyVStack(spacing: 12) {
+                ForEach(module.lessons) { lesson in
+                    NavigationLink {
+                        EducationLessonView(lesson: lesson, language: language)
+                    } label: {
+                        HStack(spacing: 12) {
+                            Text(lesson.title).font(.headline).foregroundStyle(.white)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 8)
+                            Image(systemName: "chevron.right").foregroundStyle(accent)
+                        }
+                        .padding(16)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(educationColor(0x263F59), in: RoundedRectangle(cornerRadius: 12))
+                        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(accent.opacity(0.55), lineWidth: 1))
+                    }.buttonStyle(.plain)
+                }
+            }.padding(14)
+        }
+        .background(educationColor(0x102235))
+        .navigationTitle(module.title).navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(educationColor(0x172D42), for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
+        .toolbarColorScheme(.dark, for: .navigationBar)
+    }
+}
+
 private struct EducationLessonView: View {
     let lesson: EducationCatalog.Lesson
     let language: String
@@ -415,9 +598,8 @@ private struct EducationLessonView: View {
                     busy = true
                     let kind = lesson.experiment
                     Task {
-                        let result = await PPFNative.run { Self.calculate(kind, n: n) }
-                        output = language != "pt-BR" && !["factor","gcd","mod"].contains(kind) ?
-                            tr("report_note", "Relatório técnico em português") + "\n\n" + result : result
+                        let result = await PPFNative.run { Self.calculate(kind, n: n, language: language) }
+                        output = result
                         busy = false
                     }
                 }
@@ -443,11 +625,31 @@ private struct EducationLessonView: View {
         while d <= n/d { if n%d == 0 { return false }; d += 1 }
         return true
     }
-    private static func calculate(_ kind: String, n: Int64) -> String {
+    private static func calculate(_ kind: String, n: Int64, language: String) -> String {
+        func t(_ key: String) -> String { EducationLocalization.text(key, fallback: key, language: language) }
+        func range(_ first: Int64, _ last: Int64, density: Bool = false) -> String {
+            var composite = Array(repeating: false, count: Int(last)+1)
+            var p = 2
+            while p <= Int(last)/p {
+                if !composite[p] {
+                    for k in stride(from: p*p, through: Int(last), by: p) { composite[k] = true }
+                }
+                p += 1
+            }
+            let primes = first <= last ? (Int(max(2, first))...Int(last)).filter { !composite[$0] } : []
+            let count = t("count") + ": \(primes.count)"
+            if density {
+                let ratio = String(format: "%.4f%%", 100.0*Double(primes.count)/Double(last))
+                let approx = last > 1 ? String(format: "%.3f", Double(last)/log(Double(last))) : t("undefined")
+                return count + "\n" + t("density_label") + ": " + ratio + "\n" + t("approximation") + ": " + approx
+            }
+            return count + "\n\n" + t("primes") + " [\(first), \(last)]:\n" + (primes.isEmpty ? "—" : primes.map { String($0) }.joined(separator: " "))
+        }
         switch kind {
-        case "interval": return PPFNative.calcularPrimos(n)
+        case "interval": return range(2,n)
+        case "legendre": return range(n*n+1,(n+1)*(n+1)-1)
+        case "density": return range(2,n,density:true)
         case "sieve":
-            guard n <= 200 else { return "Para acompanhar o crivo passo a passo, escolha até 200." }
             var removed = Array(repeating: false, count: Int(n)+1)
             var steps: [String] = []
             var p = 2
@@ -455,17 +657,15 @@ private struct EducationLessonView: View {
                 if !removed[p] {
                     var eliminated: [String] = []
                     for k in stride(from: p*p, through: Int(n), by: p) where !removed[k] {
-                        removed[k] = true
-                        eliminated.append(String(k))
+                        removed[k] = true; eliminated.append(String(k))
                     }
-                    steps.append("Múltiplos de \(p) eliminados: " + eliminated.joined(separator: " "))
+                    steps.append(t("eliminated") + " (\(p)): " + eliminated.joined(separator: " "))
                 }
                 p += 1
             }
             let remaining = n >= 2 ? (2...Int(n)).filter { !removed[$0] }.map { String($0) } : []
-            return steps.joined(separator: "\n") + "\n\nPrimos restantes: " + remaining.joined(separator: " ")
+            return steps.joined(separator: "\n") + "\n\n" + t("remaining") + ": " + remaining.joined(separator: " ")
         case "sundaram":
-            guard n <= 200 else { return "Para acompanhar o crivo, escolha até 200." }
             let m = Int((n-1)/2)
             var skipped = Array(repeating: false, count: m+1)
             if m >= 1 {
@@ -477,9 +677,8 @@ private struct EducationLessonView: View {
             let indices = m >= 1 ? (1...m).filter { skipped[$0] }.map { String($0) } : []
             let odds = m >= 1 ? (1...m).filter { !skipped[$0] }.map { String(2*$0+1) } : []
             let primes = (n >= 2 ? ["2"] : []) + odds
-            return "Índices eliminados (i+j+2ij): " + indices.joined(separator: " ") + "\nPrimos restantes: " + primes.joined(separator: " ")
+            return t("eliminated") + " (i+j+2ij): " + indices.joined(separator: " ") + "\n" + t("remaining") + ": " + primes.joined(separator: " ")
         case "atkin":
-            guard n <= 200 else { return "Para acompanhar o crivo, escolha até 200." }
             let limit = Int(n)
             var flags = Array(repeating: false, count: limit+1)
             var x = 1
@@ -506,34 +705,29 @@ private struct EducationLessonView: View {
             if limit >= 2 { primes.append("2") }
             if limit >= 3 { primes.append("3") }
             if limit >= 5 { primes += (5...limit).filter { flags[$0] }.map { String($0) } }
-            return "Candidatos após as regras quadráticas: " + candidates.joined(separator: " ") + "\nPrimos após retirar múltiplos de quadrados: " + primes.joined(separator: " ")
-        case "legendre": return PPFNative.calcularPrimosIntervalo(n*n+1,(n+1)*(n+1)-1)
-        case "density":
-            let approximation = n > 1 ? String(format: "%.3f", Double(n)/log(Double(n))) : "indefinida"
-            return PPFNative.primeStats(limit: Int(n)) + "\nAproximação x/ln(x): " + approximation
-        case "mersenne": return PPFNative.mersenneReport(exponent: Int(n), list: false)
-        case "perfect":
-            let m = PPFNative.evaluateInteger("2^\(n)-1") ?? "Indisponível"
+            return t("candidates") + ": " + candidates.joined(separator: " ") + "\n" + t("squares_remaining") + ": " + primes.joined(separator: " ")
+        case "mersenne", "perfect":
+            guard let m = PPFNative.evaluateInteger("2^\(n)-1") else { return t("calc_error") }
             let known: [Int64] = [2,3,5,7,13,17,19,31,61,89,107,127]
-            guard known.contains(n) else { return "M(\(n)) = \(m)\nExpoente não pertence à lista de primos de Mersenne conhecidos neste laboratório." }
-            let perfect = PPFNative.evaluateInteger("2^(\(n-1))*(2^\(n)-1)") ?? "Indisponível"
-            return "M(\(n)) = \(m)\nPerfeito par: \(perfect)"
+            let value = "M(\(n)) = \(m)"
+            if kind == "mersenne" { return value + "\n" + t(known.contains(n) ? "prime_status" : "composite_status") }
+            guard known.contains(n) else { return value + "\n" + t("unknown_exponent") }
+            guard let perfect = PPFNative.evaluateInteger("2^(\(n-1))*(2^\(n)-1)") else { return t("calc_error") }
+            return value + "\n" + t("perfect_number") + ": " + perfect
         case "gcd":
             var a = n, b: Int64 = 30
             while b != 0 { let r = a%b; a = b; b = r }
-            return "mdc(\(n), 30) = \(a)"
+            return "gcd(\(n), 30) = \(a)"
         case "mod": return "\(n)² mod 10 = \(n*n%10)"
         case "special":
-            guard n <= 10_000 else { return "Para comparar as famílias, escolha até 10.000." }
-            guard n >= 2 else { return "Sem primos." }
             let twins = n >= 4 ? (2...(n-2)).filter { prime($0) && prime($0+2) }.map { "\($0), \($0+2)" } : []
             let sophie = n >= 5 ? (2...((n-1)/2)).filter { prime($0) && prime(2*$0+1) }.map { "\($0), \(2*$0+1)" } : []
-            let palindromes = (2...n).filter { String($0) == String(String($0).reversed()) && prime($0) }.map { String($0) }
+            let palindromes = n >= 2 ? (2...n).filter { String($0) == String(String($0).reversed()) && prime($0) }.map { String($0) } : []
             let fermat = [3,5,17,257,65537].filter { Int64($0) <= n }.map { String($0) }
-            return "Pares gêmeos até \(n):\n" + twins.joined(separator: "\n") +
-                "\n\nSophie Germain (p, 2p+1, ambos no limite):\n" + sophie.joined(separator: "\n") +
-                "\n\nPrimos palíndromos: " + palindromes.joined(separator: " ") +
-                "\n\nPrimos de Fermat no limite: " + fermat.joined(separator: " ")
+            return t("twins") + " ≤ \(n):\n" + twins.joined(separator: "\n") +
+                "\n\n" + t("sophie") + " ≤ \(n):\n" + sophie.joined(separator: "\n") +
+                "\n\n" + t("palindrome") + ": " + palindromes.joined(separator: " ") +
+                "\n\n" + t("fermat") + ": " + fermat.joined(separator: " ")
         default:
             var value = n, d: Int64 = 2
             var factors: [String] = []
@@ -545,6 +739,7 @@ private struct EducationLessonView: View {
             return "\(n) = " + (factors.isEmpty ? "1" : factors.joined(separator: " × "))
         }
     }
+
 }
 private struct GuideContent: UIViewRepresentable {
     let sections: [[String]]

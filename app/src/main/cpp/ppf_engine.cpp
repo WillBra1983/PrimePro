@@ -1,5 +1,7 @@
 #include "ppf_engine.h"
 #include "ppf_segmented_sieve.h"
+#include "ppf_interval_parallel.h"
+#include "ppf_interval_packed.h"
 #include "ppf_certified_prime.h"
 
 #include <string>
@@ -31,6 +33,13 @@
 #include <fstream>
 #include <iostream>
 #include <gmpxx.h>
+#if defined(PPF_RANDOM_WINDOW_SEARCH)
+#include "ppf_random_window.h"
+#include <memory>
+#ifndef PPF_RANDOM_WINDOW_BOUND
+#define PPF_RANDOM_WINDOW_BOUND 262144
+#endif
+#endif
 #if defined(PPF_IOS_PRIME_SEARCH_MODE)
 #include "ppf_prime_wheel.h"
 #include "ppf_batch_filter.h"
@@ -307,7 +316,7 @@ void iniciar_geracao_primos_gigantes_job(
         g_prime_job.end_time = {};
     }
 
-    g_prime_job.worker = std::thread([moderate_random, certified]() {
+    g_prime_job.worker = std::thread([moderate_random, certified, random_card]() {
         std::vector<PrimoMpzEntry> resultados_locais;
         std::mutex resultados_mutex;
         std::atomic<bool> parar_threads(false);
@@ -332,6 +341,13 @@ void iniciar_geracao_primos_gigantes_job(
                 return !parar_threads.load() && !g_prime_job.stop_requested.load() &&
                        (!moderate_random || certified || std::chrono::steady_clock::now() < deadline);
             };
+#if defined(PPF_RANDOM_WINDOW_SEARCH)
+            // Opt-in test build, only the probable-prime card in the measured
+            // bit range. The certified generator and other cards are unchanged.
+            std::unique_ptr<ppf_window::Sieve> window_sieve;
+            if (random_card && moderate_random && !certified && bits_locais >= 4096 && bits_locais <= 8192)
+                window_sieve = std::make_unique<ppf_window::Sieve>(PPF_RANDOM_WINDOW_BOUND);
+#endif
 #if defined(PPF_IOS_PRIME_SEARCH_MODE)
             const int search_mode = g_prime_job.search_mode;
             const ppf_search::WheelSampler wheel(search_mode > 0 ? bits_locais : 13);
@@ -369,6 +385,10 @@ void iniciar_geracao_primos_gigantes_job(
                     3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97
                 };
                 const int reps_mr = moderate_random ? 25 : (bits_locais > 8192 ? 2 : 3);
+#if defined(PPF_RANDOM_WINDOW_SEARCH)
+                std::unique_ptr<ppf_window::CandidateSource> window_source;
+                if(window_sieve) window_source=std::make_unique<ppf_window::CandidateSource>(*window_sieve,bits_locais);
+#endif
 #if defined(PPF_IOS_PRIME_SEARCH_MODE)
                 std::vector<mpz_class> ready;
                 std::size_t next_ready = 0;
@@ -421,11 +441,22 @@ void iniciar_geracao_primos_gigantes_job(
 #if defined(PPF_ANDROID_DIAGNOSTIC)
                     auto diag_a = DiagClock::now();
 #endif
+#if defined(PPF_RANDOM_WINDOW_SEARCH)
+                    if(window_source) {
+                        if(!window_source->next(candidato,continuar,preencher_aleatorio,[&]{
+                            g_prime_job.attempts.fetch_add(1);
+#if defined(PPF_ANDROID_DIAGNOSTIC)
+                            ++diag_attempts;
+#endif
+                        })) break;
+                    } else
+#endif
 #if defined(PPF_IOS_PRIME_SEARCH_MODE)
                     if (search_mode > 0) {
                         if (!next_wheel(candidato)) break;
-                    } else {
+                    } else
 #endif
+                    {
                     if (moderate_random) {
                         preencher_aleatorio(bytes);
                         bytes.front() &= first_byte_mask;
@@ -460,8 +491,8 @@ void iniciar_geracao_primos_gigantes_job(
 #endif
                         if (divisivel) continue;
                     }
-#if defined(PPF_IOS_PRIME_SEARCH_MODE)
                     }
+#if defined(PPF_IOS_PRIME_SEARCH_MODE) || defined(PPF_RANDOM_WINDOW_SEARCH)
                     if (!continuar()) break;
 #endif
 #if defined(PPF_ANDROID_DIAGNOSTIC)
@@ -473,6 +504,9 @@ void iniciar_geracao_primos_gigantes_job(
                     diag_gmp_s += diag_elapsed(diag_d, DiagClock::now());
 #endif
                     if (probable) {
+#if defined(PPF_RANDOM_WINDOW_SEARCH)
+                        if(window_source) window_source->discard();
+#endif
                         std::lock_guard<std::mutex> lock(resultados_mutex);
                         if (continuar() &&
                             (int)resultados_locais.size() < quantidade_local &&
@@ -787,7 +821,13 @@ std::string calcular_primos_intervalo(int64_t lower, int64_t n) {
     std::int64_t count = 0;
     // No retained integer vector or repeated trial division. The result's
     // decimal text is still collected for the existing mobile report API.
-    visit_interval_primes(lower, n, [&](std::int64_t p) {
+    if (lower <= n && n >= 2 && n - std::max<std::int64_t>(lower, 2) + 1 >= interval_parallel_threshold) {
+        interval_parallel_text<IntervalPacked13>(lower, n, false, [] { return true; }, [&](const IntervalTextChunk& chunk) {
+            if (count && chunk.count) body.push_back(' ');
+            body.append(chunk.text);
+            count += chunk.count;
+        });
+    } else visit_interval_primes(lower, n, [&](std::int64_t p) {
         if (count != 0) body.push_back(' ');
         char number[32];
         char* end = number + sizeof(number);

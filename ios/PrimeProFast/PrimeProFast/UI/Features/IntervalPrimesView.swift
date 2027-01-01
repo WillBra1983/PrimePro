@@ -221,58 +221,59 @@ private struct PPFIntervalFileReport: Identifiable {
 
 private struct PPFIntervalReportScreen: View {
     let report: PPFIntervalFileReport
-    var body: some View {
-        if let size = try? report.url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
-           size <= 500_000, let text = try? PPFResultFiles.readUTF8(at: report.url) {
-            PPFReportScreen(report: PPFReport(url: report.url, title: "Primos por Intervalo", text: text))
-        } else {
-            PPFIntervalPagedScreen(report: report)
-        }
-    }
-}
-
-private struct PPFIntervalPagedScreen: View {
-    let report: PPFIntervalFileReport
     @Environment(\.dismiss) private var dismiss
-    @State private var page: UInt64 = 0
-    @State private var total: UInt64 = 1
-    @State private var text = ""
+    @StateObject private var source: PPFIntervalScrollSource
     @State private var export: PPFReportExport?
     @State private var savedURL: URL?
     @State private var saveMessage: String?
-    private let pageSize: UInt64 = 24_576
+    @State private var pdfURL: URL?
+    @State private var preparing = false
+
+    init(report: PPFIntervalFileReport) {
+        self.report = report
+        _source = StateObject(wrappedValue: PPFIntervalScrollSource(url: report.url))
+    }
 
     var body: some View {
         NavigationStack {
-            VStack {
-                ScrollView {
-                    Text(text).font(.system(.body, design: .monospaced))
-                        .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding()
+            Group {
+                if let error = source.openError {
+                    Text(error).padding()
+                } else {
+                    PPFIntervalContinuousText(source: source)
                 }
-                HStack {
-                    Button("Anterior") { if page > 0 { page -= 1; load() } }.disabled(page == 0)
-                    Spacer()
-                    Text("Página \(page + 1) de \(total)").monospacedDigit()
-                    Spacer()
-                    Button("Próxima") { if page + 1 < total { page += 1; load() } }.disabled(page + 1 >= total)
-                }.padding()
             }
             .navigationTitle("Primos por Intervalo")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Menu("Exportar") {
-                        if PPFResultFiles.isPreview(report.url) && savedURL == nil {
-                            Button("Salvar no histórico") {
+                    if preparing {
+                        ProgressView().accessibilityLabel("Preparando PDF")
+                    } else {
+                        Menu("Exportar") {
+                            if PPFResultFiles.isPreview(report.url) && savedURL == nil {
+                                Button("Salvar no histórico") {
+                                    do {
+                                        savedURL = try PPFResultFiles.persistPreview(report.url)
+                                        saveMessage = "Relatório salvo."
+                                    } catch { saveMessage = "Não foi possível salvar o relatório." }
+                                }
+                            }
+                            Button("Salvar TXT") { export = PPFReportExport(url: savedURL ?? report.url, save: true) }
+                            Button("Compartilhar TXT") { export = PPFReportExport(url: savedURL ?? report.url, save: false) }
+                            if source.size <= 500_000 {
+                                Button("Salvar PDF") { preparePDF(save: true) }
+                                Button("Compartilhar PDF") { preparePDF(save: false) }
+                            }
+                            Button(source.size <= 500_000 ? "Copiar relatório" : "Copiar trecho em exibição") {
                                 do {
-                                    savedURL = try PPFResultFiles.persistPreview(report.url)
-                                    saveMessage = "Relatório salvo."
-                                } catch { saveMessage = "Não foi possível salvar o relatório." }
+                                    let text = source.size <= 500_000
+                                        ? try PPFResultFiles.readUTF8(at: savedURL ?? report.url)
+                                        : source.visibleText()
+                                    UIPasteboard.general.string = text
+                                } catch { saveMessage = "Não foi possível copiar o relatório." }
                             }
                         }
-                        Button("Salvar TXT") { export = PPFReportExport(url: savedURL ?? report.url, save: true) }
-                        Button("Compartilhar TXT") { export = PPFReportExport(url: savedURL ?? report.url, save: false) }
-                        Button("Copiar página") { UIPasteboard.general.string = text }
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) { Button("Fechar") { dismiss() } }
@@ -283,39 +284,165 @@ private struct PPFIntervalPagedScreen: View {
             .alert(saveMessage ?? "", isPresented: Binding(get: { saveMessage != nil }, set: { if !$0 { saveMessage = nil } })) {
                 Button("OK", role: .cancel) { saveMessage = nil }
             }
-            .onAppear { load() }
-
         }
     }
 
-    private func boundary(_ handle: FileHandle, _ offset: UInt64, _ size: UInt64) throws -> UInt64 {
+    private func preparePDF(save: Bool) {
+        if let pdfURL {
+            export = PPFReportExport(url: pdfURL, save: save)
+            return
+        }
+        guard source.size <= 500_000 else { return }
+        let url = savedURL ?? report.url
+        preparing = true
+        Task { @MainActor in
+            defer { preparing = false }
+            do {
+                let created = try await Task.detached(priority: .userInitiated) {
+                    let text = try PPFResultFiles.readUTF8(at: url)
+                    return try PPFResultFiles.writePDF(PPFReport(url: url, title: "Primos por Intervalo", text: text))
+                }.value
+                pdfURL = created
+                export = PPFReportExport(url: created, save: save)
+            } catch { saveMessage = "Não foi possível preparar o PDF." }
+        }
+    }
+}
+
+/// The TXT stays whole. Reusable table rows read only neighboring chunks from disk.
+private final class PPFIntervalScrollSource: NSObject, ObservableObject, UITableViewDataSource {
+    private static let chunkSize: UInt64 = 4096
+    private static let lookahead = 256
+    private var handle: FileHandle?
+    private let cache = NSCache<NSNumber, NSString>()
+    private(set) var size: UInt64 = 0
+    private(set) var rows = 0
+    private(set) var openError: String?
+    weak var table: UITableView?
+
+    init(url: URL) {
+        super.init()
+        cache.countLimit = 24
+        do {
+            let reader = try FileHandle(forReadingFrom: url)
+            handle = reader
+            size = try reader.seekToEnd()
+            let n = max(UInt64(1), size / Self.chunkSize + (size % Self.chunkSize == 0 ? 0 : 1))
+            var count = n
+            if count > 1, try boundary((count - 1) * Self.chunkSize) == size { count -= 1 }
+            guard let rowCount = Int(exactly: count) else { throw CocoaError(.fileReadTooLarge) }
+            rows = rowCount
+        } catch {
+            openError = "Não foi possível ler o relatório."
+        }
+    }
+
+    deinit { try? handle?.close() }
+
+    private func boundary(_ offset: UInt64) throws -> UInt64 {
         if offset == 0 { return 0 }
         if offset >= size { return size }
-        var position = offset - 1
-        try handle.seek(toOffset: position)
-        while position < size {
-            let data = try handle.read(upToCount: 32) ?? Data()
-            if data.isEmpty { return size }
-            for byte in data {
-                position += 1
-                if byte == 32 || byte == 10 || byte == 13 || byte == 9 { return position }
+        guard let handle else { throw CocoaError(.fileReadUnknown) }
+        var pos = offset - 1
+        try handle.seek(toOffset: pos)
+        let data = try handle.read(upToCount: Self.lookahead) ?? Data()
+        var firstSpace: UInt64?
+        for byte in data {
+            pos += 1
+            if byte == 10 { return pos }
+            if firstSpace == nil && (byte == 32 || byte == 13 || byte == 9) { firstSpace = pos }
+        }
+        if let firstSpace { return firstSpace }
+        while pos < size {
+            let next = try handle.read(upToCount: Self.lookahead) ?? Data()
+            if next.isEmpty { break }
+            for byte in next {
+                pos += 1
+                if byte == 10 || byte == 32 || byte == 13 || byte == 9 { return pos }
             }
         }
         return size
     }
 
-    private func load() {
+    private func chunk(_ index: Int) -> String {
+        let key = NSNumber(value: index)
+        if let cached = cache.object(forKey: key) { return cached as String }
         do {
-            let handle = try FileHandle(forReadingFrom: savedURL ?? report.url)
-            defer { try? handle.close() }
-            let size = try handle.seekToEnd()
-            total = max(1, (size + pageSize - 1) / pageSize)
-            if total > 1, try boundary(handle, (total - 1) * pageSize, size) == size { total -= 1 }
-            let start = try boundary(handle, page * pageSize, size)
-            let end = try boundary(handle, (page + 1) * pageSize, size)
+            guard let handle else { throw CocoaError(.fileReadUnknown) }
+            let start = try boundary(UInt64(index) * Self.chunkSize)
+            let end = try boundary(UInt64(index + 1) * Self.chunkSize)
             try handle.seek(toOffset: start)
             let data = try handle.read(upToCount: Int(end - start)) ?? Data()
-            text = String(decoding: data, as: UTF8.self)
-        } catch { text = "Não foi possível ler a página." }
+            let text = String(decoding: data, as: UTF8.self)
+            cache.setObject(text as NSString, forKey: key)
+            return text
+        } catch { return "Não foi possível ler este trecho." }
     }
+
+    func visibleText() -> String {
+        let indices = (table?.indexPathsForVisibleRows ?? []).sorted { $0.row < $1.row }
+        return indices.map { chunk($0.row) }.joined()
+    }
+
+    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { rows }
+
+    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let cell = tableView.dequeueReusableCell(withIdentifier: "intervalText", for: indexPath)
+        guard let readerCell = cell as? PPFIntervalTextCell else { return cell }
+        var text = chunk(indexPath.row)
+        if text.hasSuffix("\n") { text.removeLast() }
+        readerCell.reader.text = text
+        return readerCell
+    }
+}
+
+private final class PPFIntervalTextCell: UITableViewCell {
+    let reader = UITextView()
+
+    override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
+        super.init(style: style, reuseIdentifier: reuseIdentifier)
+        selectionStyle = .none
+        backgroundColor = .systemBackground
+        reader.translatesAutoresizingMaskIntoConstraints = false
+        reader.isEditable = false
+        reader.isSelectable = true
+        reader.isScrollEnabled = false
+        reader.backgroundColor = .clear
+        reader.textColor = .label
+        reader.font = .monospacedSystemFont(ofSize: UIFont.preferredFont(forTextStyle: .body).pointSize, weight: .regular)
+        reader.adjustsFontForContentSizeCategory = true
+        reader.textContainerInset = .zero
+        reader.textContainer.lineFragmentPadding = 0
+        reader.textContainer.lineBreakMode = .byWordWrapping
+        reader.setContentCompressionResistancePriority(.required, for: .vertical)
+        contentView.addSubview(reader)
+        NSLayoutConstraint.activate([
+            reader.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 16),
+            reader.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -16),
+            reader.topAnchor.constraint(equalTo: contentView.topAnchor),
+            reader.bottomAnchor.constraint(equalTo: contentView.bottomAnchor)
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+}
+
+private struct PPFIntervalContinuousText: UIViewRepresentable {
+    let source: PPFIntervalScrollSource
+
+    func makeUIView(context: Context) -> UITableView {
+        let table = UITableView(frame: .zero, style: .plain)
+        table.register(PPFIntervalTextCell.self, forCellReuseIdentifier: "intervalText")
+        table.separatorStyle = .none
+        table.allowsSelection = false
+        table.rowHeight = UITableView.automaticDimension
+        table.estimatedRowHeight = 1800
+        table.backgroundColor = .systemBackground
+        table.contentInset = UIEdgeInsets(top: 10, left: 0, bottom: 10, right: 0)
+        table.dataSource = source
+        source.table = table
+        return table
+    }
+
+    func updateUIView(_ uiView: UITableView, context: Context) {}
 }

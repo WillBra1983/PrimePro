@@ -3,6 +3,16 @@ project(PrimeProFast)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# AGP invokes Ninja directly, so Gradle's --max-workers=1 does not limit
+# concurrent native compiler processes. On Windows, serialize native compile
+# and link jobs in the same pool to avoid exhausting RAM/pagefile (0x5AF).
+# This is a build-host setting, independent of runtime prime-search threads.
+if(CMAKE_HOST_WIN32 AND CMAKE_GENERATOR MATCHES "Ninja")
+    set_property(GLOBAL APPEND PROPERTY JOB_POOLS ppf_native_memory=1)
+    set(CMAKE_JOB_POOL_COMPILE ppf_native_memory)
+    set(CMAKE_JOB_POOL_LINK ppf_native_memory)
+endif()
+
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -O3 -ffast-math -funroll-loops -DNDEBUG")
 set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -O3 -ffast-math -funroll-loops -DNDEBUG")
 
@@ -73,6 +83,14 @@ target_link_libraries(super_primos_exe ppf_engine ${log-lib})
 # original libsuper_primos / libsuper_primos_exe loaded in the same process.
 add_library(ppf_random_primes SHARED ppf_engine.cpp random_prime_jni.cpp)
 target_compile_definitions(ppf_random_primes PRIVATE PPF_ANDROID_RANDOM_THREAD_SELECTION=1)
+option(PPF_RANDOM_WINDOW_SEARCH "Opt-in random-card window search experiment" OFF)
+set(PPF_RANDOM_WINDOW_BOUND "262144" CACHE STRING "Window sieve bound")
+if(PPF_RANDOM_WINDOW_SEARCH)
+    if(NOT PPF_RANDOM_WINDOW_BOUND MATCHES "^(262144|1048576)$")
+        message(FATAL_ERROR "Invalid window sieve bound")
+    endif()
+    target_compile_definitions(ppf_random_primes PRIVATE PPF_RANDOM_WINDOW_SEARCH=1 PPF_RANDOM_WINDOW_BOUND=${PPF_RANDOM_WINDOW_BOUND})
+endif()
 target_compile_options(ppf_random_primes PRIVATE -fvisibility=hidden -fvisibility-inlines-hidden -ffunction-sections -fdata-sections)
 set_property(TARGET ppf_random_primes APPEND_STRING PROPERTY LINK_FLAGS " -Wl,--exclude-libs,ALL -Wl,--gc-sections -Wl,--no-undefined -Wl,-Bsymbolic")
 if(ANDROID_ABI STREQUAL "arm64-v8a")

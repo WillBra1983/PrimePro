@@ -10,7 +10,7 @@
         android:maxSdkVersion="32" />
 
     <application
-        android:label="PrimeProFast"
+        android:label="${ppfAppLabel}"
         android:icon="@mipmap/ic_launcher"
         android:largeHeap="true"
         android:allowBackup="true"

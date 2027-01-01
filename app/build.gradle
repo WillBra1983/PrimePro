@@ -1,6 +1,15 @@
 apply plugin: 'com.android.application'
 
+def ppfEducationPreview = providers.gradleProperty('ppfEducationPreview').orElse('false').get() == 'true'
 def ppfDiagnostic = providers.gradleProperty('ppfDiagnostic').orElse('false').get() == 'true'
+def ppfPrimeSearchMode = providers.gradleProperty('ppfPrimeSearchMode').orElse('0').get()
+if (!(ppfPrimeSearchMode in ['0', '4', '5'])) {
+    throw new GradleException('ppfPrimeSearchMode must be 0 (original), 4 or 5 (window tests)')
+}
+def ppfWindowTest = ppfPrimeSearchMode != '0'
+if (ppfWindowTest && (ppfDiagnostic || ppfEducationPreview)) {
+    throw new GradleException('Window test uses its own isolated application ID')
+}
 def ppfExperimentalGmpDir = providers.gradleProperty('ppfExperimentalGmpDir').orElse('').get()
 if (ppfExperimentalGmpDir && !ppfDiagnostic) {
     throw new GradleException('Experimental GMP requires -PppfDiagnostic=true')
@@ -18,7 +27,8 @@ android {
         buildConfig = true
     }
     defaultConfig {
-        applicationId = ppfDiagnostic ? "com.primeprofast.app.diagnostic" : "com.primeprofast.app"
+        applicationId = ppfWindowTest ? "com.primeprofast.app.windowtest${ppfPrimeSearchMode}" : (ppfDiagnostic ? "com.primeprofast.app.diagnostic" : "com.primeprofast.app")
+        manifestPlaceholders = [ppfAppLabel: ppfWindowTest ? "PrimeProFast Teste ${ppfPrimeSearchMode}" : 'PrimeProFast']
         minSdk = 24
         targetSdk = 36
         versionCode = ppfDiagnostic ? 17 : 13
@@ -29,6 +39,8 @@ android {
                 cppFlags.addAll(['-O3', '-ffast-math', '-funroll-loops', '-DNDEBUG', '-fomit-frame-pointer'])
                 arguments "-DPPF_ANDROID_DIAGNOSTIC=${ppfDiagnostic ? 'ON' : 'OFF'}"
                 arguments "-DPPF_EXPERIMENTAL_GMP_DIR=${ppfExperimentalGmpDir}"
+                arguments "-DPPF_RANDOM_WINDOW_SEARCH=${ppfWindowTest ? 'ON' : 'OFF'}"
+                arguments "-DPPF_RANDOM_WINDOW_BOUND=${ppfPrimeSearchMode == '5' ? '1048576' : '262144'}"
             }
         }
         ndk {
@@ -70,6 +82,11 @@ android {
     
     buildTypes {
         debug {
+            if (ppfEducationPreview && !ppfDiagnostic) {
+                applicationIdSuffix '.educationpreview'
+                versionNameSuffix '-education-preview'
+                manifestPlaceholders = [ppfAppLabel: 'PrimeProFast Educacao Teste']
+            }
             signingConfig = signingConfigs.debug
         }
         release {

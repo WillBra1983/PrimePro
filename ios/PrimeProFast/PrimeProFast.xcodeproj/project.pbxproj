@@ -66,6 +66,7 @@
 		A100000100000000000000E2 /* primeprofast-locales.json in Resources */ = {isa = PBXBuildFile; fileRef = A200000100000000000000E2 /* primeprofast-locales.json */; };
 		A100000100000000000000E3 /* education-covers in Resources */ = {isa = PBXBuildFile; fileRef = A200000100000000000000E3 /* education-covers */; };
 		A100000100000000000000E4 /* education-catalogs in Resources */ = {isa = PBXBuildFile; fileRef = A200000100000000000000E4 /* education-catalogs */; };
+		A100000100000000000000E5 /* education-interactive in Resources */ = {isa = PBXBuildFile; fileRef = A200000100000000000000E5 /* education-interactive */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -131,6 +132,7 @@
 		A200000100000000000000E2 /* primeprofast-locales.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "../../shared/primeprofast-locales.json"; sourceTree = SOURCE_ROOT; };
 		A200000100000000000000E3 /* education-covers */ = {isa = PBXFileReference; lastKnownFileType = folder; path = "../../shared/education-covers"; sourceTree = SOURCE_ROOT; };
 		A200000100000000000000E4 /* education-catalogs */ = {isa = PBXFileReference; lastKnownFileType = folder; path = "../../shared/education-catalogs"; sourceTree = SOURCE_ROOT; };
+		A200000100000000000000E5 /* education-interactive */ = {isa = PBXFileReference; lastKnownFileType = folder; path = "../../shared/education-interactive"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -164,6 +166,7 @@
 				A20000010000000000000040 /* primeprofast-tutorials.json */,
 				A200000100000000000000E3 /* education-covers */,
 				A200000100000000000000E4 /* education-catalogs */,
+				A200000100000000000000E5 /* education-interactive */,
 				A200000100000000000000E2 /* primeprofast-locales.json */,
 				A200000100000000000000E1 /* primeprofast-education.json */,
 				A20000010000000000000041 /* arcade */,
@@ -349,6 +352,7 @@
 				A10000010000000000000040 /* primeprofast-tutorials.json in Resources */,
 				A100000100000000000000E3 /* education-covers in Resources */,
 				A100000100000000000000E4 /* education-catalogs in Resources */,
+				A100000100000000000000E5 /* education-interactive in Resources */,
 				A100000100000000000000E2 /* primeprofast-locales.json in Resources */,
 				A100000100000000000000E1 /* primeprofast-education.json in Resources */,
 				A10000010000000000000041 /* arcade in Resources */,

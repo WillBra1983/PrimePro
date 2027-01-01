@@ -1,5 +1,7 @@
 #include "ppf_c_api.h"
 #include "ppf_segmented_sieve.h"
+#include "ppf_interval_parallel.h"
+#include "ppf_interval_packed.h"
 #include <atomic>
 #include <chrono>
 #include <fstream>
@@ -53,7 +55,17 @@ extern "C" int ppf_interval_job_write(PPFIntervalJob* job,int64_t lower,int64_t 
             written_since_check+=buffer.size();buffer.clear();
             if(written_since_check>=8*1024*1024){check_space(file);written_since_check=0;}
         };
-        ppf::visit_interval_primes(lower,upper,[&](int64_t p) {
+        if(upper-std::max<int64_t>(lower,2)+1>=ppf::interval_parallel_threshold) {
+            const bool complete=ppf::interval_parallel_text<ppf::IntervalPacked13>(lower,upper,true,
+                [&]{return !job->cancelled.load(std::memory_order_relaxed);},
+                [&](const ppf::IntervalTextChunk& chunk){
+                    if(count && chunk.count) buffer.push_back(' ');
+                    buffer.append(chunk.text);
+                    count+=chunk.count;
+                    flush(); job->count.store(count);
+                });
+            if(!complete) throw Stop{};
+        } else ppf::visit_interval_primes(lower,upper,[&](int64_t p) {
             if((count%1024)==0){if(job->cancelled.load())throw Stop{};job->count.store(count);}
             if(count)buffer.push_back(' ');
             char digits[24];char* end=digits+sizeof(digits);char* at=end;
